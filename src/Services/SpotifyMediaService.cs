@@ -1,0 +1,342 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Timers;
+using System.Windows.Media.Imaging;
+using Windows.Media.Control;
+using Windows.Storage.Streams;
+using DynamicIsland.Models;
+
+namespace DynamicIsland.Services
+{
+    public class SpotifyMediaService : ISpotifyMediaService
+    {
+        private GlobalSystemMediaTransportControlsSessionManager? _sessionManager;
+        private GlobalSystemMediaTransportControlsSession? _activeSession;
+        private readonly System.Timers.Timer _timelineTimer;
+
+        public event EventHandler<MediaTrackInfo>? TrackChanged;
+        public event EventHandler<bool>? PlaybackStateChanged;
+
+        public MediaTrackInfo? CurrentTrack { get; private set; }
+        public bool IsPlaying { get; private set; }
+
+        public SpotifyMediaService()
+        {
+            _timelineTimer = new System.Timers.Timer(1000);
+            _timelineTimer.Elapsed += TimelineTimer_Elapsed;
+            _timelineTimer.AutoReset = true;
+        }
+
+        public async Task InitializeAsync()
+        {
+            try
+            {
+                _sessionManager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                if (_sessionManager != null)
+                {
+                    _sessionManager.CurrentSessionChanged += OnCurrentSessionChanged;
+                    _sessionManager.SessionsChanged += OnSessionsChanged;
+                    await UpdateActiveSessionAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Init Error: {ex.Message}");
+            }
+        }
+
+        private void TimelineTimer_Elapsed(object? sender, ElapsedEventArgs e)
+        {
+            if (IsPlaying && CurrentTrack != null && CurrentTrack.Duration > TimeSpan.Zero)
+            {
+                var newPos = CurrentTrack.Position + TimeSpan.FromSeconds(1);
+                if (newPos <= CurrentTrack.Duration)
+                {
+                    CurrentTrack.Position = newPos;
+                    TrackChanged?.Invoke(this, CurrentTrack);
+                }
+            }
+        }
+
+        private async void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args)
+        {
+            await UpdateActiveSessionAsync();
+        }
+
+        private async void OnSessionsChanged(GlobalSystemMediaTransportControlsSessionManager sender, SessionsChangedEventArgs args)
+        {
+            await UpdateActiveSessionAsync();
+        }
+
+        private async Task UpdateActiveSessionAsync()
+        {
+            if (_sessionManager == null) return;
+
+            try
+            {
+                var sessions = _sessionManager.GetSessions();
+                
+                // Prioritize Spotify session if available, else use current active session
+                var spotifySession = sessions.FirstOrDefault(s =>
+                    s.SourceAppUserModelId.IndexOf("Spotify", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                var targetSession = spotifySession ?? _sessionManager.GetCurrentSession();
+
+                if (_activeSession != targetSession)
+                {
+                    DetachCurrentSession();
+                    _activeSession = targetSession;
+                    AttachCurrentSession();
+                }
+
+                await RefreshMediaInfoAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Update Session Error: {ex.Message}");
+            }
+        }
+
+        private void AttachCurrentSession()
+        {
+            if (_activeSession == null) return;
+
+            try
+            {
+                _activeSession.MediaPropertiesChanged += OnMediaPropertiesChanged;
+                _activeSession.PlaybackInfoChanged += OnPlaybackInfoChanged;
+                _activeSession.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Attach Error: {ex.Message}");
+            }
+        }
+
+        private void DetachCurrentSession()
+        {
+            if (_activeSession == null) return;
+
+            try
+            {
+                _activeSession.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+                _activeSession.PlaybackInfoChanged -= OnPlaybackInfoChanged;
+                _activeSession.TimelinePropertiesChanged -= OnTimelinePropertiesChanged;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Detach Error: {ex.Message}");
+            }
+            finally
+            {
+                _activeSession = null;
+            }
+        }
+
+        private async void OnMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
+        {
+            await RefreshMediaInfoAsync();
+        }
+
+        private void OnPlaybackInfoChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)
+        {
+            UpdatePlaybackState();
+        }
+
+        private void OnTimelinePropertiesChanged(GlobalSystemMediaTransportControlsSession sender, TimelinePropertiesChangedEventArgs args)
+        {
+            UpdateTimeline();
+        }
+
+        private async Task RefreshMediaInfoAsync()
+        {
+            if (_activeSession == null)
+            {
+                CurrentTrack = null;
+                IsPlaying = false;
+                _timelineTimer.Stop();
+                TrackChanged?.Invoke(this, new MediaTrackInfo());
+                PlaybackStateChanged?.Invoke(this, false);
+                return;
+            }
+
+            try
+            {
+                var mediaProps = await _activeSession.TryGetMediaPropertiesAsync();
+                var playbackInfo = _activeSession.GetPlaybackInfo();
+                var timeline = _activeSession.GetTimelineProperties();
+
+                var trackInfo = new MediaTrackInfo
+                {
+                    Title = mediaProps?.Title ?? string.Empty,
+                    Artist = mediaProps?.Artist ?? string.Empty,
+                    AlbumTitle = mediaProps?.AlbumTitle ?? string.Empty,
+                    SourceApp = _activeSession.SourceAppUserModelId,
+                    Duration = timeline?.EndTime ?? TimeSpan.Zero,
+                    Position = timeline?.Position ?? TimeSpan.Zero
+                };
+
+                if (playbackInfo != null)
+                {
+                    trackInfo.IsPlaying = playbackInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                    IsPlaying = trackInfo.IsPlaying;
+                    if (IsPlaying) _timelineTimer.Start();
+                    else _timelineTimer.Stop();
+                }
+
+                if (mediaProps?.Thumbnail != null)
+                {
+                    trackInfo.Thumbnail = await LoadThumbnailAsync(mediaProps.Thumbnail);
+                }
+
+                CurrentTrack = trackInfo;
+                TrackChanged?.Invoke(this, trackInfo);
+                PlaybackStateChanged?.Invoke(this, IsPlaying);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Refresh Error: {ex.Message}");
+            }
+        }
+
+        private void UpdatePlaybackState()
+        {
+            if (_activeSession == null) return;
+
+            try
+            {
+                var playbackInfo = _activeSession.GetPlaybackInfo();
+                if (playbackInfo != null)
+                {
+                    bool newIsPlaying = playbackInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                    if (CurrentTrack != null)
+                    {
+                        CurrentTrack.IsPlaying = newIsPlaying;
+                    }
+                    IsPlaying = newIsPlaying;
+                    if (IsPlaying) _timelineTimer.Start();
+                    else _timelineTimer.Stop();
+
+                    PlaybackStateChanged?.Invoke(this, IsPlaying);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Playback Error: {ex.Message}");
+            }
+        }
+
+        private void UpdateTimeline()
+        {
+            if (_activeSession == null || CurrentTrack == null) return;
+
+            try
+            {
+                var timeline = _activeSession.GetTimelineProperties();
+                if (timeline != null)
+                {
+                    CurrentTrack.Position = timeline.Position;
+                    CurrentTrack.Duration = timeline.EndTime;
+                    TrackChanged?.Invoke(this, CurrentTrack);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Timeline Error: {ex.Message}");
+            }
+        }
+
+        private async Task<BitmapSource?> LoadThumbnailAsync(IRandomAccessStreamReference thumbnailRef)
+        {
+            try
+            {
+                using var stream = await thumbnailRef.OpenReadAsync();
+                using var netStream = stream.AsStreamForRead();
+
+                using var memoryStream = new MemoryStream();
+                await netStream.CopyToAsync(memoryStream);
+                memoryStream.Position = 0;
+
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = memoryStream;
+                bitmap.EndInit();
+                bitmap.Freeze(); // Freeze allows cross-thread UI usage
+                return bitmap;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Thumbnail Load Error: {ex.Message}");
+                return null;
+            }
+        }
+
+        public async Task TogglePlayPauseAsync()
+        {
+            if (_activeSession != null)
+            {
+                try
+                {
+                    await _activeSession.TryTogglePlayPauseAsync();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Toggle Error: {ex.Message}");
+                }
+            }
+        }
+
+        public async Task NextAsync()
+        {
+            if (_activeSession != null)
+            {
+                try
+                {
+                    await _activeSession.TrySkipNextAsync();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] SkipNext Error: {ex.Message}");
+                }
+            }
+        }
+
+        public async Task PreviousAsync()
+        {
+            if (_activeSession != null)
+            {
+                try
+                {
+                    await _activeSession.TrySkipPreviousAsync();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] SkipPrev Error: {ex.Message}");
+                }
+            }
+        }
+
+        public async Task SeekAsync(TimeSpan position)
+        {
+            if (_activeSession != null)
+            {
+                try
+                {
+                    await _activeSession.TryChangePlaybackPositionAsync(position.Ticks);
+                    if (CurrentTrack != null)
+                    {
+                        CurrentTrack.Position = position;
+                        TrackChanged?.Invoke(this, CurrentTrack);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Seek Error: {ex.Message}");
+                }
+            }
+        }
+    }
+}
