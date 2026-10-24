@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace DynamicIsland.Helpers
 {
@@ -20,6 +21,26 @@ namespace DynamicIsland.Helpers
         private const byte VK_VOLUME_DOWN = 0xAE;
         private const uint KEYEVENTF_KEYUP = 0x0002;
 
+        private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public int dwFlags;
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
@@ -32,6 +53,13 @@ namespace DynamicIsland.Helpers
 
         [DllImport("user32.dll")]
         private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, int dwExtraInfo);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
         /// <summary>
         /// Hides the window from Alt+Tab and taskbar by setting WS_EX_TOOLWINDOW.
@@ -56,10 +84,36 @@ namespace DynamicIsland.Helpers
         }
 
         /// <summary>
-        /// Centers the window horizontally at the top of the primary screen.
+        /// Centers the window horizontally at the top of the monitor currently containing the window,
+        /// fully supporting multi-monitor and per-monitor DPI scaling.
         /// </summary>
         public static void CenterTop(Window window, double targetWidth, double topMargin = 10)
         {
+            try
+            {
+                var helper = new WindowInteropHelper(window);
+                IntPtr hwnd = helper.EnsureHandle();
+                IntPtr hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(hMonitor, ref mi))
+                {
+                    DpiScale dpi = VisualTreeHelper.GetDpi(window);
+                    double monitorLeft = mi.rcWork.Left / dpi.DpiScaleX;
+                    double monitorWidth = (mi.rcWork.Right - mi.rcWork.Left) / dpi.DpiScaleX;
+                    double monitorTop = mi.rcWork.Top / dpi.DpiScaleY;
+
+                    window.Left = monitorLeft + Math.Max(0, (monitorWidth - targetWidth) / 2);
+                    window.Top = monitorTop + topMargin;
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[WindowHelper] CenterTop MultiMonitor Error: {ex.Message}");
+            }
+
+            // Fallback for primary screen
             double screenWidth = SystemParameters.PrimaryScreenWidth;
             window.Left = Math.Max(0, (screenWidth - targetWidth) / 2);
             window.Top = topMargin;

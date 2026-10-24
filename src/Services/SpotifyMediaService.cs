@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Timers;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
@@ -15,6 +16,7 @@ namespace DynamicIsland.Services
         private GlobalSystemMediaTransportControlsSessionManager? _sessionManager;
         private GlobalSystemMediaTransportControlsSession? _activeSession;
         private readonly System.Timers.Timer _timelineTimer;
+        private readonly System.Timers.Timer _reconnectTimer;
 
         public event EventHandler<MediaTrackInfo>? TrackChanged;
         public event EventHandler<bool>? PlaybackStateChanged;
@@ -27,6 +29,17 @@ namespace DynamicIsland.Services
             _timelineTimer = new System.Timers.Timer(1000);
             _timelineTimer.Elapsed += TimelineTimer_Elapsed;
             _timelineTimer.AutoReset = true;
+
+            _reconnectTimer = new System.Timers.Timer(4000);
+            _reconnectTimer.Elapsed += async (_, _) =>
+            {
+                if (_activeSession == null && _sessionManager != null)
+                {
+                    await UpdateActiveSessionAsync();
+                }
+            };
+            _reconnectTimer.AutoReset = true;
+            _reconnectTimer.Start();
         }
 
         public async Task InitializeAsync()
@@ -257,15 +270,35 @@ namespace DynamicIsland.Services
 
                 using var memoryStream = new MemoryStream();
                 await netStream.CopyToAsync(memoryStream);
-                memoryStream.Position = 0;
+                byte[] bytes = memoryStream.ToArray();
 
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.StreamSource = memoryStream;
-                bitmap.EndInit();
-                bitmap.Freeze(); // Freeze allows cross-thread UI usage
-                return bitmap;
+                if (bytes.Length == 0) return null;
+
+                if (Application.Current != null)
+                {
+                    return await Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        using var ms = new MemoryStream(bytes);
+                        var bitmap = new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = ms;
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        return (BitmapSource)bitmap;
+                    });
+                }
+                else
+                {
+                    using var ms = new MemoryStream(bytes);
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = ms;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    return bitmap;
+                }
             }
             catch (Exception ex)
             {

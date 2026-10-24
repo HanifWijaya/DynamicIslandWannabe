@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using DynamicIsland.Helpers;
 using DynamicIsland.Models;
 using DynamicIsland.ViewModels;
@@ -16,12 +18,13 @@ namespace DynamicIsland
     {
         private readonly IslandViewModel _viewModel;
         private readonly DispatcherTimer _collapseTimer;
-        private readonly DispatcherTimer _soundWaveTimer;
         private readonly DispatcherTimer _fullscreenCheckTimer;
-        private readonly Random _random = new Random();
+        private readonly DispatcherTimer _peekTimer;
 
         private bool _isExpanded;
         private bool _isAutoHidden;
+        private bool _isSoundWaveAnimating;
+        private string? _lastTrackTitle;
 
         public MainWindow(IslandViewModel viewModel)
         {
@@ -35,17 +38,17 @@ namespace DynamicIsland
             };
             _collapseTimer.Tick += CollapseTimer_Tick;
 
-            _soundWaveTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(180)
-            };
-            _soundWaveTimer.Tick += SoundWaveTimer_Tick;
-
             _fullscreenCheckTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(800)
             };
             _fullscreenCheckTimer.Tick += FullscreenCheckTimer_Tick;
+
+            _peekTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(2600)
+            };
+            _peekTimer.Tick += PeekTimer_Tick;
 
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         }
@@ -56,9 +59,16 @@ namespace DynamicIsland
             WindowHelper.CenterTop(this, this.Width, 10);
             WindowHelper.MakeTopmost(this);
 
-            _soundWaveTimer.Start();
+            SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
+
             _fullscreenCheckTimer.Start();
             UpdateViewState();
+            UpdateSoundWaveState();
+        }
+
+        private void SystemEvents_DisplaySettingsChanged(object? sender, EventArgs e)
+        {
+            Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 10));
         }
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -67,6 +77,68 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.HasActiveTrack))
             {
                 Dispatcher.InvokeAsync(UpdateViewState);
+            }
+            else if (e.PropertyName == nameof(IslandViewModel.IsPlaying))
+            {
+                Dispatcher.InvokeAsync(UpdateSoundWaveState);
+            }
+            else if (e.PropertyName == nameof(IslandViewModel.CurrentTrack))
+            {
+                Dispatcher.InvokeAsync(HandleTrackChangePeek);
+            }
+        }
+
+        private void HandleTrackChangePeek()
+        {
+            string? currentTitle = _viewModel.CurrentTrack?.Title;
+            if (string.IsNullOrWhiteSpace(currentTitle)) return;
+
+            // Trigger peek only when a new song starts and island is currently in compact mode
+            if (!string.IsNullOrEmpty(_lastTrackTitle) && _lastTrackTitle != currentTitle && !_isExpanded && !_isAutoHidden)
+            {
+                TriggerTrackPeekAnimation();
+            }
+
+            _lastTrackTitle = currentTitle;
+        }
+
+        private void TriggerTrackPeekAnimation()
+        {
+            _peekTimer.Stop();
+
+            // Briefly expand pill width to 320px with a subtle green border glow
+            var springEase = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
+            var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, 320, TimeSpan.FromMilliseconds(350))
+            {
+                EasingFunction = springEase
+            };
+            IslandBorder.BeginAnimation(WidthProperty, widthAnim);
+
+            var glowAnim = new ColorAnimation(
+                Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF),
+                Color.FromArgb(0x70, 0x1D, 0xB9, 0x54),
+                TimeSpan.FromMilliseconds(300))
+            {
+                AutoReverse = true
+            };
+            IslandBorder.BorderBrush.BeginAnimation(SolidColorBrush.ColorProperty, glowAnim);
+
+            _peekTimer.Start();
+        }
+
+        private void PeekTimer_Tick(object? sender, EventArgs e)
+        {
+            _peekTimer.Stop();
+
+            // Return smoothly to compact size if user hasn't hovered
+            if (!_isExpanded && _viewModel.HasActiveTrack)
+            {
+                var cubicEase = new CubicEase { EasingMode = EasingMode.EaseInOut };
+                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, 270, TimeSpan.FromMilliseconds(300))
+                {
+                    EasingFunction = cubicEase
+                };
+                IslandBorder.BeginAnimation(WidthProperty, widthAnim);
             }
         }
 
@@ -80,6 +152,7 @@ namespace DynamicIsland
                 var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(200));
                 fadeOut.Completed += (_, _) => Visibility = Visibility.Collapsed;
                 BeginAnimation(OpacityProperty, fadeOut);
+                StopSoundWaveAnimation();
             }
             else if (!isFullscreen && _isAutoHidden)
             {
@@ -87,26 +160,65 @@ namespace DynamicIsland
                 Visibility = Visibility.Visible;
                 var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(250));
                 BeginAnimation(OpacityProperty, fadeIn);
+                UpdateSoundWaveState();
             }
         }
 
-        private void SoundWaveTimer_Tick(object? sender, EventArgs e)
+        private void UpdateSoundWaveState()
         {
-            if (_viewModel.IsPlaying && !_isExpanded && !_isAutoHidden)
+            if (_viewModel.IsPlaying && !_isAutoHidden)
             {
-                // Animate tiny equalizer bars randomly to mimic audio wave
-                Bar1.Height = _random.Next(4, 15);
-                Bar2.Height = _random.Next(6, 17);
-                Bar3.Height = _random.Next(4, 13);
-                Bar4.Height = _random.Next(5, 16);
+                if (!_isSoundWaveAnimating)
+                {
+                    StartSoundWaveAnimation();
+                }
             }
             else
             {
-                Bar1.Height = 4;
-                Bar2.Height = 8;
-                Bar3.Height = 5;
-                Bar4.Height = 4;
+                if (_isSoundWaveAnimating)
+                {
+                    StopSoundWaveAnimation();
+                }
             }
+        }
+
+        private void StartSoundWaveAnimation()
+        {
+            _isSoundWaveAnimating = true;
+            AnimateBar(Bar1, 4, 15, 0.44);
+            AnimateBar(Bar2, 6, 17, 0.58);
+            AnimateBar(Bar3, 3, 14, 0.38);
+            AnimateBar(Bar4, 5, 16, 0.50);
+        }
+
+        private void StopSoundWaveAnimation()
+        {
+            _isSoundWaveAnimating = false;
+            ResetBar(Bar1, 4);
+            ResetBar(Bar2, 8);
+            ResetBar(Bar3, 5);
+            ResetBar(Bar4, 4);
+        }
+
+        private static void AnimateBar(Border bar, double from, double to, double durationSeconds)
+        {
+            var anim = new DoubleAnimation(from, to, TimeSpan.FromSeconds(durationSeconds))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            bar.BeginAnimation(HeightProperty, anim);
+        }
+
+        private static void ResetBar(Border bar, double targetHeight)
+        {
+            bar.BeginAnimation(HeightProperty, null);
+            var anim = new DoubleAnimation(bar.Height, targetHeight, TimeSpan.FromMilliseconds(250))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            bar.BeginAnimation(HeightProperty, anim);
         }
 
         private void UpdateViewState()
@@ -130,6 +242,7 @@ namespace DynamicIsland
             double targetWidth;
             double targetHeight;
             double targetRadius;
+            bool isExpanding = targetState == IslandState.Expanded;
 
             switch (targetState)
             {
@@ -137,18 +250,12 @@ namespace DynamicIsland
                     targetWidth = 110;
                     targetHeight = 30;
                     targetRadius = 15;
-                    IdleView.Visibility = Visibility.Visible;
-                    CompactView.Visibility = Visibility.Collapsed;
-                    ExpandedView.Visibility = Visibility.Collapsed;
                     break;
 
                 case IslandState.Expanded:
                     targetWidth = 380;
                     targetHeight = 180;
                     targetRadius = 28;
-                    IdleView.Visibility = Visibility.Collapsed;
-                    CompactView.Visibility = Visibility.Collapsed;
-                    ExpandedView.Visibility = Visibility.Visible;
                     break;
 
                 case IslandState.Compact:
@@ -156,44 +263,88 @@ namespace DynamicIsland
                     targetWidth = 270;
                     targetHeight = 42;
                     targetRadius = 21;
-                    IdleView.Visibility = Visibility.Collapsed;
-                    CompactView.Visibility = Visibility.Visible;
-                    ExpandedView.Visibility = Visibility.Collapsed;
                     break;
             }
 
-            var duration = TimeSpan.FromMilliseconds(320);
-            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+            // Bouncy Spring Physics for expanding, Smooth Cubic for collapsing
+            var duration = TimeSpan.FromMilliseconds(isExpanding ? 380 : 320);
+            IEasingFunction easing = isExpanding
+                ? new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseInOut };
 
-            var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : targetWidth, targetWidth, duration)
+            double currentWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : targetWidth;
+            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : targetHeight;
+            var currentRadius = IslandBorder.CornerRadius;
+
+            // 1. Width Spring Animation
+            var widthAnim = new DoubleAnimation(currentWidth, targetWidth, duration)
             {
                 EasingFunction = easing
             };
 
-            var heightAnim = new DoubleAnimation(IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : targetHeight, targetHeight, duration)
+            // 2. Height Spring Animation
+            var heightAnim = new DoubleAnimation(currentHeight, targetHeight, duration)
             {
+                EasingFunction = easing
+            };
+
+            // 3. Synchronized CornerRadius Animation
+            var radiusAnim = new CornerRadiusAnimation
+            {
+                From = currentRadius,
+                To = new CornerRadius(targetRadius),
+                Duration = duration,
                 EasingFunction = easing
             };
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
             IslandBorder.BeginAnimation(HeightProperty, heightAnim);
-            IslandBorder.CornerRadius = new CornerRadius(targetRadius);
+            IslandBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
 
+            // 4. Content Morphing & Scale bloom
             if (targetState == IslandState.Expanded)
             {
-                var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(250))
+                IdleView.Visibility = Visibility.Collapsed;
+                CompactView.Visibility = Visibility.Collapsed;
+                ExpandedView.Visibility = Visibility.Visible;
+
+                var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(280))
                 {
-                    EasingFunction = easing
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
+                var scaleAnim = new DoubleAnimation(0.92, 1.0, TimeSpan.FromMilliseconds(320))
+                {
+                    EasingFunction = new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut }
+                };
+
                 ExpandedView.BeginAnimation(OpacityProperty, fadeAnim);
+                ExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+                ExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
             }
             else if (targetState == IslandState.Compact)
             {
-                var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200))
+                IdleView.Visibility = Visibility.Collapsed;
+                CompactView.Visibility = Visibility.Visible;
+                ExpandedView.Visibility = Visibility.Collapsed;
+
+                var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
                 {
-                    EasingFunction = easing
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
+                var scaleAnim = new DoubleAnimation(0.94, 1.0, TimeSpan.FromMilliseconds(260))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+
                 CompactView.BeginAnimation(OpacityProperty, fadeAnim);
+                CompactScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+                CompactScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+            }
+            else
+            {
+                IdleView.Visibility = Visibility.Visible;
+                CompactView.Visibility = Visibility.Collapsed;
+                ExpandedView.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -291,6 +442,16 @@ namespace DynamicIsland
         private void ResetPosition_Click(object sender, RoutedEventArgs e)
         {
             WindowHelper.CenterTop(this, this.Width, 10);
+        }
+
+        private void ContextMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            StartupMenuItem.IsChecked = StartupHelper.IsRunOnStartupEnabled();
+        }
+
+        private void StartupMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            StartupHelper.SetRunOnStartup(StartupMenuItem.IsChecked);
         }
     }
 }

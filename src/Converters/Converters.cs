@@ -5,15 +5,14 @@ using System.Windows.Data;
 
 namespace DynamicIsland.Converters
 {
+    /// <summary>
+    /// Returns Visible when value is null (ideal for fallback icons).
+    /// </summary>
     public class NullToVisibilityConverter : IValueConverter
     {
-        public bool Invert { get; set; }
-
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            bool isNull = value == null;
-            if (Invert) isNull = !isNull;
-            return isNull ? Visibility.Collapsed : Visibility.Visible;
+            return value == null ? Visibility.Visible : Visibility.Collapsed;
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -22,6 +21,25 @@ namespace DynamicIsland.Converters
         }
     }
 
+    /// <summary>
+    /// Returns Visible when value is NOT null (ideal for actual images/content).
+    /// </summary>
+    public class NotNullToVisibilityConverter : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            return value != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        {
+            throw new NotImplementedException();
+        }
+    }
+
+    /// <summary>
+    /// Returns Collapsed when boolean is true, Visible when false.
+    /// </summary>
     public class InverseBooleanToVisibilityConverter : IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -43,6 +61,9 @@ namespace DynamicIsland.Converters
         }
     }
 
+    /// <summary>
+    /// Returns Visible when boolean is true, Collapsed when false.
+    /// </summary>
     public class BooleanToVisibilityConverter : IValueConverter
     {
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)

@@ -12,7 +12,7 @@
             <converters:BooleanToVisibilityConverter x:Key="BoolToVisConverter"/>
             <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVisConverter"/>
             <converters:NullToVisibilityConverter x:Key="NullToVisConverter"/>
-            <converters:NullToVisibilityConverter x:Key="NotNullToVisConverter" Invert="True"/>
+            <converters:NotNullToVisibilityConverter x:Key="NotNullToVisConverter"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
