@@ -36,10 +36,11 @@ namespace DynamicIsland
 
         private async void Application_Startup(object sender, StartupEventArgs e)
         {
+            var settingsService = new SettingsService();
             var mediaService = new SpotifyMediaService();
-            var viewModel = new IslandViewModel(mediaService);
+            var viewModel = new IslandViewModel(mediaService, settingsService: settingsService);
 
-            var mainWindow = new MainWindow(viewModel);
+            var mainWindow = new MainWindow(viewModel, settingsService);
             MainWindow = mainWindow;
             mainWindow.Show();
 

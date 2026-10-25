@@ -1,9 +1,11 @@
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using DynamicIsland.Models;
 using DynamicIsland.Services;
 
@@ -13,6 +15,7 @@ namespace DynamicIsland.ViewModels
     {
         private readonly ISpotifyMediaService _mediaService;
         private readonly ILyricsService _lyricsService;
+        private readonly ISettingsService _settingsService;
 
         private MediaTrackInfo? _currentTrack;
         private bool _isPlaying;
@@ -26,6 +29,28 @@ namespace DynamicIsland.ViewModels
         private int _activeLyricIndex = -1;
         private string _lyricsStatusText = "No lyrics available";
         private CancellationTokenSource? _lyricsCts;
+        private readonly DispatcherTimer _clockTimer;
+        private string _idleTimeText = DateTime.Now.ToString("HH:mm");
+        private string _idleDateTooltip = DateTime.Now.ToString("dddd, dd MMMM yyyy");
+        private string _idleShortDateText = DateTime.Now.ToString("dd MMM").ToUpperInvariant();
+
+        public string IdleTimeText
+        {
+            get => _idleTimeText;
+            private set => SetProperty(ref _idleTimeText, value);
+        }
+
+        public string IdleDateTooltip
+        {
+            get => _idleDateTooltip;
+            private set => SetProperty(ref _idleDateTooltip, value);
+        }
+
+        public string IdleShortDateText
+        {
+            get => _idleShortDateText;
+            private set => SetProperty(ref _idleShortDateText, value);
+        }
 
         public MediaTrackInfo? CurrentTrack
         {
@@ -62,6 +87,7 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsCompact));
                     OnPropertyChanged(nameof(IsExpanded));
                     OnPropertyChanged(nameof(IsLyricsExpanded));
+                    UpdateClockTimerState();
                 }
             }
         }
@@ -237,10 +263,12 @@ namespace DynamicIsland.ViewModels
         public ICommand CollapseCommand { get; }
         public ICommand CloseAppCommand { get; }
 
-        public IslandViewModel(ISpotifyMediaService mediaService, ILyricsService? lyricsService = null)
+        public IslandViewModel(ISpotifyMediaService mediaService, ILyricsService? lyricsService = null, ISettingsService? settingsService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
+            _settingsService = settingsService ?? new SettingsService();
+            _settingsService.SettingsChanged += (_, _) => RunOnUIThread(UpdateIdleClock);
 
             TogglePlayPauseCommand = new RelayCommand(async () => await _mediaService.TogglePlayPauseAsync());
             NextCommand = new RelayCommand(async () => await _mediaService.NextAsync());
@@ -273,6 +301,56 @@ namespace DynamicIsland.ViewModels
             _mediaService.PlaybackStateChanged += OnPlaybackStateChanged;
             _mediaService.PositionChanged += OnPositionChanged;
             _mediaService.ShuffleModeChanged += OnShuffleModeChanged;
+
+            _clockTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(1)
+            };
+            _clockTimer.Tick += (_, _) => UpdateIdleClock();
+            UpdateIdleClock();
+            UpdateClockTimerState();
+        }
+
+        private void UpdateIdleClock()
+        {
+            var now = DateTime.Now;
+            bool is24Hour = _settingsService?.Settings?.Use24HourClock ?? true;
+            string timeStr = is24Hour ? now.ToString("HH:mm") : now.ToString("h:mm tt");
+            if (_idleTimeText != timeStr)
+            {
+                IdleTimeText = timeStr;
+            }
+
+            string dateStr = now.ToString("dddd, dd MMMM yyyy");
+            if (_idleDateTooltip != dateStr)
+            {
+                IdleDateTooltip = dateStr;
+            }
+
+            string shortDate = now.ToString("dd MMM").ToUpperInvariant();
+            if (_idleShortDateText != shortDate)
+            {
+                IdleShortDateText = shortDate;
+            }
+        }
+
+        private void UpdateClockTimerState()
+        {
+            if (_currentState == IslandState.Idle)
+            {
+                UpdateIdleClock();
+                if (!_clockTimer.IsEnabled)
+                {
+                    _clockTimer.Start();
+                }
+            }
+            else
+            {
+                if (_clockTimer.IsEnabled)
+                {
+                    _clockTimer.Stop();
+                }
+            }
         }
 
         public async Task InitializeAsync()

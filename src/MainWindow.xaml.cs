@@ -29,6 +29,7 @@ namespace DynamicIsland
         private SettingsWindow? _settingsWindow;
 
         private bool _isExpanded;
+        private bool _isIdleHovered;
         private bool _isAutoHidden;
         private bool _isSoundWaveAnimating;
         private string? _lastTrackTitle;
@@ -72,7 +73,11 @@ namespace DynamicIsland
             _memoryTrimTimer.Start();
 
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-            _settingsService.SettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => VisibilityCheckTimer_Tick(null, EventArgs.Empty));
+            _settingsService.SettingsChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateViewState();
+                VisibilityCheckTimer_Tick(null, EventArgs.Empty);
+            });
             Closed += MainWindow_Closed;
         }
 
@@ -224,6 +229,94 @@ namespace DynamicIsland
                 BeginAnimation(OpacityProperty, fadeIn);
                 UpdateSoundWaveState();
             }
+        }
+
+        private void AnimateIdleHover(bool isHovered)
+        {
+            if (_viewModel.HasActiveTrack || _isExpanded) return;
+
+            bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
+            double normalWidth = is24H ? 88 : 96;
+            double targetWidth = isHovered ? 208 : normalWidth;
+            double targetHeight = isHovered ? 34 : 28;
+            double targetRadius = isHovered ? 17 : 14;
+
+            var duration = TimeSpan.FromMilliseconds(isHovered ? 320 : 260);
+            IEasingFunction easing = isHovered
+                ? new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseInOut };
+
+            double currentWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : normalWidth;
+            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : 28;
+            var currentRadius = IslandBorder.CornerRadius;
+
+            var widthAnim = new DoubleAnimation(currentWidth, targetWidth, duration) { EasingFunction = easing };
+            var heightAnim = new DoubleAnimation(currentHeight, targetHeight, duration) { EasingFunction = easing };
+            var radiusAnim = new CornerRadiusAnimation
+            {
+                From = currentRadius,
+                To = new CornerRadius(targetRadius),
+                Duration = duration,
+                EasingFunction = easing
+            };
+
+            var shadowRadiusXAnim = new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing };
+            var shadowRadiusYAnim = new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing };
+            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
+            var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
+
+            IslandBorder.BeginAnimation(WidthProperty, widthAnim);
+            IslandBorder.BeginAnimation(HeightProperty, heightAnim);
+            IslandBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+
+            IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+            IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, shadowRadiusXAnim);
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, shadowRadiusYAnim);
+
+            if (isHovered)
+            {
+                IdleHoverView.Visibility = Visibility.Visible;
+                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeOut.Completed += (_, _) =>
+                {
+                    if (_isIdleHovered) IdleNormalView.Visibility = Visibility.Collapsed;
+                };
+                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(240))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+
+                IdleNormalView.BeginAnimation(OpacityProperty, fadeOut);
+                IdleHoverView.BeginAnimation(OpacityProperty, fadeIn);
+            }
+            else
+            {
+                IdleNormalView.Visibility = Visibility.Visible;
+                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeOut.Completed += (_, _) =>
+                {
+                    if (!_isIdleHovered) IdleHoverView.Visibility = Visibility.Collapsed;
+                };
+                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+
+                IdleHoverView.BeginAnimation(OpacityProperty, fadeOut);
+                IdleNormalView.BeginAnimation(OpacityProperty, fadeIn);
+            }
+        }
+
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenSettings();
         }
 
         public void ForceRevealIsland()
@@ -465,11 +558,21 @@ namespace DynamicIsland
                 _viewModel.ExpandCommand.Execute(null);
                 AnimateToState(IslandState.Expanded);
             }
+            else if (!_viewModel.HasActiveTrack && !_isIdleHovered)
+            {
+                _isIdleHovered = true;
+                AnimateIdleHover(true);
+            }
         }
 
         private void IslandBorder_MouseLeave(object sender, MouseEventArgs e)
         {
             if (_isExpanded && !_viewModel.IsSeeking)
+            {
+                _collapseTimer.Stop();
+                _collapseTimer.Start();
+            }
+            else if (!_viewModel.HasActiveTrack && _isIdleHovered)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -480,11 +583,19 @@ namespace DynamicIsland
         {
             _collapseTimer.Stop();
 
-            if (!IslandBorder.IsMouseOver && _isExpanded && !_viewModel.IsSeeking)
+            if (!IslandBorder.IsMouseOver)
             {
-                _isExpanded = false;
-                _viewModel.CollapseCommand.Execute(null);
-                AnimateToState(IslandState.Compact);
+                if (_isExpanded && !_viewModel.IsSeeking)
+                {
+                    _isExpanded = false;
+                    _viewModel.CollapseCommand.Execute(null);
+                    AnimateToState(IslandState.Compact);
+                }
+                else if (_isIdleHovered)
+                {
+                    _isIdleHovered = false;
+                    AnimateIdleHover(false);
+                }
             }
         }
 

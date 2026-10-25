@@ -13,6 +13,7 @@ namespace DynamicIsland.ViewModels
         private readonly ISettingsService _settingsService;
         private OverlayMode _selectedMode;
         private bool _autoFadeFullscreen;
+        private bool _use24HourClock;
         private string _searchText = string.Empty;
         private string _customProcessInput = string.Empty;
         private string _statusMessage = string.Empty;
@@ -55,6 +56,12 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _autoFadeFullscreen, value);
         }
 
+        public bool Use24HourClock
+        {
+            get => _use24HourClock;
+            set => SetProperty(ref _use24HourClock, value);
+        }
+
         public string SearchText
         {
             get => _searchText;
@@ -93,6 +100,7 @@ namespace DynamicIsland.ViewModels
             _settingsService = settingsService;
             _selectedMode = _settingsService.Settings.Mode;
             _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
+            _use24HourClock = _settingsService.Settings.Use24HourClock;
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
             AddCustomCommand = new RelayCommand(AddCustomProcess);
@@ -167,7 +175,8 @@ namespace DynamicIsland.ViewModels
             {
                 Mode = SelectedMode,
                 TargetProcesses = selectedProcessNames,
-                AutoFadeFullscreen = AutoFadeFullscreen
+                AutoFadeFullscreen = AutoFadeFullscreen,
+                Use24HourClock = Use24HourClock
             };
 
             _settingsService.Save(newSettings);
