@@ -16,14 +16,29 @@
         M14,19H18V5H14M6,19H10V5H6V19Z
     </Geometry>
 
-    <!-- Next Icon -->
+    <!-- Next Icon (Double Triangle / Chevron) -->
     <Geometry x:Key="NextIconGeometry">
-        M16,18H18V6H16M6,18L14.5,12L6,6V18Z
+        M4,6 L13,12 L4,18 Z M13,6 L22,12 L13,18 Z
     </Geometry>
 
-    <!-- Previous Icon -->
+    <!-- Previous Icon (Double Triangle / Chevron) -->
     <Geometry x:Key="PreviousIconGeometry">
-        M6,6H8V18H6M9.5,12L18,18V6L9.5,12Z
+        M11,6 L2,12 L11,18 Z M20,6 L11,12 L20,18 Z
+    </Geometry>
+
+    <!-- Shuffle Icon -->
+    <Geometry x:Key="ShuffleIconGeometry">
+        M10.59,9.17 L5.41,4 L4,5.41 L9.17,10.58 L10.59,9.17 Z M14.5,4 L16.54,6.04 L4,18.59 L5.41,20 L17.96,7.46 L20,9.5 V4 H14.5 Z M14.83,13.41 L13.42,14.82 L16.55,17.95 L14.5,20 H20 V14.5 L17.96,16.54 L14.83,13.41 Z
+    </Geometry>
+
+    <!-- Sparkle / Star Icon for Smart Shuffle -->
+    <Geometry x:Key="SparkleIconGeometry">
+        M12,2 L13.8,7.8 L19.6,9.6 L13.8,11.4 L12,17.2 L10.2,11.4 L4.4,9.6 L10.2,7.8 Z M19,16 L19.9,18.9 L22.8,19.8 L19.9,20.7 L19,23.6 L18.1,20.7 L15.2,19.8 L18.1,18.9 Z
+    </Geometry>
+
+    <!-- Lyrics / Vocal Stage Microphone Icon (Tilted 45° Karaoke Style) -->
+    <Geometry x:Key="LyricsIconGeometry">
+        M115.06,46.36a4,4,0,0,0-6.11,.54A71.54,71.54,0,0,0,96,88a73.29,73.29,0,0,0,.63,9.42L27.12,192.22A15.93,15.93,0,0,0,28.71,213L43,227.29a15.93,15.93,0,0,0,20.78,1.59l94.81-69.53A73.29,73.29,0,0,0,168,160a71.54,71.54,0,0,0,41.09-12.93,4,4,0,0,0,.54-6.11Zm2.61,103.28-16,16a8,8,0,1,1-11.31-11.31l16-16a8,8,0,0,1,11.31,11.31Zm109.4-20.56a4,4,0,0,1-6.12.54L126.38,35.05a4,4,0,0,1,.54-6.12A71.93,71.93,0,0,1,227.07,129.08Z
     </Geometry>
 
 </ResourceDictionary>

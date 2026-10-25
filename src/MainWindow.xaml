@@ -5,17 +5,54 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Dynamic Island"
-        Width="500"
-        Height="240"
+        Width="760"
+        Height="260"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="{x:Null}"
         Topmost="True"
         ShowInTaskbar="False"
         ResizeMode="NoResize"
+        FontFamily="{StaticResource AppFontFamily}"
         Loaded="Window_Loaded">
 
     <Window.Resources>
+        <!-- Flat Borderless Icon Button Style for Previous / Next / Shuffle -->
+        <Style x:Key="IslandFlatIconButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="btnBorder"
+                                Background="Transparent"
+                                CornerRadius="8"
+                                Width="{TemplateBinding Width}"
+                                Height="{TemplateBinding Height}">
+                            <ContentPresenter x:Name="contentPresenter"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Opacity="0.85"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="btnBorder" Property="Background" Value="#15FFFFFF"/>
+                                <Setter TargetName="contentPresenter" Property="Opacity" Value="1.0"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="btnBorder" Property="Background" Value="#25FFFFFF"/>
+                                <Setter TargetName="contentPresenter" Property="Opacity" Value="0.6"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="contentPresenter" Property="Opacity" Value="0.3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Circle Button Style for Previous / Next -->
         <Style x:Key="IslandCircleButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="#22FFFFFF"/>
@@ -290,182 +327,402 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- ================= STATE 2: EXPANDED VIEW ================= -->
+                                <!-- ================= STATE 2: EXPANDED VIEW ================= -->
                 <Grid x:Name="ExpandedView" Visibility="Collapsed" Opacity="0" Margin="16,14,16,14" RenderTransformOrigin="0.5,0.5">
                     <Grid.RenderTransform>
                         <ScaleTransform x:Name="ExpandedScale" ScaleX="1" ScaleY="1"/>
                     </Grid.RenderTransform>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <!-- Left 50% / Main: Player Controls -->
+                        <ColumnDefinition Width="*" x:Name="PlayerControlsCol"/>
+                        <!-- Center Divider (Visible in Lyrics Mode) -->
+                        <ColumnDefinition Width="Auto"/>
+                        <!-- Right 50%: Live Synced Lyrics -->
+                        <ColumnDefinition Width="Auto" x:Name="LyricsCol"/>
+                    </Grid.ColumnDefinitions>
 
-                    <!-- Row 0: Album Art + Titles + Spotify Badge -->
-                    <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+                    <!-- Left Section: Controls -->
+                    <Grid Grid.Column="0" VerticalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                        <!-- Large Album Thumbnail with Smooth Blunt Corners -->
-                        <Grid Grid.Column="0"
-                              Width="54"
-                              Height="54"
-                              VerticalAlignment="Center">
-                            <!-- Rounded Album Art with DropShadow -->
-                            <Rectangle Width="54"
-                                       Height="54"
-                                       RadiusX="14"
-                                       RadiusY="14"
-                                       Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NotNullToVisConverter}}">
-                                <Rectangle.Fill>
-                                    <ImageBrush ImageSource="{Binding CurrentTrack.Thumbnail}" Stretch="UniformToFill"/>
-                                </Rectangle.Fill>
-                                <Rectangle.Effect>
-                                    <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.35" Color="#000000"/>
-                                </Rectangle.Effect>
-                            </Rectangle>
+                        <!-- Row 0: Album Art + Titles + Spotify Badge -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                            <!-- Fallback Rounded Container with Spotify Logo -->
-                            <Border Width="54"
-                                    Height="54"
-                                    CornerRadius="14"
-                                    Background="#181818"
-                                    Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NullToVisConverter}}">
+                            <!-- Large Album Thumbnail with Smooth Blunt Corners -->
+                            <Grid Grid.Column="0"
+                                  Width="54"
+                                  Height="54"
+                                  VerticalAlignment="Center">
+                                <!-- Rounded Album Art with DropShadow -->
+                                <Rectangle Width="54"
+                                           Height="54"
+                                           RadiusX="14"
+                                           RadiusY="14"
+                                           Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NotNullToVisConverter}}">
+                                    <Rectangle.Fill>
+                                        <ImageBrush ImageSource="{Binding CurrentTrack.Thumbnail}" Stretch="UniformToFill"/>
+                                    </Rectangle.Fill>
+                                    <Rectangle.Effect>
+                                        <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.35" Color="#000000"/>
+                                    </Rectangle.Effect>
+                                </Rectangle>
+
+                                <!-- Fallback Rounded Container with Spotify Logo -->
+                                <Border Width="54"
+                                        Height="54"
+                                        CornerRadius="14"
+                                        Background="#181818"
+                                        Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NullToVisConverter}}">
+                                    <Path Data="{StaticResource SpotifyIconGeometry}"
+                                          Fill="#1DB954"
+                                          Width="28"
+                                          Height="28"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- Titles -->
+                            <StackPanel Grid.Column="1"
+                                        Margin="12,0,8,0"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Not Playing'}"
+                                           Foreground="#FFFFFF"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding CurrentTrack.Artist, FallbackValue='Spotify'}"
+                                           Foreground="#A5A5AA"
+                                           FontSize="11.5"
+                                           Margin="0,3,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
+                            <!-- Spotify Logo Badge -->
+                            <Border Grid.Column="2"
+                                    Width="26"
+                                    Height="26"
+                                    Background="#1A1DB954"
+                                    CornerRadius="13"
+                                    VerticalAlignment="Top">
                                 <Path Data="{StaticResource SpotifyIconGeometry}"
                                       Fill="#1DB954"
-                                      Width="28"
-                                      Height="28"
+                                      Width="14"
+                                      Height="14"
                                       Stretch="Uniform"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center"/>
                             </Border>
                         </Grid>
 
-                        <!-- Titles -->
-                        <StackPanel Grid.Column="1"
-                                    Margin="12,0,8,0"
-                                    VerticalAlignment="Center">
-                            <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Not Playing'}"
-                                       Foreground="#FFFFFF"
-                                       FontSize="14"
-                                       FontWeight="Bold"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding CurrentTrack.Artist, FallbackValue='Spotify'}"
-                                       Foreground="#A5A5AA"
-                                       FontSize="11.5"
-                                       Margin="0,3,0,0"
-                                       TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
+                        <!-- Row 1: Interactive Seek Slider & Timestamps -->
+                        <Grid Grid.Row="1" Margin="0,10,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                        <!-- Spotify Logo Badge -->
-                        <Border Grid.Column="2"
-                                Width="26"
-                                Height="26"
-                                Background="#1A1DB954"
-                                CornerRadius="13"
-                                VerticalAlignment="Top">
-                            <Path Data="{StaticResource SpotifyIconGeometry}"
-                                  Fill="#1DB954"
-                                  Width="14"
-                                  Height="14"
-                                  Stretch="Uniform"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center"/>
-                        </Border>
-                    </Grid>
+                            <!-- Interactive Seek Slider -->
+                            <Slider x:Name="TrackSlider"
+                                    Grid.Row="0"
+                                    Style="{StaticResource ModernTrackSliderStyle}"
+                                    Value="{Binding ProgressPercentage, Mode=TwoWay}"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    IsMoveToPointEnabled="True"
+                                    PreviewMouseDown="TrackSlider_PreviewMouseDown"
+                                    PreviewMouseUp="TrackSlider_PreviewMouseUp"
+                                    Thumb.DragStarted="TrackSlider_DragStarted"
+                                    Thumb.DragCompleted="TrackSlider_DragCompleted"/>
 
-                    <!-- Row 1: Interactive Seek Slider & Timestamps -->
-                    <Grid Grid.Row="1" Margin="0,10,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
+                            <!-- Timing labels -->
+                            <Grid Grid.Row="1" Margin="0,2,0,0">
+                                <TextBlock Text="{Binding FormattedPosition}"
+                                           Foreground="#77777D"
+                                           FontSize="9.5"
+                                           HorizontalAlignment="Left"/>
+                                <TextBlock Text="{Binding FormattedDuration}"
+                                           Foreground="#77777D"
+                                           FontSize="9.5"
+                                           HorizontalAlignment="Right"/>
+                            </Grid>
+                        </Grid>
 
-                        <!-- Interactive Seek Slider -->
-                        <Slider x:Name="TrackSlider"
-                                Grid.Row="0"
-                                Style="{StaticResource ModernTrackSliderStyle}"
-                                Value="{Binding ProgressPercentage, Mode=TwoWay}"
-                                Minimum="0"
-                                Maximum="100"
-                                IsMoveToPointEnabled="True"
-                                PreviewMouseDown="TrackSlider_PreviewMouseDown"
-                                PreviewMouseUp="TrackSlider_PreviewMouseUp"
-                                Thumb.DragStarted="TrackSlider_DragStarted"
-                                Thumb.DragCompleted="TrackSlider_DragCompleted"/>
+                        <!-- Row 2: Media Control Buttons (Shuffle, Prev, Play/Pause, Next, Lyrics) -->
+                        <Grid Grid.Row="2" Margin="0,10,0,0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <!-- Shuffle Button (Off -> Random Shuffle -> Smart Shuffle) -->
+                                <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        Command="{Binding ToggleShuffleCommand}"
+                                        Width="34"
+                                        Height="34"
+                                        Margin="0,0,12,0"
+                                        ToolTip="{Binding ShuffleTooltip}">
+                                    <Grid Width="20" Height="20">
+                                        <!-- Crossed arrows -->
+                                        <Path Data="{StaticResource ShuffleIconGeometry}"
+                                              Fill="{Binding ShuffleIconBrush}"
+                                              Width="15"
+                                              Height="15"
+                                              Stretch="Uniform"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                                        <!-- Sparkle badge for Smart Shuffle -->
+                                        <Path Data="{StaticResource SparkleIconGeometry}"
+                                              Fill="#1ED760"
+                                              Width="8"
+                                              Height="8"
+                                              Stretch="Uniform"
+                                              HorizontalAlignment="Right"
+                                              VerticalAlignment="Top"
+                                              Margin="0,-1,-1,0"
+                                              Visibility="{Binding IsSmartShuffle, Converter={StaticResource BoolToVisConverter}}"/>
+                                    </Grid>
+                                </Button>
 
-                        <!-- Timing labels -->
-                        <Grid Grid.Row="1" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding FormattedPosition}"
-                                       Foreground="#77777D"
-                                       FontSize="9.5"
-                                       HorizontalAlignment="Left"/>
-                            <TextBlock Text="{Binding FormattedDuration}"
-                                       Foreground="#77777D"
-                                       FontSize="9.5"
-                                       HorizontalAlignment="Right"/>
+                                <!-- Previous Button (Double Arrow, Flat Borderless, White) -->
+                                <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        Command="{Binding PreviousCommand}"
+                                        Width="34"
+                                        Height="34"
+                                        Margin="0,0,12,0"
+                                        ToolTip="Previous Track">
+                                    <Path Data="{StaticResource PreviousIconGeometry}"
+                                          Fill="#FFFFFF"
+                                          Width="16"
+                                          Height="16"
+                                          Stretch="Uniform"/>
+                                </Button>
+
+                                <!-- Play / Pause Button -->
+                                <Button Style="{StaticResource PlayPauseButtonStyle}"
+                                        Command="{Binding TogglePlayPauseCommand}"
+                                        Width="46"
+                                        Height="46"
+                                        Margin="0,0,12,0"
+                                        ToolTip="Play/Pause">
+                                    <Grid>
+                                        <!-- Play Icon (shown when NOT playing) -->
+                                        <Path Data="{StaticResource PlayIconGeometry}"
+                                              Fill="#000000"
+                                              Width="16"
+                                              Height="16"
+                                              Stretch="Uniform"
+                                              Margin="2,0,0,0"
+                                              Visibility="{Binding IsPlaying, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                        <!-- Pause Icon (shown when PLAYING) -->
+                                        <Path Data="{StaticResource PauseIconGeometry}"
+                                              Fill="#000000"
+                                              Width="16"
+                                              Height="16"
+                                              Stretch="Uniform"
+                                              Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVisConverter}}"/>
+                                    </Grid>
+                                </Button>
+
+                                <!-- Next Button (Double Arrow, Flat Borderless, White) -->
+                                <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        Command="{Binding NextCommand}"
+                                        Width="34"
+                                        Height="34"
+                                        Margin="0,0,12,0"
+                                        ToolTip="Next Track">
+                                    <Path Data="{StaticResource NextIconGeometry}"
+                                          Fill="#FFFFFF"
+                                          Width="16"
+                                          Height="16"
+                                          Stretch="Uniform"/>
+                                </Button>
+
+                                <!-- Lyrics Toggle Button (Mic Icon, 50:50 View) -->
+                                <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        Command="{Binding ToggleLyricsCommand}"
+                                        Width="34"
+                                        Height="34"
+                                        ToolTip="Toggle Synced Lyrics (50:50 View)">
+                                    <Path Data="{StaticResource LyricsIconGeometry}"
+                                          Fill="{Binding LyricsIconBrush}"
+                                          Width="15"
+                                          Height="15"
+                                          Stretch="Uniform"/>
+                                </Button>
+                            </StackPanel>
                         </Grid>
                     </Grid>
 
-                    <!-- Row 2: Media Control Buttons -->
-                    <Grid Grid.Row="2" Margin="0,10,0,0">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Previous Button -->
-                            <Button Style="{StaticResource IslandCircleButtonStyle}"
-                                    Command="{Binding PreviousCommand}"
-                                    Width="38"
-                                    Height="38"
-                                    Margin="0,0,16,0"
-                                    ToolTip="Previous Track">
-                                <Path Data="{StaticResource PreviousIconGeometry}"
-                                      Fill="#FFFFFF"
-                                      Width="13"
-                                      Height="13"
-                                      Stretch="Uniform"/>
-                            </Button>
+                    <!-- Center Divider Line (Visible in Lyrics Mode) -->
+                    <Border Grid.Column="1"
+                            Width="1"
+                            Background="#18FFFFFF"
+                            Margin="16,0,16,0"
+                            Visibility="{Binding IsLyricsModeActive, Converter={StaticResource BoolToVisConverter}}"/>
 
-                            <!-- Play / Pause Button -->
-                            <Button Style="{StaticResource PlayPauseButtonStyle}"
-                                    Command="{Binding TogglePlayPauseCommand}"
-                                    Width="46"
-                                    Height="46"
-                                    Margin="0,0,16,0"
-                                    ToolTip="Play/Pause">
-                                <Grid>
-                                    <!-- Play Icon (shown when NOT playing) -->
-                                    <Path Data="{StaticResource PlayIconGeometry}"
-                                          Fill="#000000"
-                                          Width="16"
-                                          Height="16"
-                                          Stretch="Uniform"
-                                          Margin="2,0,0,0"
-                                          Visibility="{Binding IsPlaying, Converter={StaticResource InverseBoolToVisConverter}}"/>
-                                    <!-- Pause Icon (shown when PLAYING) -->
-                                    <Path Data="{StaticResource PauseIconGeometry}"
-                                          Fill="#000000"
-                                          Width="16"
-                                          Height="16"
-                                          Stretch="Uniform"
-                                          Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVisConverter}}"/>
-                                </Grid>
-                            </Button>
+                    <!-- Right Section: Synced Lyrics (50% Split) -->
+                    <Grid Grid.Column="2"
+                          Width="310"
+                          Visibility="{Binding IsLyricsModeActive, Converter={StaticResource BoolToVisConverter}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                            <!-- Next Button -->
-                            <Button Style="{StaticResource IslandCircleButtonStyle}"
-                                    Command="{Binding NextCommand}"
-                                    Width="38"
-                                    Height="38"
-                                    ToolTip="Next Track">
-                                <Path Data="{StaticResource NextIconGeometry}"
-                                      Fill="#FFFFFF"
-                                      Width="13"
-                                      Height="13"
-                                      Stretch="Uniform"/>
-                            </Button>
-                        </StackPanel>
+                        <!-- Lyrics Header Bar -->
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="LYRICS"
+                                       Foreground="#88FFFFFF"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <!-- Status text (Loading / Instrumental / Not found) -->
+                        <Grid Grid.Row="1"
+                              Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource InverseBoolToVisConverter}}">
+                            <TextBlock Text="{Binding LyricsStatusText}"
+                                       Foreground="#66FFFFFF"
+                                       FontSize="12"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"/>
+                        </Grid>
+
+                        <!-- Scrollable Karaoke Lyrics List (Clean & Razor Sharp ClearType) -->
+                        <ScrollViewer Grid.Row="1"
+                                      x:Name="LyricsScrollViewer"
+                                      VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False"
+                                      Padding="0,16,0,16"
+                                      TextOptions.TextFormattingMode="Display"
+                                      TextOptions.TextRenderingMode="ClearType"
+                                      SnapsToDevicePixels="True"
+                                      Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource BoolToVisConverter}}">
+                            <ScrollViewer.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0.0"/>
+                                    <GradientStop Color="#FF000000" Offset="0.14"/>
+                                    <GradientStop Color="#FF000000" Offset="0.86"/>
+                                    <GradientStop Color="#00000000" Offset="1.0"/>
+                                </LinearGradientBrush>
+                            </ScrollViewer.OpacityMask>
+                            <ItemsControl ItemsSource="{Binding CurrentLyrics.Lines}"
+                                          x:Name="LyricsItemsControl"
+                                          TextOptions.TextFormattingMode="Display"
+                                          TextOptions.TextRenderingMode="ClearType">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="LineBorder"
+                                                CornerRadius="6"
+                                                Padding="8,5"
+                                                Margin="0,2"
+                                                Background="Transparent"
+                                                Cursor="Hand"
+                                                RenderTransformOrigin="0,0.5"
+                                                MouseLeftButtonDown="LyricLine_MouseLeftButtonDown">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform x:Name="LineScale" ScaleX="0.96" ScaleY="0.96"/>
+                                            </Border.RenderTransform>
+                                            <TextBlock x:Name="LyricText"
+                                                       FontFamily="{StaticResource AppFontFamily}"
+                                                       Text="{Binding Text}"
+                                                       FontSize="14"
+                                                       Foreground="#FFFFFF"
+                                                       Opacity="0.38"
+                                                       FontWeight="Normal"
+                                                       TextWrapping="Wrap"
+                                                       TextOptions.TextFormattingMode="Display"
+                                                       TextOptions.TextRenderingMode="ClearType"/>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                             Storyboard.TargetProperty="ScaleX"
+                                                                             To="1.04"
+                                                                             Duration="0:0:0.35">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseOut"/>
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                            <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                             Storyboard.TargetProperty="ScaleY"
+                                                                             To="1.04"
+                                                                             Duration="0:0:0.35">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseOut"/>
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                            <DoubleAnimation Storyboard.TargetName="LyricText"
+                                                                             Storyboard.TargetProperty="Opacity"
+                                                                             To="1.0"
+                                                                             Duration="0:0:0.35">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseOut"/>
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                             Storyboard.TargetProperty="ScaleX"
+                                                                             To="0.96"
+                                                                             Duration="0:0:0.3">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseOut"/>
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                            <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                             Storyboard.TargetProperty="ScaleY"
+                                                                             To="0.96"
+                                                                             Duration="0:0:0.3">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseOut"/>
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                            <DoubleAnimation Storyboard.TargetName="LyricText"
+                                                                             Storyboard.TargetProperty="Opacity"
+                                                                             To="0.38"
+                                                                             Duration="0:0:0.3">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseOut"/>
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.ExitActions>
+                                                <Setter TargetName="LyricText" Property="FontWeight" Value="Bold"/>
+                                                <Setter TargetName="LyricText" Property="FontSize" Value="16.5"/>
+                                                <Setter TargetName="LyricText" Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsActive}" Value="False"/>
+                                                    <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="LyricText" Property="Opacity" Value="0.80"/>
+                                            </MultiDataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Grid>
                 </Grid>
             </Grid>

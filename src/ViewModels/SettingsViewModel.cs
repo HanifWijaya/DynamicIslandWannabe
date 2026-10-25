@@ -12,6 +12,7 @@ namespace DynamicIsland.ViewModels
     {
         private readonly ISettingsService _settingsService;
         private OverlayMode _selectedMode;
+        private bool _autoFadeFullscreen;
         private string _searchText = string.Empty;
         private string _customProcessInput = string.Empty;
         private string _statusMessage = string.Empty;
@@ -46,6 +47,12 @@ namespace DynamicIsland.ViewModels
         {
             get => SelectedMode == OverlayMode.Blacklist;
             set { if (value) SelectedMode = OverlayMode.Blacklist; }
+        }
+
+        public bool AutoFadeFullscreen
+        {
+            get => _autoFadeFullscreen;
+            set => SetProperty(ref _autoFadeFullscreen, value);
         }
 
         public string SearchText
@@ -85,6 +92,7 @@ namespace DynamicIsland.ViewModels
         {
             _settingsService = settingsService;
             _selectedMode = _settingsService.Settings.Mode;
+            _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
             AddCustomCommand = new RelayCommand(AddCustomProcess);
@@ -159,7 +167,7 @@ namespace DynamicIsland.ViewModels
             {
                 Mode = SelectedMode,
                 TargetProcesses = selectedProcessNames,
-                AutoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen
+                AutoFadeFullscreen = AutoFadeFullscreen
             };
 
             _settingsService.Save(newSettings);

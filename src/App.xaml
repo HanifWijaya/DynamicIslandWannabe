@@ -13,6 +13,19 @@
             <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVisConverter"/>
             <converters:NullToVisibilityConverter x:Key="NullToVisConverter"/>
             <converters:NotNullToVisibilityConverter x:Key="NotNullToVisConverter"/>
+
+            <!-- Global Font Family: Coolvetica (Embedded with relaxed tracking + System Fallbacks) -->
+            <FontFamily x:Key="AppFontFamily">pack://application:,,,/DynamicIsland;component/Resources/Fonts/#Coolvetica, pack://application:,,,/Resources/Fonts/#Coolvetica, ./Resources/Fonts/#Coolvetica, Coolvetica, Segoe UI</FontFamily>
+
+            <Style TargetType="{x:Type TextBlock}">
+                <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+            </Style>
+            <Style TargetType="{x:Type Control}">
+                <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+            </Style>
+            <Style TargetType="{x:Type Window}">
+                <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

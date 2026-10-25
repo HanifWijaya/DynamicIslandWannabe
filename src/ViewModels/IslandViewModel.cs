@@ -1,7 +1,9 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using DynamicIsland.Models;
 using DynamicIsland.Services;
 
@@ -10,6 +12,7 @@ namespace DynamicIsland.ViewModels
     public class IslandViewModel : ViewModelBase
     {
         private readonly ISpotifyMediaService _mediaService;
+        private readonly ILyricsService _lyricsService;
 
         private MediaTrackInfo? _currentTrack;
         private bool _isPlaying;
@@ -17,6 +20,12 @@ namespace DynamicIsland.ViewModels
         private bool _hasActiveTrack;
         private bool _isSeeking;
         private double _seekProgress;
+        private ShuffleMode _currentShuffleMode = ShuffleMode.Off;
+        private bool _isLyricsModeActive;
+        private SongLyrics? _currentLyrics;
+        private int _activeLyricIndex = -1;
+        private string _lyricsStatusText = "No lyrics available";
+        private CancellationTokenSource? _lyricsCts;
 
         public MediaTrackInfo? CurrentTrack
         {
@@ -52,6 +61,7 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsIdle));
                     OnPropertyChanged(nameof(IsCompact));
                     OnPropertyChanged(nameof(IsExpanded));
+                    OnPropertyChanged(nameof(IsLyricsExpanded));
                 }
             }
         }
@@ -78,6 +88,42 @@ namespace DynamicIsland.ViewModels
         public bool IsIdle => CurrentState == IslandState.Idle;
         public bool IsCompact => CurrentState == IslandState.Compact;
         public bool IsExpanded => CurrentState == IslandState.Expanded;
+        public bool IsLyricsExpanded => IsExpanded && IsLyricsModeActive;
+
+        public bool IsLyricsModeActive
+        {
+            get => _isLyricsModeActive;
+            set
+            {
+                if (SetProperty(ref _isLyricsModeActive, value))
+                {
+                    OnPropertyChanged(nameof(IsLyricsExpanded));
+                    OnPropertyChanged(nameof(LyricsIconBrush));
+                    if (_isLyricsModeActive)
+                    {
+                        LoadLyricsForCurrentTrack();
+                    }
+                }
+            }
+        }
+
+        public SongLyrics? CurrentLyrics
+        {
+            get => _currentLyrics;
+            private set => SetProperty(ref _currentLyrics, value);
+        }
+
+        public int ActiveLyricIndex
+        {
+            get => _activeLyricIndex;
+            set => SetProperty(ref _activeLyricIndex, value);
+        }
+
+        public string LyricsStatusText
+        {
+            get => _lyricsStatusText;
+            set => SetProperty(ref _lyricsStatusText, value);
+        }
 
         public string FormattedPosition
         {
@@ -133,20 +179,77 @@ namespace DynamicIsland.ViewModels
             }
         }
 
+        private static readonly SolidColorBrush BrushShuffleOff;
+        private static readonly SolidColorBrush BrushShuffleRandom;
+        private static readonly SolidColorBrush BrushShuffleSmart;
+
+        static IslandViewModel()
+        {
+            BrushShuffleOff = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+            BrushShuffleOff.Freeze();
+
+            BrushShuffleRandom = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            BrushShuffleRandom.Freeze();
+
+            BrushShuffleSmart = new SolidColorBrush(Color.FromRgb(0x1E, 0xD7, 0x60));
+            BrushShuffleSmart.Freeze();
+        }
+
+        public ShuffleMode CurrentShuffleMode
+        {
+            get => _currentShuffleMode;
+            set
+            {
+                if (SetProperty(ref _currentShuffleMode, value))
+                {
+                    OnPropertyChanged(nameof(IsShuffleActive));
+                    OnPropertyChanged(nameof(IsSmartShuffle));
+                    OnPropertyChanged(nameof(ShuffleTooltip));
+                    OnPropertyChanged(nameof(ShuffleIconBrush));
+                }
+            }
+        }
+
+        public bool IsShuffleActive => CurrentShuffleMode != ShuffleMode.Off;
+        public bool IsSmartShuffle => CurrentShuffleMode == ShuffleMode.Smart;
+        public string ShuffleTooltip => CurrentShuffleMode switch
+        {
+            ShuffleMode.Random => "Shuffle: Random",
+            ShuffleMode.Smart => "Shuffle: Smart Shuffle ✨",
+            _ => "Shuffle: Off"
+        };
+
+        public SolidColorBrush ShuffleIconBrush => CurrentShuffleMode switch
+        {
+            ShuffleMode.Random => BrushShuffleRandom,
+            ShuffleMode.Smart => BrushShuffleSmart,
+            _ => BrushShuffleOff
+        };
+
+        public SolidColorBrush LyricsIconBrush => IsLyricsModeActive ? BrushShuffleSmart : BrushShuffleOff;
+
         public ICommand TogglePlayPauseCommand { get; }
         public ICommand NextCommand { get; }
         public ICommand PreviousCommand { get; }
+        public ICommand ToggleShuffleCommand { get; }
+        public ICommand ToggleLyricsCommand { get; }
         public ICommand ExpandCommand { get; }
         public ICommand CollapseCommand { get; }
         public ICommand CloseAppCommand { get; }
 
-        public IslandViewModel(ISpotifyMediaService mediaService)
+        public IslandViewModel(ISpotifyMediaService mediaService, ILyricsService? lyricsService = null)
         {
             _mediaService = mediaService;
+            _lyricsService = lyricsService ?? new LyricsService();
 
             TogglePlayPauseCommand = new RelayCommand(async () => await _mediaService.TogglePlayPauseAsync());
             NextCommand = new RelayCommand(async () => await _mediaService.NextAsync());
             PreviousCommand = new RelayCommand(async () => await _mediaService.PreviousAsync());
+            ToggleShuffleCommand = new RelayCommand(async () => await _mediaService.CycleShuffleModeAsync());
+            ToggleLyricsCommand = new RelayCommand(() =>
+            {
+                IsLyricsModeActive = !IsLyricsModeActive;
+            });
 
             ExpandCommand = new RelayCommand(() =>
             {
@@ -169,11 +272,13 @@ namespace DynamicIsland.ViewModels
             _mediaService.TrackChanged += OnTrackChanged;
             _mediaService.PlaybackStateChanged += OnPlaybackStateChanged;
             _mediaService.PositionChanged += OnPositionChanged;
+            _mediaService.ShuffleModeChanged += OnShuffleModeChanged;
         }
 
         public async Task InitializeAsync()
         {
             await _mediaService.InitializeAsync();
+            CurrentShuffleMode = _mediaService.CurrentShuffleMode;
         }
 
         public async Task SeekToPercentageAsync(double percentage)
@@ -186,10 +291,33 @@ namespace DynamicIsland.ViewModels
             }
         }
 
+        public async Task SeekToTimestampAsync(TimeSpan timestamp)
+        {
+            if (CurrentTrack != null)
+            {
+                await _mediaService.SeekAsync(timestamp);
+            }
+        }
+
+        private string? _lastTrackTitle;
         private void OnTrackChanged(object? sender, MediaTrackInfo track)
         {
             RunOnUIThread(() =>
             {
+                bool isNewSong = !string.Equals(_lastTrackTitle, track.Title, StringComparison.OrdinalIgnoreCase);
+                _lastTrackTitle = track.Title;
+
+                if (isNewSong)
+                {
+                    if (_currentLyrics != null && _activeLyricIndex >= 0 && _activeLyricIndex < _currentLyrics.Lines.Count)
+                    {
+                        _currentLyrics.Lines[_activeLyricIndex].IsActive = false;
+                    }
+                    _activeLyricIndex = -1;
+                    CurrentLyrics = null;
+                    OnPropertyChanged(nameof(ActiveLyricIndex));
+                }
+
                 CurrentTrack = track;
                 IsPlaying = track.IsPlaying;
                 OnPropertyChanged(nameof(FormattedPosition));
@@ -197,6 +325,10 @@ namespace DynamicIsland.ViewModels
                 if (!_isSeeking)
                 {
                     OnPropertyChanged(nameof(ProgressPercentage));
+                }
+                if (_isLyricsModeActive || isNewSong)
+                {
+                    LoadLyricsForCurrentTrack();
                 }
             });
         }
@@ -214,7 +346,98 @@ namespace DynamicIsland.ViewModels
                 {
                     OnPropertyChanged(nameof(ProgressPercentage));
                 }
+                UpdateActiveLyric(position);
             });
+        }
+
+        private void UpdateActiveLyric(TimeSpan position)
+        {
+            if (_currentLyrics == null || _currentLyrics.Lines.Count == 0) return;
+
+            var lines = _currentLyrics.Lines;
+            int matchedIndex = -1;
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].Timestamp <= position)
+                {
+                    matchedIndex = i;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (matchedIndex != _activeLyricIndex)
+            {
+                if (_activeLyricIndex >= 0 && _activeLyricIndex < lines.Count)
+                {
+                    lines[_activeLyricIndex].IsActive = false;
+                }
+
+                _activeLyricIndex = matchedIndex;
+                OnPropertyChanged(nameof(ActiveLyricIndex));
+
+                if (_activeLyricIndex >= 0 && _activeLyricIndex < lines.Count)
+                {
+                    lines[_activeLyricIndex].IsActive = true;
+                }
+            }
+        }
+
+        private void LoadLyricsForCurrentTrack()
+        {
+            _lyricsCts?.Cancel();
+            _lyricsCts = new CancellationTokenSource();
+            var token = _lyricsCts.Token;
+
+            if (_currentLyrics != null && _activeLyricIndex >= 0 && _activeLyricIndex < _currentLyrics.Lines.Count)
+            {
+                _currentLyrics.Lines[_activeLyricIndex].IsActive = false;
+            }
+
+            _activeLyricIndex = -1;
+            CurrentLyrics = null;
+            OnPropertyChanged(nameof(ActiveLyricIndex));
+
+            if (CurrentTrack == null || CurrentTrack.IsEmpty)
+            {
+                LyricsStatusText = "No media playing";
+                return;
+            }
+
+            LyricsStatusText = "Loading lyrics...";
+
+            string title = CurrentTrack.Title;
+            string artist = CurrentTrack.Artist;
+            TimeSpan duration = CurrentTrack.Duration;
+
+            Task.Run(async () =>
+            {
+                var lyrics = await _lyricsService.GetLyricsAsync(title, artist, duration, token);
+                if (token.IsCancellationRequested) return;
+
+                RunOnUIThread(() =>
+                {
+                    if (lyrics != null && lyrics.HasLyrics)
+                    {
+                        CurrentLyrics = lyrics;
+                        LyricsStatusText = string.Empty;
+                        UpdateActiveLyric(CurrentTrack?.Position ?? TimeSpan.Zero);
+                    }
+                    else if (lyrics != null && lyrics.IsInstrumental)
+                    {
+                        CurrentLyrics = lyrics;
+                        LyricsStatusText = "Instrumental Track 🎵";
+                    }
+                    else
+                    {
+                        CurrentLyrics = null;
+                        LyricsStatusText = "No lyrics found";
+                    }
+                });
+            }, token);
         }
 
         private void OnPlaybackStateChanged(object? sender, bool isPlaying)
@@ -222,6 +445,14 @@ namespace DynamicIsland.ViewModels
             RunOnUIThread(() =>
             {
                 IsPlaying = isPlaying;
+            });
+        }
+
+        private void OnShuffleModeChanged(object? sender, ShuffleMode mode)
+        {
+            RunOnUIThread(() =>
+            {
+                CurrentShuffleMode = mode;
             });
         }
 
