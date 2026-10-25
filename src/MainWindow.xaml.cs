@@ -11,27 +11,39 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using DynamicIsland.Helpers;
 using DynamicIsland.Models;
+using DynamicIsland.Services;
 using DynamicIsland.ViewModels;
+using DynamicIsland.Views;
 
 namespace DynamicIsland
 {
     public partial class MainWindow : Window
     {
         private readonly IslandViewModel _viewModel;
+        private readonly ISettingsService _settingsService;
+        private readonly TrayIconService _trayIconService;
         private readonly DispatcherTimer _collapseTimer;
-        private readonly DispatcherTimer _fullscreenCheckTimer;
+        private readonly DispatcherTimer _visibilityCheckTimer;
         private readonly DispatcherTimer _peekTimer;
+        private SettingsWindow? _settingsWindow;
 
         private bool _isExpanded;
         private bool _isAutoHidden;
         private bool _isSoundWaveAnimating;
         private string? _lastTrackTitle;
 
-        public MainWindow(IslandViewModel viewModel)
+        public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
         {
             InitializeComponent();
             _viewModel = viewModel;
+            _settingsService = settingsService ?? new SettingsService();
             DataContext = _viewModel;
+
+            _trayIconService = new TrayIconService();
+            _trayIconService.OpenSettingsRequested += (_, _) => Dispatcher.InvokeAsync(OpenSettings);
+            _trayIconService.ShowIslandRequested += (_, _) => Dispatcher.InvokeAsync(ForceRevealIsland);
+            _trayIconService.ResetPositionRequested += (_, _) => Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 0));
+            _trayIconService.ExitRequested += (_, _) => Dispatcher.InvokeAsync(() => Application.Current.Shutdown());
 
             _collapseTimer = new DispatcherTimer
             {
@@ -39,11 +51,11 @@ namespace DynamicIsland
             };
             _collapseTimer.Tick += CollapseTimer_Tick;
 
-            _fullscreenCheckTimer = new DispatcherTimer
+            _visibilityCheckTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(800)
+                Interval = TimeSpan.FromMilliseconds(600)
             };
-            _fullscreenCheckTimer.Tick += FullscreenCheckTimer_Tick;
+            _visibilityCheckTimer.Tick += VisibilityCheckTimer_Tick;
 
             _peekTimer = new DispatcherTimer
             {
@@ -52,24 +64,31 @@ namespace DynamicIsland
             _peekTimer.Tick += PeekTimer_Tick;
 
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            _settingsService.SettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => VisibilityCheckTimer_Tick(null, EventArgs.Empty));
+            Closed += MainWindow_Closed;
+        }
+
+        private void MainWindow_Closed(object? sender, EventArgs e)
+        {
+            _trayIconService?.Dispose();
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             WindowHelper.SetToolWindow(this);
-            WindowHelper.CenterTop(this, this.Width, 10);
+            WindowHelper.CenterTop(this, this.Width, 0);
             WindowHelper.MakeTopmost(this);
 
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
 
-            _fullscreenCheckTimer.Start();
+            _visibilityCheckTimer.Start();
             UpdateViewState();
             UpdateSoundWaveState();
         }
 
         private void SystemEvents_DisplaySettingsChanged(object? sender, EventArgs e)
         {
-            Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 10));
+            Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 0));
         }
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -115,10 +134,16 @@ namespace DynamicIsland
             };
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
 
+            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : 270, 320, TimeSpan.FromMilliseconds(350))
+            {
+                EasingFunction = springEase
+            };
+            IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+
             var glowAnim = new ColorAnimation(
                 Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF),
                 Color.FromArgb(0x70, 0x1D, 0xB9, 0x54),
-                TimeSpan.FromMilliseconds(300))
+                new Duration(TimeSpan.FromMilliseconds(300)))
             {
                 AutoReverse = true
             };
@@ -140,14 +165,29 @@ namespace DynamicIsland
                     EasingFunction = cubicEase
                 };
                 IslandBorder.BeginAnimation(WidthProperty, widthAnim);
+
+                var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : 320, 270, TimeSpan.FromMilliseconds(300))
+                {
+                    EasingFunction = cubicEase
+                };
+                IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
             }
         }
 
-        private void FullscreenCheckTimer_Tick(object? sender, EventArgs e)
+        private void VisibilityCheckTimer_Tick(object? sender, EventArgs e)
         {
-            bool isFullscreen = FullscreenDetector.IsForegroundWindowFullscreen(this);
+            bool shouldHide = false;
 
-            if (isFullscreen && !_isAutoHidden)
+            if (_settingsService.Settings.AutoFadeFullscreen && FullscreenDetector.IsForegroundWindowFullscreen(this))
+            {
+                shouldHide = true;
+            }
+            else if (!ForegroundAppHelper.ShouldShowIsland(_settingsService.Settings, this, !_isAutoHidden))
+            {
+                shouldHide = true;
+            }
+
+            if (shouldHide && !_isAutoHidden)
             {
                 _isAutoHidden = true;
                 var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(200));
@@ -155,7 +195,7 @@ namespace DynamicIsland
                 BeginAnimation(OpacityProperty, fadeOut);
                 StopSoundWaveAnimation();
             }
-            else if (!isFullscreen && _isAutoHidden)
+            else if (!shouldHide && _isAutoHidden)
             {
                 _isAutoHidden = false;
                 Visibility = Visibility.Visible;
@@ -163,6 +203,32 @@ namespace DynamicIsland
                 BeginAnimation(OpacityProperty, fadeIn);
                 UpdateSoundWaveState();
             }
+        }
+
+        public void ForceRevealIsland()
+        {
+            _isAutoHidden = false;
+            Visibility = Visibility.Visible;
+            Opacity = 1.0;
+            WindowHelper.MakeTopmost(this);
+            UpdateSoundWaveState();
+        }
+
+        public void OpenSettings()
+        {
+            if (_settingsWindow != null && _settingsWindow.IsVisible)
+            {
+                _settingsWindow.Activate();
+                return;
+            }
+
+            var vm = new SettingsViewModel(_settingsService);
+            _settingsWindow = new SettingsWindow(vm)
+            {
+                Owner = this
+            };
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Show();
         }
 
         private void UpdateSoundWaveState()
@@ -289,7 +355,7 @@ namespace DynamicIsland
                 EasingFunction = easing
             };
 
-            // 3. Synchronized CornerRadius Animation
+            // 3. Synchronized CornerRadius & Vector Shadow Animation
             var radiusAnim = new CornerRadiusAnimation
             {
                 From = currentRadius,
@@ -298,9 +364,19 @@ namespace DynamicIsland
                 EasingFunction = easing
             };
 
+            var shadowRadiusXAnim = new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing };
+            var shadowRadiusYAnim = new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing };
+            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
+            var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
+
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
             IslandBorder.BeginAnimation(HeightProperty, heightAnim);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+
+            IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+            IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, shadowRadiusXAnim);
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, shadowRadiusYAnim);
 
             // 4. Content Morphing & Scale bloom
             if (targetState == IslandState.Expanded)
@@ -458,9 +534,14 @@ namespace DynamicIsland
             }
         }
 
+        private void SettingsMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            OpenSettings();
+        }
+
         private void ResetPosition_Click(object sender, RoutedEventArgs e)
         {
-            WindowHelper.CenterTop(this, this.Width, 10);
+            WindowHelper.CenterTop(this, this.Width, 0);
         }
 
         private void ContextMenu_Opened(object sender, RoutedEventArgs e)

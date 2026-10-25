@@ -1,0 +1,170 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows.Input;
+using DynamicIsland.Helpers;
+using DynamicIsland.Models;
+using DynamicIsland.Services;
+
+namespace DynamicIsland.ViewModels
+{
+    public class SettingsViewModel : ViewModelBase
+    {
+        private readonly ISettingsService _settingsService;
+        private OverlayMode _selectedMode;
+        private string _searchText = string.Empty;
+        private string _customProcessInput = string.Empty;
+        private string _statusMessage = string.Empty;
+
+        public OverlayMode SelectedMode
+        {
+            get => _selectedMode;
+            set
+            {
+                if (SetProperty(ref _selectedMode, value))
+                {
+                    OnPropertyChanged(nameof(IsAllApps));
+                    OnPropertyChanged(nameof(IsWhitelist));
+                    OnPropertyChanged(nameof(IsBlacklist));
+                }
+            }
+        }
+
+        public bool IsAllApps
+        {
+            get => SelectedMode == OverlayMode.AllApps;
+            set { if (value) SelectedMode = OverlayMode.AllApps; }
+        }
+
+        public bool IsWhitelist
+        {
+            get => SelectedMode == OverlayMode.Whitelist;
+            set { if (value) SelectedMode = OverlayMode.Whitelist; }
+        }
+
+        public bool IsBlacklist
+        {
+            get => SelectedMode == OverlayMode.Blacklist;
+            set { if (value) SelectedMode = OverlayMode.Blacklist; }
+        }
+
+        public string SearchText
+        {
+            get => _searchText;
+            set
+            {
+                if (SetProperty(ref _searchText, value))
+                {
+                    FilterApps();
+                }
+            }
+        }
+
+        public string CustomProcessInput
+        {
+            get => _customProcessInput;
+            set => SetProperty(ref _customProcessInput, value);
+        }
+
+        public string StatusMessage
+        {
+            get => _statusMessage;
+            set => SetProperty(ref _statusMessage, value);
+        }
+
+        public ObservableCollection<RunningAppInfo> DisplayedApps { get; } = new();
+        private List<RunningAppInfo> _allApps = new();
+
+        public ICommand RefreshCommand { get; }
+        public ICommand AddCustomCommand { get; }
+        public ICommand SaveCommand { get; }
+
+        public event EventHandler? RequestClose;
+
+        public SettingsViewModel(ISettingsService settingsService)
+        {
+            _settingsService = settingsService;
+            _selectedMode = _settingsService.Settings.Mode;
+
+            RefreshCommand = new RelayCommand(LoadRunningApps);
+            AddCustomCommand = new RelayCommand(AddCustomProcess);
+            SaveCommand = new RelayCommand(SaveSettings);
+
+            LoadRunningApps();
+        }
+
+        public void LoadRunningApps()
+        {
+            var savedTargets = _settingsService.Settings.TargetProcesses;
+            _allApps = ForegroundAppHelper.GetRunningDesktopApplications(savedTargets);
+            FilterApps();
+            StatusMessage = $"Loaded {_allApps.Count} active applications.";
+        }
+
+        private void FilterApps()
+        {
+            DisplayedApps.Clear();
+            string query = _searchText.Trim().ToLowerInvariant();
+
+            var filtered = string.IsNullOrEmpty(query)
+                ? _allApps
+                : _allApps.Where(a => a.ProcessName.Contains(query) || a.WindowTitle.ToLowerInvariant().Contains(query));
+
+            foreach (var app in filtered)
+            {
+                DisplayedApps.Add(app);
+            }
+        }
+
+        private void AddCustomProcess()
+        {
+            string name = CustomProcessInput.Trim().ToLowerInvariant();
+            if (name.EndsWith(".exe"))
+            {
+                name = name.Substring(0, name.Length - 4);
+            }
+
+            if (string.IsNullOrWhiteSpace(name)) return;
+
+            var existing = _allApps.FirstOrDefault(a => a.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                existing.IsSelected = true;
+            }
+            else
+            {
+                var newApp = new RunningAppInfo
+                {
+                    ProcessName = name,
+                    WindowTitle = "Custom Process",
+                    IsSelected = true
+                };
+                _allApps.Insert(0, newApp);
+            }
+
+            CustomProcessInput = string.Empty;
+            FilterApps();
+            StatusMessage = $"Added '{name}' to list.";
+        }
+
+        public void SaveSettings()
+        {
+            var selectedProcessNames = _allApps
+                .Where(a => a.IsSelected)
+                .Select(a => a.ProcessName.ToLowerInvariant().Trim())
+                .Distinct()
+                .ToList();
+
+            var newSettings = new AppSettings
+            {
+                Mode = SelectedMode,
+                TargetProcesses = selectedProcessNames,
+                AutoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen
+            };
+
+            _settingsService.Save(newSettings);
+            StatusMessage = "Settings saved successfully!";
+            RequestClose?.Invoke(this, EventArgs.Empty);
+        }
+    }
+}
