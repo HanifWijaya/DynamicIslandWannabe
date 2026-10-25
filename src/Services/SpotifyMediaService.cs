@@ -17,13 +17,16 @@ namespace DynamicIsland.Services
         private GlobalSystemMediaTransportControlsSession? _activeSession;
         private readonly System.Timers.Timer _timelineTimer;
         private readonly System.Timers.Timer _reconnectTimer;
+        private ShuffleMode _currentShuffleMode = ShuffleMode.Off;
 
         public event EventHandler<MediaTrackInfo>? TrackChanged;
         public event EventHandler<bool>? PlaybackStateChanged;
         public event EventHandler<TimeSpan>? PositionChanged;
+        public event EventHandler<ShuffleMode>? ShuffleModeChanged;
 
         public MediaTrackInfo? CurrentTrack { get; private set; }
         public bool IsPlaying { get; private set; }
+        public ShuffleMode CurrentShuffleMode => _currentShuffleMode;
 
         public SpotifyMediaService()
         {
@@ -205,8 +208,11 @@ namespace DynamicIsland.Services
                 var timeline = _activeSession.GetTimelineProperties();
 
                 bool isPlaying = playbackInfo?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                var pos = timeline?.Position ?? TimeSpan.Zero;
-                if (isPlaying && timeline != null && timeline.LastUpdatedTime != default)
+                string newTitle = mediaProps?.Title ?? string.Empty;
+                bool isNewTrack = CurrentTrack != null && !string.Equals(CurrentTrack.Title, newTitle, StringComparison.OrdinalIgnoreCase);
+
+                var pos = isNewTrack ? TimeSpan.Zero : (timeline?.Position ?? TimeSpan.Zero);
+                if (!isNewTrack && isPlaying && timeline != null && timeline.LastUpdatedTime != default)
                 {
                     var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
                     if (elapsed >= TimeSpan.Zero) pos += elapsed;
@@ -215,7 +221,7 @@ namespace DynamicIsland.Services
 
                 var trackInfo = new MediaTrackInfo
                 {
-                    Title = mediaProps?.Title ?? string.Empty,
+                    Title = newTitle,
                     Artist = mediaProps?.Artist ?? string.Empty,
                     AlbumTitle = mediaProps?.AlbumTitle ?? string.Empty,
                     SourceApp = _activeSession.SourceAppUserModelId,
@@ -232,6 +238,8 @@ namespace DynamicIsland.Services
                 {
                     trackInfo.Thumbnail = await LoadThumbnailAsync(mediaProps.Thumbnail);
                 }
+
+                UpdateShuffleStateFromPlaybackInfo(playbackInfo);
 
                 CurrentTrack = trackInfo;
                 TrackChanged?.Invoke(this, trackInfo);
@@ -281,12 +289,36 @@ namespace DynamicIsland.Services
                         }
                     }
 
+                    UpdateShuffleStateFromPlaybackInfo(playbackInfo);
+
                     PlaybackStateChanged?.Invoke(this, IsPlaying);
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Playback Error: {ex.Message}");
+            }
+        }
+
+        private void UpdateShuffleStateFromPlaybackInfo(GlobalSystemMediaTransportControlsSessionPlaybackInfo? playbackInfo)
+        {
+            if (playbackInfo?.IsShuffleActive == true)
+            {
+                // If GSMTC reports shuffle active and we are currently Off, sync to Random
+                if (_currentShuffleMode == ShuffleMode.Off)
+                {
+                    _currentShuffleMode = ShuffleMode.Random;
+                    ShuffleModeChanged?.Invoke(this, _currentShuffleMode);
+                }
+            }
+            else if (playbackInfo?.IsShuffleActive == false)
+            {
+                // If GSMTC reports shuffle inactive, sync to Off
+                if (_currentShuffleMode != ShuffleMode.Off)
+                {
+                    _currentShuffleMode = ShuffleMode.Off;
+                    ShuffleModeChanged?.Invoke(this, _currentShuffleMode);
+                }
             }
         }
 
@@ -339,6 +371,7 @@ namespace DynamicIsland.Services
                         using var ms = new MemoryStream(bytes);
                         var bitmap = new BitmapImage();
                         bitmap.BeginInit();
+                        bitmap.DecodePixelWidth = 96;
                         bitmap.CacheOption = BitmapCacheOption.OnLoad;
                         bitmap.StreamSource = ms;
                         bitmap.EndInit();
@@ -351,6 +384,7 @@ namespace DynamicIsland.Services
                     using var ms = new MemoryStream(bytes);
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
+                    bitmap.DecodePixelWidth = 96;
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
                     bitmap.StreamSource = ms;
                     bitmap.EndInit();
@@ -426,6 +460,38 @@ namespace DynamicIsland.Services
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Seek Error: {ex.Message}");
+                }
+            }
+        }
+
+        public async Task CycleShuffleModeAsync()
+        {
+            var nextMode = _currentShuffleMode switch
+            {
+                ShuffleMode.Off => ShuffleMode.Random,
+                ShuffleMode.Random => ShuffleMode.Smart,
+                ShuffleMode.Smart => ShuffleMode.Off,
+                _ => ShuffleMode.Off
+            };
+
+            await SetShuffleModeAsync(nextMode);
+        }
+
+        public async Task SetShuffleModeAsync(ShuffleMode mode)
+        {
+            _currentShuffleMode = mode;
+            ShuffleModeChanged?.Invoke(this, _currentShuffleMode);
+
+            if (_activeSession != null)
+            {
+                try
+                {
+                    bool requestActive = mode != ShuffleMode.Off;
+                    await _activeSession.TryChangeShuffleActiveAsync(requestActive);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] SetShuffle Error: {ex.Message}");
                 }
             }
         }

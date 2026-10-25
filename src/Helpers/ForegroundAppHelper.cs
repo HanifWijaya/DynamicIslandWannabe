@@ -39,6 +39,12 @@ namespace DynamicIsland.Helpers
         [DllImport("user32.dll", SetLastError = true)]
         private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
+        [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+        private static extern uint ExtractIconEx(string szFileName, int nIconIndex, out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIcons);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
         private const int GWL_EXSTYLE = -20;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
 
@@ -163,21 +169,24 @@ namespace DynamicIsland.Helpers
                             string? mainModulePath = proc.MainModule?.FileName;
                             if (!string.IsNullOrEmpty(mainModulePath) && File.Exists(mainModulePath))
                             {
-                                using var ico = System.Drawing.Icon.ExtractAssociatedIcon(mainModulePath);
-                                if (ico != null)
+                                ExtractIconEx(mainModulePath, 0, out IntPtr hLarge, out IntPtr hSmall, 1);
+                                IntPtr hIcon = hSmall != IntPtr.Zero ? hSmall : hLarge;
+                                if (hIcon != IntPtr.Zero)
                                 {
-                                    using var bmp = ico.ToBitmap();
-                                    using var ms = new MemoryStream();
-                                    bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
-                                    ms.Position = 0;
-
-                                    var bitmap = new BitmapImage();
-                                    bitmap.BeginInit();
-                                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                                    bitmap.StreamSource = ms;
-                                    bitmap.EndInit();
-                                    bitmap.Freeze();
-                                    iconSource = bitmap;
+                                    try
+                                    {
+                                        var src = Imaging.CreateBitmapSourceFromHIcon(
+                                            hIcon,
+                                            Int32Rect.Empty,
+                                            BitmapSizeOptions.FromEmptyOptions());
+                                        src.Freeze();
+                                        iconSource = src;
+                                    }
+                                    finally
+                                    {
+                                        if (hLarge != IntPtr.Zero) DestroyIcon(hLarge);
+                                        if (hSmall != IntPtr.Zero && hSmall != hLarge) DestroyIcon(hSmall);
+                                    }
                                 }
                             }
                         }
@@ -203,7 +212,6 @@ namespace DynamicIsland.Helpers
                 return true;
             }, IntPtr.Zero);
 
-            // Also make sure any previously saved selected process is included in list
             foreach (var savedProc in selectedSet)
             {
                 if (!result.ContainsKey(savedProc))

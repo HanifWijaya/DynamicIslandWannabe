@@ -10,11 +10,10 @@ namespace DynamicIsland.Helpers
     {
         private const int GWL_EXSTYLE = -20;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
-        private const int WS_EX_NOACTIVATE = 0x08000000;
 
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-        private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
 
         private const byte VK_VOLUME_UP = 0xAF;
@@ -24,7 +23,7 @@ namespace DynamicIsland.Helpers
         private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct RECT
+        public struct RECT
         {
             public int Left;
             public int Top;
@@ -51,6 +50,10 @@ namespace DynamicIsland.Helpers
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
         [DllImport("user32.dll")]
         private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, int dwExtraInfo);
 
@@ -60,6 +63,26 @@ namespace DynamicIsland.Helpers
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        /// <summary>
+        /// Retrieves the monitor bounds and working area bounds for a given window handle.
+        /// </summary>
+        public static bool GetWindowMonitorRects(IntPtr hWnd, out RECT rcMonitor, out RECT rcWork)
+        {
+            rcMonitor = default;
+            rcWork = default;
+            IntPtr hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+            if (hMonitor == IntPtr.Zero) return false;
+
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMonitor, ref mi))
+            {
+                rcMonitor = mi.rcMonitor;
+                rcWork = mi.rcWork;
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// Hides the window from Alt+Tab and taskbar by setting WS_EX_TOOLWINDOW.

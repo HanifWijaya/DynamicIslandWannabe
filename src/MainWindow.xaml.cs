@@ -25,9 +25,11 @@ namespace DynamicIsland
         private readonly DispatcherTimer _collapseTimer;
         private readonly DispatcherTimer _visibilityCheckTimer;
         private readonly DispatcherTimer _peekTimer;
+        private readonly DispatcherTimer _memoryTrimTimer;
         private SettingsWindow? _settingsWindow;
 
         private bool _isExpanded;
+        private bool _isIdleHovered;
         private bool _isAutoHidden;
         private bool _isSoundWaveAnimating;
         private string? _lastTrackTitle;
@@ -63,8 +65,19 @@ namespace DynamicIsland
             };
             _peekTimer.Tick += PeekTimer_Tick;
 
+            _memoryTrimTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(12)
+            };
+            _memoryTrimTimer.Tick += (_, _) => MemoryHelper.TrimMemoryAsync(0);
+            _memoryTrimTimer.Start();
+
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-            _settingsService.SettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => VisibilityCheckTimer_Tick(null, EventArgs.Empty));
+            _settingsService.SettingsChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateViewState();
+                VisibilityCheckTimer_Tick(null, EventArgs.Empty);
+            });
             Closed += MainWindow_Closed;
         }
 
@@ -84,6 +97,7 @@ namespace DynamicIsland
             _visibilityCheckTimer.Start();
             UpdateViewState();
             UpdateSoundWaveState();
+            MemoryHelper.TrimMemoryAsync(1200);
         }
 
         private void SystemEvents_DisplaySettingsChanged(object? sender, EventArgs e)
@@ -94,7 +108,9 @@ namespace DynamicIsland
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(IslandViewModel.CurrentState) ||
-                e.PropertyName == nameof(IslandViewModel.HasActiveTrack))
+                e.PropertyName == nameof(IslandViewModel.HasActiveTrack) ||
+                e.PropertyName == nameof(IslandViewModel.IsLyricsModeActive) ||
+                e.PropertyName == nameof(IslandViewModel.IsLyricsExpanded))
             {
                 Dispatcher.InvokeAsync(UpdateViewState);
             }
@@ -102,9 +118,19 @@ namespace DynamicIsland
             {
                 Dispatcher.InvokeAsync(UpdateSoundWaveState);
             }
-            else if (e.PropertyName == nameof(IslandViewModel.CurrentTrack))
+            else if (e.PropertyName == nameof(IslandViewModel.CurrentTrack) ||
+                     e.PropertyName == nameof(IslandViewModel.CurrentLyrics))
             {
-                Dispatcher.InvokeAsync(HandleTrackChangePeek);
+                Dispatcher.InvokeAsync(() =>
+                {
+                    ResetLyricsScroll();
+                    HandleTrackChangePeek();
+                    MemoryHelper.TrimMemoryAsync(1000);
+                });
+            }
+            else if (e.PropertyName == nameof(IslandViewModel.ActiveLyricIndex))
+            {
+                ScrollToActiveLyric();
             }
         }
 
@@ -203,6 +229,94 @@ namespace DynamicIsland
                 BeginAnimation(OpacityProperty, fadeIn);
                 UpdateSoundWaveState();
             }
+        }
+
+        private void AnimateIdleHover(bool isHovered)
+        {
+            if (_viewModel.HasActiveTrack || _isExpanded) return;
+
+            bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
+            double normalWidth = is24H ? 88 : 96;
+            double targetWidth = isHovered ? 208 : normalWidth;
+            double targetHeight = isHovered ? 34 : 28;
+            double targetRadius = isHovered ? 17 : 14;
+
+            var duration = TimeSpan.FromMilliseconds(isHovered ? 320 : 260);
+            IEasingFunction easing = isHovered
+                ? new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseInOut };
+
+            double currentWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : normalWidth;
+            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : 28;
+            var currentRadius = IslandBorder.CornerRadius;
+
+            var widthAnim = new DoubleAnimation(currentWidth, targetWidth, duration) { EasingFunction = easing };
+            var heightAnim = new DoubleAnimation(currentHeight, targetHeight, duration) { EasingFunction = easing };
+            var radiusAnim = new CornerRadiusAnimation
+            {
+                From = currentRadius,
+                To = new CornerRadius(targetRadius),
+                Duration = duration,
+                EasingFunction = easing
+            };
+
+            var shadowRadiusXAnim = new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing };
+            var shadowRadiusYAnim = new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing };
+            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
+            var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
+
+            IslandBorder.BeginAnimation(WidthProperty, widthAnim);
+            IslandBorder.BeginAnimation(HeightProperty, heightAnim);
+            IslandBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+
+            IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+            IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, shadowRadiusXAnim);
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, shadowRadiusYAnim);
+
+            if (isHovered)
+            {
+                IdleHoverView.Visibility = Visibility.Visible;
+                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeOut.Completed += (_, _) =>
+                {
+                    if (_isIdleHovered) IdleNormalView.Visibility = Visibility.Collapsed;
+                };
+                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(240))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+
+                IdleNormalView.BeginAnimation(OpacityProperty, fadeOut);
+                IdleHoverView.BeginAnimation(OpacityProperty, fadeIn);
+            }
+            else
+            {
+                IdleNormalView.Visibility = Visibility.Visible;
+                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeOut.Completed += (_, _) =>
+                {
+                    if (!_isIdleHovered) IdleHoverView.Visibility = Visibility.Collapsed;
+                };
+                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+
+                IdleHoverView.BeginAnimation(OpacityProperty, fadeOut);
+                IdleNormalView.BeginAnimation(OpacityProperty, fadeIn);
+            }
+        }
+
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenSettings();
         }
 
         public void ForceRevealIsland()
@@ -320,9 +434,18 @@ namespace DynamicIsland
                     break;
 
                 case IslandState.Expanded:
-                    targetWidth = 380;
-                    targetHeight = 180;
-                    targetRadius = 28;
+                    if (_viewModel.IsLyricsModeActive)
+                    {
+                        targetWidth = 700;
+                        targetHeight = 242;
+                        targetRadius = 28;
+                    }
+                    else
+                    {
+                        targetWidth = 380;
+                        targetHeight = 180;
+                        targetRadius = 28;
+                    }
                     break;
 
                 case IslandState.Compact:
@@ -435,11 +558,21 @@ namespace DynamicIsland
                 _viewModel.ExpandCommand.Execute(null);
                 AnimateToState(IslandState.Expanded);
             }
+            else if (!_viewModel.HasActiveTrack && !_isIdleHovered)
+            {
+                _isIdleHovered = true;
+                AnimateIdleHover(true);
+            }
         }
 
         private void IslandBorder_MouseLeave(object sender, MouseEventArgs e)
         {
             if (_isExpanded && !_viewModel.IsSeeking)
+            {
+                _collapseTimer.Stop();
+                _collapseTimer.Start();
+            }
+            else if (!_viewModel.HasActiveTrack && _isIdleHovered)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -450,11 +583,19 @@ namespace DynamicIsland
         {
             _collapseTimer.Stop();
 
-            if (!IslandBorder.IsMouseOver && _isExpanded && !_viewModel.IsSeeking)
+            if (!IslandBorder.IsMouseOver)
             {
-                _isExpanded = false;
-                _viewModel.CollapseCommand.Execute(null);
-                AnimateToState(IslandState.Compact);
+                if (_isExpanded && !_viewModel.IsSeeking)
+                {
+                    _isExpanded = false;
+                    _viewModel.CollapseCommand.Execute(null);
+                    AnimateToState(IslandState.Compact);
+                }
+                else if (_isIdleHovered)
+                {
+                    _isIdleHovered = false;
+                    AnimateIdleHover(false);
+                }
             }
         }
 
@@ -552,6 +693,97 @@ namespace DynamicIsland
         private void StartupMenuItem_Click(object sender, RoutedEventArgs e)
         {
             StartupHelper.SetRunOnStartup(StartupMenuItem.IsChecked);
+        }
+        public static readonly DependencyProperty AnimatedVerticalOffsetProperty = DependencyProperty.RegisterAttached(
+            "AnimatedVerticalOffset",
+            typeof(double),
+            typeof(MainWindow),
+            new FrameworkPropertyMetadata(0.0, OnAnimatedVerticalOffsetChanged));
+
+        public static double GetAnimatedVerticalOffset(DependencyObject obj) => (double)obj.GetValue(AnimatedVerticalOffsetProperty);
+        public static void SetAnimatedVerticalOffset(DependencyObject obj, double value) => obj.SetValue(AnimatedVerticalOffsetProperty, value);
+
+        private static void OnAnimatedVerticalOffsetChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ScrollViewer sv)
+            {
+                sv.ScrollToVerticalOffset((double)e.NewValue);
+            }
+        }
+
+        private void ResetLyricsScroll()
+        {
+            if (LyricsScrollViewer == null) return;
+
+            LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
+            SetAnimatedVerticalOffset(LyricsScrollViewer, 0);
+            LyricsScrollViewer.ScrollToVerticalOffset(0);
+        }
+
+        private void ScrollToActiveLyric()
+        {
+            if (!_viewModel.IsLyricsModeActive || LyricsItemsControl == null || LyricsScrollViewer == null) return;
+
+            int activeIdx = _viewModel.ActiveLyricIndex;
+            if (activeIdx < 0)
+            {
+                ResetLyricsScroll();
+                return;
+            }
+            if (activeIdx >= LyricsItemsControl.Items.Count) return;
+
+            Dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    double itemTop = 0;
+                    double itemHeight = 32;
+
+                    var container = LyricsItemsControl.ItemContainerGenerator.ContainerFromIndex(activeIdx) as FrameworkElement;
+                    if (container != null && container.IsLoaded)
+                    {
+                        var transform = container.TransformToAncestor(LyricsItemsControl);
+                        var point = transform.Transform(new System.Windows.Point(0, 0));
+                        itemTop = point.Y;
+                        itemHeight = container.ActualHeight > 0 ? container.ActualHeight : 32;
+                    }
+                    else
+                    {
+                        itemTop = activeIdx * 34.0;
+                    }
+
+                    double viewportHeight = LyricsScrollViewer.ViewportHeight > 0 ? LyricsScrollViewer.ViewportHeight : LyricsScrollViewer.ActualHeight;
+                    double targetOffset = Math.Max(0, itemTop - (viewportHeight / 2.0) + (itemHeight / 2.0));
+
+                    double currentOffset = LyricsScrollViewer.VerticalOffset;
+                    if (Math.Abs(currentOffset - targetOffset) > 1.0)
+                    {
+                        LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
+                        SetAnimatedVerticalOffset(LyricsScrollViewer, currentOffset);
+
+                        var scrollAnim = new DoubleAnimation
+                        {
+                            From = currentOffset,
+                            To = targetOffset,
+                            Duration = TimeSpan.FromMilliseconds(420),
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                        };
+                        LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, scrollAnim);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[Lyrics] Scroll error: {ex.Message}");
+                }
+            }, DispatcherPriority.Background);
+        }
+
+        private async void LyricLine_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement elem && elem.DataContext is LyricLine line)
+            {
+                await _viewModel.SeekToTimestampAsync(line.Timestamp);
+            }
         }
     }
 }

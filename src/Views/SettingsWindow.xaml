@@ -12,7 +12,8 @@
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize">
+        ResizeMode="NoResize"
+        FontFamily="{StaticResource AppFontFamily}">
 
     <Window.Resources>
         <!-- Modern ScrollViewer Style -->
@@ -187,6 +188,38 @@
                         <TextBlock Text="Display island everywhere EXCEPT when checked applications are active" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
                     </StackPanel>
                 </RadioButton>
+
+                <!-- Auto-fade on Exclusive Fullscreen Checkbox -->
+                <CheckBox IsChecked="{Binding AutoFadeFullscreen}"
+                          Margin="4,10,0,0"
+                          Cursor="Hand">
+                    <StackPanel Margin="6,-1,0,0">
+                        <TextBlock Text="Auto-hide in Exclusive Fullscreen (Games, F11)"
+                                   Foreground="#DDDDDF"
+                                   FontSize="11.5"
+                                   FontWeight="Medium"/>
+                        <TextBlock Text="Temporarily hide island only when a true borderless fullscreen game or video is active"
+                                   Foreground="#888892"
+                                   FontSize="10"
+                                   Margin="0,1,0,0"/>
+                    </StackPanel>
+                </CheckBox>
+
+                <!-- Clock Format (12-Hour vs 24-Hour) Checkbox -->
+                <CheckBox IsChecked="{Binding Use24HourClock}"
+                          Margin="4,10,0,0"
+                          Cursor="Hand">
+                    <StackPanel Margin="6,-1,0,0">
+                        <TextBlock Text="Gunakan Format Waktu 24 Jam (24-Hour Clock)"
+                                   Foreground="#DDDDDF"
+                                   FontSize="11.5"
+                                   FontWeight="Medium"/>
+                        <TextBlock Text="Centang untuk format 24 jam (misal 19:05), atau hilangkan centang untuk 12 jam (misal 7:05 PM)"
+                                   Foreground="#888892"
+                                   FontSize="10"
+                                   Margin="0,1,0,0"/>
+                    </StackPanel>
+                </CheckBox>
             </StackPanel>
 
             <!-- Row 2: Target Applications -->

@@ -1,14 +1,86 @@
 using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace DynamicIsland.Services
 {
     public class TrayIconService : IDisposable
     {
-        private readonly NotifyIcon _notifyIcon;
+        private const int WM_USER = 0x0400;
+        private const int WM_TRAYICON = WM_USER + 102;
+        private const int WM_LBUTTONDBLCLK = 0x0203;
+        private const int WM_LBUTTONUP = 0x0202;
+        private const int WM_RBUTTONUP = 0x0205;
+
+        private const uint NIM_ADD = 0x00000000;
+        private const uint NIM_MODIFY = 0x00000001;
+        private const uint NIM_DELETE = 0x00000002;
+        private const uint NIF_MESSAGE = 0x00000001;
+        private const uint NIF_ICON = 0x00000002;
+        private const uint NIF_TIP = 0x00000004;
+        private const uint NIF_INFO = 0x00000010;
+        private const uint NIIF_INFO = 0x00000001;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct NOTIFYICONDATA
+        {
+            public int cbSize;
+            public IntPtr hWnd;
+            public uint uID;
+            public uint uFlags;
+            public uint uCallbackMessage;
+            public IntPtr hIcon;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string szTip;
+            public int dwState;
+            public int dwStateMask;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+            public string szInfo;
+            public uint uTimeoutOrVersion;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+            public string szInfoTitle;
+            public uint dwInfoFlags;
+            public Guid guidItem;
+            public IntPtr hBalloonIcon;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ICONINFO
+        {
+            public bool fIcon;
+            public int xHotspot;
+            public int yHotspot;
+            public IntPtr hbmMask;
+            public IntPtr hbmColor;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool Shell_NotifyIcon(uint dwMessage, ref NOTIFYICONDATA lpData);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr CreateIconIndirect(ref ICONINFO iconInfo);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr CreateBitmap(int nWidth, int nHeight, uint cPlanes, uint cBitsPerPel, IntPtr lpvBits);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        private readonly HwndSource _hwndSource;
+        private readonly IntPtr _hIcon;
+        private bool _isIconAdded;
         private bool _disposed;
+        private ContextMenu? _contextMenu;
 
         public event EventHandler? OpenSettingsRequested;
         public event EventHandler? ShowIslandRequested;
@@ -17,79 +89,186 @@ namespace DynamicIsland.Services
 
         public TrayIconService()
         {
-            _notifyIcon = new NotifyIcon
+            var parameters = new HwndSourceParameters("DynamicIslandTrayListener")
             {
-                Text = "Dynamic Island for Windows",
-                Visible = true,
-                Icon = CreatePillIcon()
+                WindowStyle = 0,
+                Width = 0,
+                Height = 0,
+                ParentWindow = new IntPtr(-3) // HWND_MESSAGE: message-only window
             };
 
-            var contextMenu = new ContextMenuStrip();
-            contextMenu.Items.Add("⚙️ Settings / Control Panel", null, (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty));
-            contextMenu.Items.Add("👁️ Show Dynamic Island", null, (_, _) => ShowIslandRequested?.Invoke(this, EventArgs.Empty));
-            contextMenu.Items.Add("🎯 Reset to Top-Center", null, (_, _) => ResetPositionRequested?.Invoke(this, EventArgs.Empty));
-            contextMenu.Items.Add(new ToolStripSeparator());
-            contextMenu.Items.Add("❌ Exit Dynamic Island", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
+            _hwndSource = new HwndSource(parameters);
+            _hwndSource.AddHook(HwndMessageHook);
 
-            _notifyIcon.ContextMenuStrip = contextMenu;
-            _notifyIcon.DoubleClick += (_, _) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+            _hIcon = CreatePillHIcon();
+            AddTrayIcon();
+            BuildContextMenu();
         }
 
-        private static Icon CreatePillIcon()
+        private void AddTrayIcon()
         {
+            var nid = new NOTIFYICONDATA
+            {
+                cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+                hWnd = _hwndSource.Handle,
+                uID = 1001,
+                uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
+                uCallbackMessage = WM_TRAYICON,
+                hIcon = _hIcon,
+                szTip = "Dynamic Island for Windows"
+            };
+
+            _isIconAdded = Shell_NotifyIcon(NIM_ADD, ref nid);
+        }
+
+        private void BuildContextMenu()
+        {
+            var darkBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 28));
+            var borderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255));
+            var textBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 245));
+
+            _contextMenu = new ContextMenu
+            {
+                Background = darkBg,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(4)
+            };
+
+            MenuItem CreateItem(string title, Action action)
+            {
+                var item = new MenuItem
+                {
+                    Header = title,
+                    Foreground = textBrush,
+                    Background = Brushes.Transparent,
+                    FontSize = 12.5,
+                    Padding = new Thickness(10, 6, 14, 6),
+                    Cursor = System.Windows.Input.Cursors.Hand
+                };
+                item.Click += (_, _) => action();
+                return item;
+            }
+
+            _contextMenu.Items.Add(CreateItem("⚙️  Settings / Control Panel", () => OpenSettingsRequested?.Invoke(this, EventArgs.Empty)));
+            _contextMenu.Items.Add(CreateItem("👁️  Show Dynamic Island", () => ShowIslandRequested?.Invoke(this, EventArgs.Empty)));
+            _contextMenu.Items.Add(CreateItem("🎯  Reset to Top-Center", () => ResetPositionRequested?.Invoke(this, EventArgs.Empty)));
+            _contextMenu.Items.Add(new Separator { Margin = new Thickness(2, 4, 2, 4) });
+            _contextMenu.Items.Add(CreateItem("❌  Exit Dynamic Island", () => ExitRequested?.Invoke(this, EventArgs.Empty)));
+        }
+
+        private IntPtr HwndMessageHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_TRAYICON)
+            {
+                int eventType = (int)lParam & 0xFFFF;
+                if (eventType == WM_RBUTTONUP)
+                {
+                    ShowContextMenu();
+                    handled = true;
+                }
+                else if (eventType == WM_LBUTTONDBLCLK)
+                {
+                    OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+                    handled = true;
+                }
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private void ShowContextMenu()
+        {
+            if (_contextMenu == null) return;
+
+            SetForegroundWindow(_hwndSource.Handle);
+            _contextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+            _contextMenu.IsOpen = true;
+        }
+
+        public void ShowNotification(string title, string message)
+        {
+            if (!_isIconAdded || _disposed) return;
+
+            var nid = new NOTIFYICONDATA
+            {
+                cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+                hWnd = _hwndSource.Handle,
+                uID = 1001,
+                uFlags = NIF_INFO,
+                szInfoTitle = title ?? string.Empty,
+                szInfo = message ?? string.Empty,
+                dwInfoFlags = NIIF_INFO
+            };
+
+            Shell_NotifyIcon(NIM_MODIFY, ref nid);
+        }
+
+        private static IntPtr CreatePillHIcon()
+        {
+            const int width = 32;
+            const int height = 32;
+            uint[] colorBits = new uint[width * height];
+            byte[] maskBits = new byte[width * height / 8];
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    if (y >= 8 && y <= 23 && x >= 2 && x <= 29)
+                    {
+                        bool isCorner = (x <= 5 && y <= 11) || (x >= 26 && y <= 11) || (x <= 5 && y >= 20) || (x >= 26 && y >= 20);
+                        if (!isCorner)
+                        {
+                            if (x >= 6 && x <= 9 && y >= 14 && y <= 17)
+                            {
+                                colorBits[y * width + x] = 0xFF1DB954; // Spotify green dot
+                            }
+                            else if ((x >= 17 && x <= 18 && y >= 13 && y <= 18) ||
+                                     (x >= 21 && x <= 22 && y >= 11 && y <= 20) ||
+                                     (x >= 25 && x <= 26 && y >= 14 && y <= 17))
+                            {
+                                colorBits[y * width + x] = 0xFFFFFFFF; // White sound bars
+                            }
+                            else
+                            {
+                                colorBits[y * width + x] = 0xFF0F0F14; // Pill capsule
+                            }
+                            continue;
+                        }
+                    }
+
+                    int bitIndex = y * width + x;
+                    maskBits[bitIndex / 8] |= (byte)(1 << (7 - (bitIndex % 8)));
+                }
+            }
+
+            GCHandle colorHandle = GCHandle.Alloc(colorBits, GCHandleType.Pinned);
+            GCHandle maskHandle = GCHandle.Alloc(maskBits, GCHandleType.Pinned);
             try
             {
-                // Generate a crisp, modern pill icon programmatically
-                using var bmp = new Bitmap(32, 32);
-                using (var g = Graphics.FromImage(bmp))
+                IntPtr hbmColor = CreateBitmap(width, height, 1, 32, colorHandle.AddrOfPinnedObject());
+                IntPtr hbmMask = CreateBitmap(width, height, 1, 1, maskHandle.AddrOfPinnedObject());
+
+                var iconInfo = new ICONINFO
                 {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.Clear(System.Drawing.Color.Transparent);
+                    fIcon = true,
+                    hbmColor = hbmColor,
+                    hbmMask = hbmMask
+                };
 
-                    // Dark background capsule
-                    using var darkBrush = new SolidBrush(System.Drawing.Color.FromArgb(240, 15, 15, 20));
-                    using var greenBrush = new SolidBrush(System.Drawing.Color.FromArgb(255, 29, 185, 84));
-                    using var borderPen = new Pen(System.Drawing.Color.FromArgb(120, 255, 255, 255), 1.5f);
+                IntPtr hIcon = CreateIconIndirect(ref iconInfo);
 
-                    var pillRect = new System.Drawing.Rectangle(2, 8, 28, 16);
-                    using var path = CreateRoundedRectanglePath(pillRect, 8);
-                    g.FillPath(darkBrush, path);
-                    g.DrawPath(borderPen, path);
+                DeleteObject(hbmColor);
+                DeleteObject(hbmMask);
 
-                    // Green accent dot
-                    g.FillEllipse(greenBrush, 7, 13, 6, 6);
-
-                    // Little sound indicator bar
-                    using var barBrush = new SolidBrush(System.Drawing.Color.FromArgb(200, 255, 255, 255));
-                    g.FillRectangle(barBrush, 17, 13, 2, 6);
-                    g.FillRectangle(barBrush, 21, 11, 2, 10);
-                    g.FillRectangle(barBrush, 25, 14, 2, 4);
-                }
-
-                IntPtr hIcon = bmp.GetHicon();
-                return Icon.FromHandle(hIcon);
+                return hIcon;
             }
-            catch
+            finally
             {
-                return SystemIcons.Application;
+                colorHandle.Free();
+                maskHandle.Free();
             }
-        }
-
-        private static GraphicsPath CreateRoundedRectanglePath(Rectangle rect, int radius)
-        {
-            var path = new GraphicsPath();
-            int diameter = radius * 2;
-            path.AddArc(rect.X, rect.Y, diameter, diameter, 180, 90);
-            path.AddArc(rect.Right - diameter, rect.Y, diameter, diameter, 270, 90);
-            path.AddArc(rect.Right - diameter, rect.Bottom - diameter, diameter, diameter, 0, 90);
-            path.AddArc(rect.X, rect.Bottom - diameter, diameter, diameter, 90, 90);
-            path.CloseFigure();
-            return path;
-        }
-
-        public void ShowNotification(string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
-        {
-            _notifyIcon.ShowBalloonTip(2500, title, message, icon);
         }
 
         public void Dispose()
@@ -97,8 +276,25 @@ namespace DynamicIsland.Services
             if (!_disposed)
             {
                 _disposed = true;
-                _notifyIcon.Visible = false;
-                _notifyIcon.Dispose();
+
+                if (_isIconAdded)
+                {
+                    var nid = new NOTIFYICONDATA
+                    {
+                        cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
+                        hWnd = _hwndSource.Handle,
+                        uID = 1001
+                    };
+                    Shell_NotifyIcon(NIM_DELETE, ref nid);
+                    _isIconAdded = false;
+                }
+
+                if (_hIcon != IntPtr.Zero)
+                {
+                    DestroyIcon(_hIcon);
+                }
+
+                _hwndSource.Dispose();
             }
         }
     }

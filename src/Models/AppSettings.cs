@@ -27,5 +27,7 @@ namespace DynamicIsland.Models
         };
 
         public bool AutoFadeFullscreen { get; set; } = true;
+
+        public bool Use24HourClock { get; set; } = true;
     }
 }

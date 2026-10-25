@@ -17,6 +17,19 @@ namespace DynamicIsland.Helpers
             public int Bottom;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MONITORINFO
+        {
+            public uint cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        private const int GWL_STYLE = -16;
+        private const uint WS_CAPTION = 0x00C00000;
+        private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
@@ -33,8 +46,19 @@ namespace DynamicIsland.Helpers
         [DllImport("user32.dll")]
         private static extern IntPtr GetDesktopWindow();
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
         /// <summary>
-        /// Checks if the current foreground application is running in exclusive full screen mode.
+        /// Checks if the current foreground application is running in exclusive/borderless full screen mode (e.g. Games, F11).
+        /// Standard maximized windows with titlebars/captions are NOT considered fullscreen.
         /// </summary>
         public static bool IsForegroundWindowFullscreen(Window appWindow)
         {
@@ -51,20 +75,29 @@ namespace DynamicIsland.Helpers
             var className = new StringBuilder(256);
             GetClassName(foreground, className, className.Capacity);
             string cls = className.ToString();
-            if (cls == "Progman" || cls == "WorkerW") return false;
+            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd") return false;
 
-            if (GetWindowRect(foreground, out RECT rect))
+            // 1. Check window style: standard windows with a caption/titlebar are NOT fullscreen (they are just maximized)
+            int style = GetWindowLong(foreground, GWL_STYLE);
+            if ((style & WS_CAPTION) == WS_CAPTION)
             {
-                int screenWidth = (int)SystemParameters.PrimaryScreenWidth;
-                int screenHeight = (int)SystemParameters.PrimaryScreenHeight;
-
-                return rect.Left <= 0 &&
-                       rect.Top <= 0 &&
-                       rect.Right >= screenWidth &&
-                       rect.Bottom >= screenHeight;
+                return false;
             }
 
-            return false;
+            // 2. Check dimensions against the actual monitor where the window resides
+            if (!GetWindowRect(foreground, out RECT windowRect)) return false;
+
+            IntPtr hMonitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+            if (hMonitor == IntPtr.Zero) return false;
+
+            var monitorInfo = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(hMonitor, ref monitorInfo)) return false;
+
+            // A true fullscreen window covers or exceeds the entire monitor (including taskbar region)
+            return windowRect.Left <= monitorInfo.rcMonitor.Left &&
+                   windowRect.Top <= monitorInfo.rcMonitor.Top &&
+                   windowRect.Right >= monitorInfo.rcMonitor.Right &&
+                   windowRect.Bottom >= monitorInfo.rcMonitor.Bottom;
         }
     }
 }
