@@ -8,6 +8,7 @@ namespace DynamicIsland.Services
     {
         event EventHandler<MediaTrackInfo>? TrackChanged;
         event EventHandler<bool>? PlaybackStateChanged;
+        event EventHandler<TimeSpan>? PositionChanged;
 
         MediaTrackInfo? CurrentTrack { get; }
         bool IsPlaying { get; }
