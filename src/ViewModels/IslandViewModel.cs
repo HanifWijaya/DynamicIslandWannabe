@@ -79,7 +79,19 @@ namespace DynamicIsland.ViewModels
         public bool IsCompact => CurrentState == IslandState.Compact;
         public bool IsExpanded => CurrentState == IslandState.Expanded;
 
-        public string FormattedPosition => FormatTime(CurrentTrack?.Position ?? TimeSpan.Zero);
+        public string FormattedPosition
+        {
+            get
+            {
+                if (_isSeeking && CurrentTrack != null && CurrentTrack.Duration.TotalSeconds > 0)
+                {
+                    double scrubbedSeconds = CurrentTrack.Duration.TotalSeconds * (_seekProgress / 100.0);
+                    return FormatTime(TimeSpan.FromSeconds(scrubbedSeconds));
+                }
+                return FormatTime(CurrentTrack?.Position ?? TimeSpan.Zero);
+            }
+        }
+
         public string FormattedDuration => FormatTime(CurrentTrack?.Duration ?? TimeSpan.Zero);
 
         public double ProgressPercentage
@@ -98,13 +110,27 @@ namespace DynamicIsland.ViewModels
             {
                 _seekProgress = value;
                 OnPropertyChanged();
+                if (_isSeeking)
+                {
+                    OnPropertyChanged(nameof(FormattedPosition));
+                }
             }
         }
 
         public bool IsSeeking
         {
             get => _isSeeking;
-            set => SetProperty(ref _isSeeking, value);
+            set
+            {
+                if (SetProperty(ref _isSeeking, value))
+                {
+                    if (!_isSeeking)
+                    {
+                        OnPropertyChanged(nameof(ProgressPercentage));
+                        OnPropertyChanged(nameof(FormattedPosition));
+                    }
+                }
+            }
         }
 
         public ICommand TogglePlayPauseCommand { get; }
@@ -142,6 +168,7 @@ namespace DynamicIsland.ViewModels
 
             _mediaService.TrackChanged += OnTrackChanged;
             _mediaService.PlaybackStateChanged += OnPlaybackStateChanged;
+            _mediaService.PositionChanged += OnPositionChanged;
         }
 
         public async Task InitializeAsync()
@@ -161,19 +188,54 @@ namespace DynamicIsland.ViewModels
 
         private void OnTrackChanged(object? sender, MediaTrackInfo track)
         {
-            Application.Current?.Dispatcher.InvokeAsync(() =>
+            RunOnUIThread(() =>
             {
                 CurrentTrack = track;
                 IsPlaying = track.IsPlaying;
+                OnPropertyChanged(nameof(FormattedPosition));
+                OnPropertyChanged(nameof(FormattedDuration));
+                if (!_isSeeking)
+                {
+                    OnPropertyChanged(nameof(ProgressPercentage));
+                }
+            });
+        }
+
+        private void OnPositionChanged(object? sender, TimeSpan position)
+        {
+            RunOnUIThread(() =>
+            {
+                if (CurrentTrack != null)
+                {
+                    CurrentTrack.Position = position;
+                }
+                OnPropertyChanged(nameof(FormattedPosition));
+                if (!_isSeeking)
+                {
+                    OnPropertyChanged(nameof(ProgressPercentage));
+                }
             });
         }
 
         private void OnPlaybackStateChanged(object? sender, bool isPlaying)
         {
-            Application.Current?.Dispatcher.InvokeAsync(() =>
+            RunOnUIThread(() =>
             {
                 IsPlaying = isPlaying;
             });
+        }
+
+        private static void RunOnUIThread(Action action)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.InvokeAsync(action);
+            }
+            else
+            {
+                action();
+            }
         }
 
         private static string FormatTime(TimeSpan time)

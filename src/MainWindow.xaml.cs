@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -423,8 +424,26 @@ namespace DynamicIsland
 
         private async void TrackSlider_PreviewMouseUp(object sender, MouseButtonEventArgs e)
         {
-            await _viewModel.SeekToPercentageAsync(TrackSlider.Value);
-            _viewModel.IsSeeking = false;
+            if (_viewModel.IsSeeking)
+            {
+                await _viewModel.SeekToPercentageAsync(TrackSlider.Value);
+                _viewModel.IsSeeking = false;
+            }
+        }
+
+        private void TrackSlider_DragStarted(object sender, DragStartedEventArgs e)
+        {
+            _viewModel.IsSeeking = true;
+            _collapseTimer.Stop();
+        }
+
+        private async void TrackSlider_DragCompleted(object sender, DragCompletedEventArgs e)
+        {
+            if (_viewModel.IsSeeking)
+            {
+                await _viewModel.SeekToPercentageAsync(TrackSlider.Value);
+                _viewModel.IsSeeking = false;
+            }
         }
 
         private void OpenSpotify_Click(object sender, RoutedEventArgs e)

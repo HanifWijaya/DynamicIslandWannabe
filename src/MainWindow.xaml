@@ -81,16 +81,19 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Height" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
-                        <Grid VerticalAlignment="Center">
+                        <Grid VerticalAlignment="Center" Background="Transparent" Height="14">
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="{x:Static Slider.DecreaseLarge}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="4" CornerRadius="2" Background="#1DB954"/>
+                                                <Border Background="Transparent" Height="14" VerticalAlignment="Center">
+                                                    <Border Height="4" CornerRadius="2" Background="#1DB954" VerticalAlignment="Center"/>
+                                                </Border>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -112,7 +115,9 @@
                                     <RepeatButton Command="{x:Static Slider.IncreaseLarge}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="4" CornerRadius="2" Background="#2E2E32"/>
+                                                <Border Background="Transparent" Height="14" VerticalAlignment="Center">
+                                                    <Border Height="4" CornerRadius="2" Background="#2E2E32" VerticalAlignment="Center"/>
+                                                </Border>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -378,8 +383,11 @@
                                 Value="{Binding ProgressPercentage, Mode=TwoWay}"
                                 Minimum="0"
                                 Maximum="100"
+                                IsMoveToPointEnabled="True"
                                 PreviewMouseDown="TrackSlider_PreviewMouseDown"
-                                PreviewMouseUp="TrackSlider_PreviewMouseUp"/>
+                                PreviewMouseUp="TrackSlider_PreviewMouseUp"
+                                Thumb.DragStarted="TrackSlider_DragStarted"
+                                Thumb.DragCompleted="TrackSlider_DragCompleted"/>
 
                         <!-- Timing labels -->
                         <Grid Grid.Row="1" Margin="0,2,0,0">

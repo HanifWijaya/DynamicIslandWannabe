@@ -20,13 +20,14 @@ namespace DynamicIsland.Services
 
         public event EventHandler<MediaTrackInfo>? TrackChanged;
         public event EventHandler<bool>? PlaybackStateChanged;
+        public event EventHandler<TimeSpan>? PositionChanged;
 
         public MediaTrackInfo? CurrentTrack { get; private set; }
         public bool IsPlaying { get; private set; }
 
         public SpotifyMediaService()
         {
-            _timelineTimer = new System.Timers.Timer(1000);
+            _timelineTimer = new System.Timers.Timer(500);
             _timelineTimer.Elapsed += TimelineTimer_Elapsed;
             _timelineTimer.AutoReset = true;
 
@@ -62,14 +63,36 @@ namespace DynamicIsland.Services
 
         private void TimelineTimer_Elapsed(object? sender, ElapsedEventArgs e)
         {
-            if (IsPlaying && CurrentTrack != null && CurrentTrack.Duration > TimeSpan.Zero)
+            if (!IsPlaying || CurrentTrack == null || CurrentTrack.Duration <= TimeSpan.Zero) return;
+
+            try
             {
-                var newPos = CurrentTrack.Position + TimeSpan.FromSeconds(1);
-                if (newPos <= CurrentTrack.Duration)
+                TimeSpan currentPos = CurrentTrack.Position + TimeSpan.FromMilliseconds(500);
+
+                if (_activeSession != null)
                 {
-                    CurrentTrack.Position = newPos;
-                    TrackChanged?.Invoke(this, CurrentTrack);
+                    var timeline = _activeSession.GetTimelineProperties();
+                    if (timeline != null && timeline.LastUpdatedTime != default)
+                    {
+                        var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+                        if (elapsed >= TimeSpan.Zero)
+                        {
+                            currentPos = timeline.Position + elapsed;
+                        }
+                    }
                 }
+
+                if (currentPos > CurrentTrack.Duration)
+                    currentPos = CurrentTrack.Duration;
+                if (currentPos < TimeSpan.Zero)
+                    currentPos = TimeSpan.Zero;
+
+                CurrentTrack.Position = currentPos;
+                PositionChanged?.Invoke(this, currentPos);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] TimelineTimer Error: {ex.Message}");
             }
         }
 
@@ -181,6 +204,15 @@ namespace DynamicIsland.Services
                 var playbackInfo = _activeSession.GetPlaybackInfo();
                 var timeline = _activeSession.GetTimelineProperties();
 
+                bool isPlaying = playbackInfo?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                var pos = timeline?.Position ?? TimeSpan.Zero;
+                if (isPlaying && timeline != null && timeline.LastUpdatedTime != default)
+                {
+                    var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+                    if (elapsed >= TimeSpan.Zero) pos += elapsed;
+                    if (timeline.EndTime > TimeSpan.Zero && pos > timeline.EndTime) pos = timeline.EndTime;
+                }
+
                 var trackInfo = new MediaTrackInfo
                 {
                     Title = mediaProps?.Title ?? string.Empty,
@@ -188,16 +220,13 @@ namespace DynamicIsland.Services
                     AlbumTitle = mediaProps?.AlbumTitle ?? string.Empty,
                     SourceApp = _activeSession.SourceAppUserModelId,
                     Duration = timeline?.EndTime ?? TimeSpan.Zero,
-                    Position = timeline?.Position ?? TimeSpan.Zero
+                    Position = pos,
+                    IsPlaying = isPlaying
                 };
 
-                if (playbackInfo != null)
-                {
-                    trackInfo.IsPlaying = playbackInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                    IsPlaying = trackInfo.IsPlaying;
-                    if (IsPlaying) _timelineTimer.Start();
-                    else _timelineTimer.Stop();
-                }
+                IsPlaying = isPlaying;
+                if (IsPlaying) _timelineTimer.Start();
+                else _timelineTimer.Stop();
 
                 if (mediaProps?.Thumbnail != null)
                 {
@@ -206,6 +235,7 @@ namespace DynamicIsland.Services
 
                 CurrentTrack = trackInfo;
                 TrackChanged?.Invoke(this, trackInfo);
+                PositionChanged?.Invoke(this, trackInfo.Position);
                 PlaybackStateChanged?.Invoke(this, IsPlaying);
             }
             catch (Exception ex)
@@ -232,6 +262,25 @@ namespace DynamicIsland.Services
                     if (IsPlaying) _timelineTimer.Start();
                     else _timelineTimer.Stop();
 
+                    if (CurrentTrack != null)
+                    {
+                        var timeline = _activeSession.GetTimelineProperties();
+                        if (timeline != null)
+                        {
+                            var pos = timeline.Position;
+                            if (newIsPlaying && timeline.LastUpdatedTime != default)
+                            {
+                                var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+                                if (elapsed >= TimeSpan.Zero) pos += elapsed;
+                            }
+                            if (timeline.EndTime > TimeSpan.Zero && pos > timeline.EndTime) pos = timeline.EndTime;
+                            if (pos < TimeSpan.Zero) pos = TimeSpan.Zero;
+
+                            CurrentTrack.Position = pos;
+                            PositionChanged?.Invoke(this, pos);
+                        }
+                    }
+
                     PlaybackStateChanged?.Invoke(this, IsPlaying);
                 }
             }
@@ -250,9 +299,18 @@ namespace DynamicIsland.Services
                 var timeline = _activeSession.GetTimelineProperties();
                 if (timeline != null)
                 {
-                    CurrentTrack.Position = timeline.Position;
+                    var pos = timeline.Position;
+                    if (IsPlaying && timeline.LastUpdatedTime != default)
+                    {
+                        var elapsed = DateTimeOffset.UtcNow - timeline.LastUpdatedTime;
+                        if (elapsed >= TimeSpan.Zero) pos += elapsed;
+                    }
+                    if (timeline.EndTime > TimeSpan.Zero && pos > timeline.EndTime) pos = timeline.EndTime;
+                    if (pos < TimeSpan.Zero) pos = TimeSpan.Zero;
+
+                    CurrentTrack.Position = pos;
                     CurrentTrack.Duration = timeline.EndTime;
-                    TrackChanged?.Invoke(this, CurrentTrack);
+                    PositionChanged?.Invoke(this, pos);
                 }
             }
             catch (Exception ex)
@@ -362,7 +420,7 @@ namespace DynamicIsland.Services
                     if (CurrentTrack != null)
                     {
                         CurrentTrack.Position = position;
-                        TrackChanged?.Invoke(this, CurrentTrack);
+                        PositionChanged?.Invoke(this, position);
                     }
                 }
                 catch (Exception ex)
