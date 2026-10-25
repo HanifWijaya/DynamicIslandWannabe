@@ -1,12 +1,15 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using DynamicIsland.Helpers;
@@ -22,16 +25,21 @@ namespace DynamicIsland
         private readonly IslandViewModel _viewModel;
         private readonly ISettingsService _settingsService;
         private readonly TrayIconService _trayIconService;
+        private readonly SystemHudService _systemHudService;
         private readonly DispatcherTimer _collapseTimer;
         private readonly DispatcherTimer _visibilityCheckTimer;
         private readonly DispatcherTimer _peekTimer;
         private readonly DispatcherTimer _memoryTrimTimer;
+        private readonly DispatcherTimer _hudTimer;
+        private readonly DispatcherTimer _backdropTimer;
+        private bool _isCapturingBackdrop;
         private SettingsWindow? _settingsWindow;
 
         private bool _isExpanded;
         private bool _isIdleHovered;
         private bool _isAutoHidden;
         private bool _isSoundWaveAnimating;
+        private bool _isShowingHud;
         private string? _lastTrackTitle;
 
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
@@ -41,11 +49,49 @@ namespace DynamicIsland
             _settingsService = settingsService ?? new SettingsService();
             DataContext = _viewModel;
 
+            _systemHudService = new SystemHudService();
+            _systemHudService.HudNotificationRequested += (_, e) => Dispatcher.InvokeAsync(() => ShowHud(e));
+
+            _hudTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(1800)
+            };
+            _hudTimer.Tick += HudTimer_Tick;
+
+            _backdropTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromSeconds(1.5)
+            };
+            _backdropTimer.Tick += (_, _) =>
+            {
+                if (!_isExpanded && !_viewModel.IsLyricsModeActive)
+                {
+                    UpdateDesktopBackdrop();
+                }
+            };
+            _backdropTimer.Start();
+
+            ThemeService.ThemeChanged += (_, preset) => Dispatcher.InvokeAsync(() =>
+            {
+                if (preset == ThemePreset.FrostedGlass || preset == ThemePreset.PureGlass)
+                {
+                    if (!_backdropTimer.IsEnabled) _backdropTimer.Start();
+                    UpdateDesktopBackdrop();
+                }
+                else
+                {
+                    _backdropTimer.Stop();
+                    DesktopBackdropImage.Source = null;
+                }
+            });
+
             _trayIconService = new TrayIconService();
             _trayIconService.OpenSettingsRequested += (_, _) => Dispatcher.InvokeAsync(OpenSettings);
             _trayIconService.ShowIslandRequested += (_, _) => Dispatcher.InvokeAsync(ForceRevealIsland);
             _trayIconService.ResetPositionRequested += (_, _) => Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 0));
+            _trayIconService.ToggleLockPositionRequested += (_, _) => Dispatcher.InvokeAsync(ToggleLockPosition);
             _trayIconService.ExitRequested += (_, _) => Dispatcher.InvokeAsync(() => Application.Current.Shutdown());
+            _trayIconService.UpdateLockPositionState(_settingsService.Settings.IsPositionLocked);
 
             _collapseTimer = new DispatcherTimer
             {
@@ -67,14 +113,15 @@ namespace DynamicIsland
 
             _memoryTrimTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(12)
+                Interval = TimeSpan.FromSeconds(8)
             };
             _memoryTrimTimer.Tick += (_, _) => MemoryHelper.TrimMemoryAsync(0);
             _memoryTrimTimer.Start();
 
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-            _settingsService.SettingsChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+            _settingsService.SettingsChanged += (_, s) => Dispatcher.InvokeAsync(() =>
             {
+                _trayIconService.UpdateLockPositionState(s.IsPositionLocked);
                 UpdateViewState();
                 VisibilityCheckTimer_Tick(null, EventArgs.Empty);
             });
@@ -83,6 +130,8 @@ namespace DynamicIsland
 
         private void MainWindow_Closed(object? sender, EventArgs e)
         {
+            _backdropTimer?.Stop();
+            _systemHudService?.Dispose();
             _trayIconService?.Dispose();
         }
 
@@ -97,6 +146,7 @@ namespace DynamicIsland
             _visibilityCheckTimer.Start();
             UpdateViewState();
             UpdateSoundWaveState();
+            Dispatcher.InvokeAsync(UpdateDesktopBackdrop, DispatcherPriority.Background);
             MemoryHelper.TrimMemoryAsync(1200);
         }
 
@@ -112,7 +162,11 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.IsLyricsModeActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsLyricsExpanded))
             {
-                Dispatcher.InvokeAsync(UpdateViewState);
+                Dispatcher.InvokeAsync(() =>
+                {
+                    UpdateViewState();
+                    MemoryHelper.TrimMemoryAsync(250);
+                });
             }
             else if (e.PropertyName == nameof(IslandViewModel.IsPlaying))
             {
@@ -125,7 +179,7 @@ namespace DynamicIsland
                 {
                     ResetLyricsScroll();
                     HandleTrackChangePeek();
-                    MemoryHelper.TrimMemoryAsync(1000);
+                    MemoryHelper.TrimMemoryAsync(300);
                 });
             }
             else if (e.PropertyName == nameof(IslandViewModel.ActiveLyricIndex))
@@ -265,9 +319,18 @@ namespace DynamicIsland
             var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
             var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
 
+            radiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateDesktopBackdrop();
+                MemoryHelper.TrimMemoryAsync(200);
+            }, DispatcherPriority.Background);
+
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
             IslandBorder.BeginAnimation(HeightProperty, heightAnim);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+            BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+            GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+            GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
 
             IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
             IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
@@ -402,8 +465,16 @@ namespace DynamicIsland
             bar.BeginAnimation(HeightProperty, anim);
         }
 
+        internal void SetExpandedForTesting(bool expanded)
+        {
+            _isExpanded = expanded;
+            UpdateViewState();
+        }
+
         private void UpdateViewState()
         {
+            if (_isShowingHud) return;
+
             if (!_viewModel.HasActiveTrack)
             {
                 AnimateToState(IslandState.Idle);
@@ -492,9 +563,18 @@ namespace DynamicIsland
             var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
             var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
 
+            radiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateDesktopBackdrop();
+                MemoryHelper.TrimMemoryAsync(200);
+            }, DispatcherPriority.Background);
+
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
             IslandBorder.BeginAnimation(HeightProperty, heightAnim);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+            BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+            GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+            GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
 
             IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
             IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
@@ -502,6 +582,8 @@ namespace DynamicIsland
             IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, shadowRadiusYAnim);
 
             // 4. Content Morphing & Scale bloom
+            HudView.Visibility = Visibility.Collapsed;
+
             if (targetState == IslandState.Expanded)
             {
                 IdleView.Visibility = Visibility.Collapsed;
@@ -590,19 +672,32 @@ namespace DynamicIsland
                     _isExpanded = false;
                     _viewModel.CollapseCommand.Execute(null);
                     AnimateToState(IslandState.Compact);
+                    MemoryHelper.TrimMemoryAsync(200);
                 }
                 else if (_isIdleHovered)
                 {
                     _isIdleHovered = false;
                     AnimateIdleHover(false);
+                    MemoryHelper.TrimMemoryAsync(200);
                 }
             }
         }
 
+        private static bool IsInteractiveElement(DependencyObject? element)
+        {
+            while (element != null)
+            {
+                if (element is Button || element is Slider || element is TextBox || element is System.Windows.Controls.Primitives.Thumb)
+                    return true;
+                element = VisualTreeHelper.GetParent(element);
+            }
+            return false;
+        }
+
         private void IslandBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            // Allow dragging the island window if not clicking a button or slider
-            if (e.OriginalSource is not Button && e.OriginalSource is not Slider)
+            // Allow dragging the island window if not clicking a button or slider and position is not locked
+            if (!_settingsService.Settings.IsPositionLocked && !IsInteractiveElement(e.OriginalSource as DependencyObject))
             {
                 if (e.ButtonState == MouseButtonState.Pressed)
                 {
@@ -621,45 +716,193 @@ namespace DynamicIsland
 
         private void IslandBorder_MouseWheel(object sender, MouseWheelEventArgs e)
         {
-            // Wheel up/down adjusts system volume
+            // Direct system audio volume control with real-time HUD feedback
             if (e.Delta > 0)
             {
-                WindowHelper.VolumeUp();
+                _systemHudService.Audio.StepUp();
             }
             else if (e.Delta < 0)
             {
-                WindowHelper.VolumeDown();
+                _systemHudService.Audio.StepDown();
             }
             e.Handled = true;
         }
 
-        private void TrackSlider_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        private void ShowHud(HudNotificationEventArgs e)
         {
-            _viewModel.IsSeeking = true;
-            _collapseTimer.Stop();
+            _isShowingHud = true;
+
+            // Configure HUD visuals based on notification type
+            switch (e.Type)
+            {
+                case HudType.Volume:
+                    if (e.IsMuted)
+                        HudIcon.Data = (Geometry)FindResource("SpeakerMuteIconGeometry");
+                    else if (e.ValuePercent <= 33)
+                        HudIcon.Data = (Geometry)FindResource("SpeakerLowIconGeometry");
+                    else if (e.ValuePercent <= 66)
+                        HudIcon.Data = (Geometry)FindResource("SpeakerMediumIconGeometry");
+                    else
+                        HudIcon.Data = (Geometry)FindResource("SpeakerHighIconGeometry");
+
+                    HudBarContainer.Visibility = Visibility.Visible;
+                    HudSubtitleText.Visibility = Visibility.Collapsed;
+                    HudProgressFill.Width = Math.Max(0, (e.ValuePercent / 100.0) * 110.0);
+                    HudValueText.Text = e.Title;
+                    break;
+
+                case HudType.Brightness:
+                    HudIcon.Data = (Geometry)FindResource("BrightnessIconGeometry");
+                    HudBarContainer.Visibility = Visibility.Visible;
+                    HudSubtitleText.Visibility = Visibility.Collapsed;
+                    HudProgressFill.Width = Math.Max(0, (e.ValuePercent / 100.0) * 110.0);
+                    HudValueText.Text = e.Title;
+                    break;
+
+                case HudType.BatteryCharging:
+                    HudIcon.Data = (Geometry)FindResource("BatteryChargingIconGeometry");
+                    HudBarContainer.Visibility = Visibility.Collapsed;
+                    HudSubtitleText.Visibility = Visibility.Visible;
+                    HudSubtitleText.Text = e.Subtitle;
+                    HudValueText.Text = e.Title;
+                    break;
+
+                case HudType.BatteryUnplugged:
+                case HudType.BatteryLow:
+                    HudIcon.Data = (Geometry)FindResource("BatteryNormalIconGeometry");
+                    HudBarContainer.Visibility = Visibility.Collapsed;
+                    HudSubtitleText.Visibility = Visibility.Visible;
+                    HudSubtitleText.Text = e.Subtitle;
+                    HudValueText.Text = e.Title;
+                    break;
+
+                case HudType.CapsLock:
+                    HudIcon.Data = (Geometry)FindResource("CapsLockIconGeometry");
+                    HudBarContainer.Visibility = Visibility.Collapsed;
+                    HudSubtitleText.Visibility = Visibility.Visible;
+                    HudSubtitleText.Text = e.Subtitle;
+                    HudValueText.Text = e.Title;
+                    break;
+            }
+
+            // Morph pill to HUD size (236 x 36 px)
+            double targetWidth = 236;
+            double targetHeight = 36;
+            double targetRadius = 18;
+            var duration = TimeSpan.FromMilliseconds(240);
+            var easing = new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut };
+
+            double currentWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : targetWidth;
+            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : targetHeight;
+
+            IslandBorder.BeginAnimation(WidthProperty, new DoubleAnimation(currentWidth, targetWidth, duration) { EasingFunction = easing });
+            IslandBorder.BeginAnimation(HeightProperty, new DoubleAnimation(currentHeight, targetHeight, duration) { EasingFunction = easing });
+            var hudCornerRadiusAnim = new CornerRadiusAnimation
+            {
+                From = IslandBorder.CornerRadius,
+                To = new CornerRadius(targetRadius),
+                Duration = duration,
+                EasingFunction = easing
+            };
+            IslandBorder.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
+            BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
+            GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
+            GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
+
+            IslandShadow.BeginAnimation(WidthProperty, new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing });
+            IslandShadow.BeginAnimation(HeightProperty, new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing });
+
+            IdleView.Visibility = Visibility.Collapsed;
+            CompactView.Visibility = Visibility.Collapsed;
+            ExpandedView.Visibility = Visibility.Collapsed;
+            HudView.Visibility = Visibility.Visible;
+
+            var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160));
+            HudView.BeginAnimation(OpacityProperty, fadeAnim);
+
+            _hudTimer.Stop();
+            _hudTimer.Interval = e.Duration;
+            _hudTimer.Start();
         }
 
-        private async void TrackSlider_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+        private void HudTimer_Tick(object? sender, EventArgs e)
         {
-            if (_viewModel.IsSeeking)
+            _hudTimer.Stop();
+            _isShowingHud = false;
+
+            var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(180));
+            fadeOut.Completed += (_, _) =>
             {
-                await _viewModel.SeekToPercentageAsync(TrackSlider.Value);
+                HudView.Visibility = Visibility.Collapsed;
+                UpdateViewState();
+            };
+            HudView.BeginAnimation(OpacityProperty, fadeOut);
+        }
+
+        private bool _isCommittingSeek = false;
+
+        private async Task CommitSeekAsync(double percentage)
+        {
+            if (_isCommittingSeek) return;
+            _isCommittingSeek = true;
+            try
+            {
+                await _viewModel.SeekToPercentageAsync(percentage);
+                // Allow media subsystem to synchronize the sought position before releasing seek lock
+                await Task.Delay(400);
+            }
+            finally
+            {
                 _viewModel.IsSeeking = false;
+                _isCommittingSeek = false;
             }
         }
 
-        private void TrackSlider_DragStarted(object sender, DragStartedEventArgs e)
+        private void TrackSlider_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
+            if (e.LeftButton != MouseButtonState.Pressed) return;
             _viewModel.IsSeeking = true;
             _collapseTimer.Stop();
+            if (TrackSlider.ActualWidth > 0)
+            {
+                Point pt = e.GetPosition(TrackSlider);
+                double ratio = Math.Clamp(pt.X / TrackSlider.ActualWidth, 0.0, 1.0);
+                TrackSlider.Value = TrackSlider.Minimum + ratio * (TrackSlider.Maximum - TrackSlider.Minimum);
+            }
+            TrackSlider.CaptureMouse();
+            e.Handled = true;
         }
 
-        private async void TrackSlider_DragCompleted(object sender, DragCompletedEventArgs e)
+        private void TrackSlider_PreviewMouseMove(object sender, MouseEventArgs e)
         {
+            if (TrackSlider.IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed && _viewModel.IsSeeking && TrackSlider.ActualWidth > 0)
+            {
+                Point pt = e.GetPosition(TrackSlider);
+                double ratio = Math.Clamp(pt.X / TrackSlider.ActualWidth, 0.0, 1.0);
+                TrackSlider.Value = TrackSlider.Minimum + ratio * (TrackSlider.Maximum - TrackSlider.Minimum);
+                e.Handled = true;
+            }
+        }
+
+        private void TrackSlider_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (TrackSlider.IsMouseCaptured)
+            {
+                TrackSlider.ReleaseMouseCapture();
+            }
             if (_viewModel.IsSeeking)
             {
-                await _viewModel.SeekToPercentageAsync(TrackSlider.Value);
-                _viewModel.IsSeeking = false;
+                double targetVal = TrackSlider.Value;
+                _ = CommitSeekAsync(targetVal);
+                e.Handled = true;
+            }
+        }
+
+        private void TrackSlider_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            if (_viewModel.IsSeeking && !_isCommittingSeek)
+            {
+                _ = CommitSeekAsync(TrackSlider.Value);
             }
         }
 
@@ -688,6 +931,21 @@ namespace DynamicIsland
         private void ContextMenu_Opened(object sender, RoutedEventArgs e)
         {
             StartupMenuItem.IsChecked = StartupHelper.IsRunOnStartupEnabled();
+            LockPositionMenuItem.IsChecked = _settingsService.Settings.IsPositionLocked;
+        }
+
+        private void LockPositionMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            var settings = _settingsService.Settings;
+            settings.IsPositionLocked = LockPositionMenuItem.IsChecked;
+            _settingsService.Save(settings);
+        }
+
+        private void ToggleLockPosition()
+        {
+            var settings = _settingsService.Settings;
+            settings.IsPositionLocked = !settings.IsPositionLocked;
+            _settingsService.Save(settings);
         }
 
         private void StartupMenuItem_Click(object sender, RoutedEventArgs e)
@@ -783,6 +1041,107 @@ namespace DynamicIsland
             if (sender is FrameworkElement elem && elem.DataContext is LyricLine line)
             {
                 await _viewModel.SeekToTimestampAsync(line.Timestamp);
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool BitBlt(IntPtr hdcDest, int nXDest, int nYDest, int nWidth, int nHeight, IntPtr hdcSrc, int nXSrc, int nYSrc, int dwRop);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool StretchBlt(
+            IntPtr hdcDest, int nXDest, int nYDest, int nWidthDest, int nHeightDest,
+            IntPtr hdcSrc, int nXSrc, int nYSrc, int nWidthSrc, int nHeightSrc,
+            int dwRop);
+
+        [DllImport("gdi32.dll")]
+        private static extern int SetStretchBltMode(IntPtr hdc, int iStretchMode);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int nWidth, int nHeight);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
+
+        private const int SRCCOPY = 0x00CC0020;
+
+        private void UpdateDesktopBackdrop()
+        {
+            if (_isCapturingBackdrop) return;
+
+            var frostVis = TryFindResource("IslandGlassFrostVisibility");
+            if (frostVis is not Visibility vis || vis != Visibility.Visible)
+            {
+                if (DesktopBackdropImage.Source != null)
+                {
+                    DesktopBackdropImage.Source = null;
+                }
+                return;
+            }
+
+            if (!IsLoaded || ActualWidth <= 0 || ActualHeight <= 0 || IslandBorder.ActualWidth <= 0 || IslandBorder.ActualHeight <= 0)
+                return;
+
+            _isCapturingBackdrop = true;
+
+            try
+            {
+                Point screenPos = IslandBorder.PointToScreen(new Point(0, 0));
+                int x = Math.Max(0, (int)screenPos.X);
+                int y = Math.Max(0, (int)screenPos.Y);
+                int srcW = Math.Max(1, (int)IslandBorder.ActualWidth);
+                int srcH = Math.Max(1, (int)IslandBorder.ActualHeight);
+
+                // Downscale capture 2x to reduce unmanaged bitmap size & GPU ping-pong buffers by 75%
+                const int scale = 2;
+                int targetW = Math.Max(1, srcW / scale);
+                int targetH = Math.Max(1, srcH / scale);
+
+                IntPtr hdcSrc = GetDC(IntPtr.Zero);
+                if (hdcSrc == IntPtr.Zero) return;
+
+                IntPtr hdcDest = CreateCompatibleDC(hdcSrc);
+                IntPtr hBitmap = CreateCompatibleBitmap(hdcSrc, targetW, targetH);
+                IntPtr hOld = SelectObject(hdcDest, hBitmap);
+
+                SetStretchBltMode(hdcDest, 3); // COLORONCOLOR
+                StretchBlt(hdcDest, 0, 0, targetW, targetH, hdcSrc, x, y, srcW, srcH, SRCCOPY);
+
+                SelectObject(hdcDest, hOld);
+                DeleteDC(hdcDest);
+                ReleaseDC(IntPtr.Zero, hdcSrc);
+
+                var bitmapSource = Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap,
+                    IntPtr.Zero,
+                    Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+                bitmapSource.Freeze();
+                DeleteObject(hBitmap);
+
+                DesktopBackdropImage.Source = bitmapSource;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Backdrop] Capture error: {ex.Message}");
+            }
+            finally
+            {
+                _isCapturingBackdrop = false;
             }
         }
     }

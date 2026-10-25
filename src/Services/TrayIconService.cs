@@ -81,10 +81,12 @@ namespace DynamicIsland.Services
         private bool _isIconAdded;
         private bool _disposed;
         private ContextMenu? _contextMenu;
+        private MenuItem? _lockPositionMenuItem;
 
         public event EventHandler? OpenSettingsRequested;
         public event EventHandler? ShowIslandRequested;
         public event EventHandler? ResetPositionRequested;
+        public event EventHandler? ToggleLockPositionRequested;
         public event EventHandler? ExitRequested;
 
         public TrayIconService()
@@ -153,8 +155,18 @@ namespace DynamicIsland.Services
             _contextMenu.Items.Add(CreateItem("⚙️  Settings / Control Panel", () => OpenSettingsRequested?.Invoke(this, EventArgs.Empty)));
             _contextMenu.Items.Add(CreateItem("👁️  Show Dynamic Island", () => ShowIslandRequested?.Invoke(this, EventArgs.Empty)));
             _contextMenu.Items.Add(CreateItem("🎯  Reset to Top-Center", () => ResetPositionRequested?.Invoke(this, EventArgs.Empty)));
+            _lockPositionMenuItem = CreateItem("🔓  Lock Position", () => ToggleLockPositionRequested?.Invoke(this, EventArgs.Empty));
+            _contextMenu.Items.Add(_lockPositionMenuItem);
             _contextMenu.Items.Add(new Separator { Margin = new Thickness(2, 4, 2, 4) });
             _contextMenu.Items.Add(CreateItem("❌  Exit Dynamic Island", () => ExitRequested?.Invoke(this, EventArgs.Empty)));
+        }
+
+        public void UpdateLockPositionState(bool isLocked)
+        {
+            if (_lockPositionMenuItem != null)
+            {
+                _lockPositionMenuItem.Header = isLocked ? "🔒  Unlock Position" : "🔓  Lock Position";
+            }
         }
 
         private IntPtr HwndMessageHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

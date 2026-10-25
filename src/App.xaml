@@ -14,6 +14,22 @@
             <converters:NullToVisibilityConverter x:Key="NullToVisConverter"/>
             <converters:NotNullToVisibilityConverter x:Key="NotNullToVisConverter"/>
 
+            <!-- Dynamic Theme Engine Brushes -->
+            <SolidColorBrush x:Key="IslandBackgroundBrush" Color="#F20A0A0C"/>
+            <SolidColorBrush x:Key="IslandBorderBrush" Color="#25FFFFFF"/>
+            <SolidColorBrush x:Key="IslandPrimaryTextBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="IslandSecondaryTextBrush" Color="#CCCCCC"/>
+            <SolidColorBrush x:Key="IslandMutedTextBrush" Color="#8E8E98"/>
+            <SolidColorBrush x:Key="IslandAccentBrush" Color="#FFFFFF"/>
+            <Color x:Key="IslandShadowColor">#80000000</Color>
+            <SolidColorBrush x:Key="IslandProgressTrackBrush" Color="#323238"/>
+            <SolidColorBrush x:Key="IslandHudProgressFillBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="IslandPlayPauseForegroundBrush" Color="#FFFFFF"/>
+            <Visibility x:Key="IslandGlassOverlayVisibility">Collapsed</Visibility>
+            <Visibility x:Key="IslandGlassSheenVisibility">Collapsed</Visibility>
+            <Visibility x:Key="IslandGlassFrostVisibility">Collapsed</Visibility>
+            <SolidColorBrush x:Key="IslandGlassFrostBrush" Color="Transparent"/>
+
             <!-- Global Font Family: Coolvetica (Embedded with relaxed tracking + System Fallbacks) -->
             <FontFamily x:Key="AppFontFamily">pack://application:,,,/DynamicIsland;component/Resources/Fonts/#Coolvetica, pack://application:,,,/Resources/Fonts/#Coolvetica, ./Resources/Fonts/#Coolvetica, Coolvetica, Segoe UI</FontFamily>
 

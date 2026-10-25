@@ -29,5 +29,9 @@ namespace DynamicIsland.Models
         public bool AutoFadeFullscreen { get; set; } = true;
 
         public bool Use24HourClock { get; set; } = true;
+
+        public bool IsPositionLocked { get; set; } = false;
+
+        public ThemePreset Theme { get; set; } = ThemePreset.DarkObsidian;
     }
 }

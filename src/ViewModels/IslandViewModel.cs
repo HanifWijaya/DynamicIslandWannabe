@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using DynamicIsland.Helpers;
 using DynamicIsland.Models;
 using DynamicIsland.Services;
 
@@ -55,7 +56,7 @@ namespace DynamicIsland.ViewModels
         public MediaTrackInfo? CurrentTrack
         {
             get => _currentTrack;
-            private set
+            internal set
             {
                 if (SetProperty(ref _currentTrack, value))
                 {
@@ -136,7 +137,7 @@ namespace DynamicIsland.ViewModels
         public SongLyrics? CurrentLyrics
         {
             get => _currentLyrics;
-            private set => SetProperty(ref _currentLyrics, value);
+            internal set => SetProperty(ref _currentLyrics, value);
         }
 
         public int ActiveLyricIndex
@@ -194,6 +195,10 @@ namespace DynamicIsland.ViewModels
             get => _isSeeking;
             set
             {
+                if (value && !_isSeeking)
+                {
+                    _seekProgress = ProgressPercentage;
+                }
                 if (SetProperty(ref _isSeeking, value))
                 {
                     if (!_isSeeking)
@@ -203,22 +208,6 @@ namespace DynamicIsland.ViewModels
                     }
                 }
             }
-        }
-
-        private static readonly SolidColorBrush BrushShuffleOff;
-        private static readonly SolidColorBrush BrushShuffleRandom;
-        private static readonly SolidColorBrush BrushShuffleSmart;
-
-        static IslandViewModel()
-        {
-            BrushShuffleOff = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
-            BrushShuffleOff.Freeze();
-
-            BrushShuffleRandom = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            BrushShuffleRandom.Freeze();
-
-            BrushShuffleSmart = new SolidColorBrush(Color.FromRgb(0x1E, 0xD7, 0x60));
-            BrushShuffleSmart.Freeze();
         }
 
         public ShuffleMode CurrentShuffleMode
@@ -245,14 +234,34 @@ namespace DynamicIsland.ViewModels
             _ => "Shuffle: Off"
         };
 
-        public SolidColorBrush ShuffleIconBrush => CurrentShuffleMode switch
+        public Brush ShuffleIconBrush
         {
-            ShuffleMode.Random => BrushShuffleRandom,
-            ShuffleMode.Smart => BrushShuffleSmart,
-            _ => BrushShuffleOff
-        };
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Brushes.White;
 
-        public SolidColorBrush LyricsIconBrush => IsLyricsModeActive ? BrushShuffleSmart : BrushShuffleOff;
+                return CurrentShuffleMode switch
+                {
+                    ShuffleMode.Random => (Brush)app.Resources["IslandAccentBrush"],
+                    ShuffleMode.Smart => (Brush)app.Resources["IslandAccentBrush"],
+                    _ => (Brush)app.Resources["IslandMutedTextBrush"]
+                };
+            }
+        }
+
+        public Brush LyricsIconBrush
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Brushes.White;
+
+                return IsLyricsModeActive
+                    ? (Brush)app.Resources["IslandAccentBrush"]
+                    : (Brush)app.Resources["IslandMutedTextBrush"];
+            }
+        }
 
         public ICommand TogglePlayPauseCommand { get; }
         public ICommand NextCommand { get; }
@@ -269,6 +278,11 @@ namespace DynamicIsland.ViewModels
             _lyricsService = lyricsService ?? new LyricsService();
             _settingsService = settingsService ?? new SettingsService();
             _settingsService.SettingsChanged += (_, _) => RunOnUIThread(UpdateIdleClock);
+            ThemeService.ThemeChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(ShuffleIconBrush));
+                OnPropertyChanged(nameof(LyricsIconBrush));
+            });
 
             TogglePlayPauseCommand = new RelayCommand(async () => await _mediaService.TogglePlayPauseAsync());
             NextCommand = new RelayCommand(async () => await _mediaService.NextAsync());
@@ -365,6 +379,9 @@ namespace DynamicIsland.ViewModels
             {
                 double targetSeconds = CurrentTrack.Duration.TotalSeconds * (percentage / 100.0);
                 var targetTime = TimeSpan.FromSeconds(targetSeconds);
+                CurrentTrack.Position = targetTime;
+                _seekProgress = percentage;
+                OnPropertyChanged(nameof(FormattedPosition));
                 await _mediaService.SeekAsync(targetTime);
             }
         }
@@ -514,6 +531,7 @@ namespace DynamicIsland.ViewModels
                         CurrentLyrics = null;
                         LyricsStatusText = "No lyrics found";
                     }
+                    MemoryHelper.TrimMemoryAsync(300);
                 });
             }, token);
         }

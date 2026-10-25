@@ -80,10 +80,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#1DB954"/>
-                                <Setter TargetName="Border" Property="Background" Value="#221DB954"/>
-                                <Setter TargetName="DotBorder" Property="BorderBrush" Value="#1DB954"/>
-                                <Setter TargetName="Dot" Property="Fill" Value="#1DB954"/>
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#FFFFFF"/>
+                                <Setter TargetName="Border" Property="Background" Value="#22FFFFFF"/>
+                                <Setter TargetName="DotBorder" Property="BorderBrush" Value="#FFFFFF"/>
+                                <Setter TargetName="Dot" Property="Fill" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Border" Property="Background" Value="#282830"/>
@@ -122,8 +122,8 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Green Dot Accent -->
-                    <Ellipse Width="10" Height="10" Fill="#1DB954" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <!-- Accent Dot -->
+                    <Ellipse Width="10" Height="10" Fill="#FFFFFF" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Dynamic Island Settings"
                                Foreground="#FFFFFF"
                                FontSize="16"
@@ -220,6 +220,80 @@
                                    Margin="0,1,0,0"/>
                     </StackPanel>
                 </CheckBox>
+
+                <!-- Lock Position Checkbox -->
+                <CheckBox IsChecked="{Binding IsPositionLocked}"
+                          Margin="4,10,0,0"
+                          Cursor="Hand">
+                    <StackPanel Margin="6,-1,0,0">
+                        <TextBlock Text="🔒 Kunci Posisi Island (Lock Position)"
+                                   Foreground="#DDDDDF"
+                                   FontSize="11.5"
+                                   FontWeight="Medium"/>
+                        <TextBlock Text="Kunci posisi Dynamic Island agar tidak dapat digeser atau dipindahkan secara tidak sengaja"
+                                   Foreground="#888892"
+                                   FontSize="10"
+                                   Margin="0,1,0,0"/>
+                    </StackPanel>
+                </CheckBox>
+
+                <!-- Section: Visual Themes (Fase 1.5) -->
+                <TextBlock Text="PILIHAN TEMA (VISUAL THEME)"
+                           Foreground="#888892"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           Margin="2,14,0,6"/>
+
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <RadioButton Grid.Row="0" Grid.Column="0"
+                                 Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsDarkObsidian}"
+                                 Margin="0,2,4,2">
+                        <StackPanel>
+                            <TextBlock Text="🌑 Dark Obsidian" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                            <TextBlock Text="Hitam pekat elegan dengan aksen putih monokrom" FontSize="10" Foreground="#888892"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton Grid.Row="0" Grid.Column="1"
+                                 Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsAppleLight}"
+                                 Margin="4,2,0,2">
+                        <StackPanel>
+                            <TextBlock Text="☀️ Apple Light" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                            <TextBlock Text="Putih mutiara dan teks charcoal" FontSize="10" Foreground="#888892"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton Grid.Row="1" Grid.Column="0"
+                                 Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsFrostedGlass}"
+                                 Margin="0,2,4,2">
+                        <StackPanel>
+                            <TextBlock Text="💎 Dark Frosted Glass" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                            <TextBlock Text="Kaca buram gelap dengan diffuse mist &amp; rim kristal" FontSize="10" Foreground="#888892"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton Grid.Row="1" Grid.Column="1"
+                                 Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsPureGlass}"
+                                 Margin="4,2,0,2">
+                        <StackPanel>
+                            <TextBlock Text="🪟 White Frosted Glass" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                            <TextBlock Text="Kaca buram putih/terang dengan efek es kristal" FontSize="10" Foreground="#888892"/>
+                        </StackPanel>
+                    </RadioButton>
+                </Grid>
             </StackPanel>
 
             <!-- Row 2: Target Applications -->
@@ -246,7 +320,7 @@
                             Command="{Binding RefreshCommand}"
                             Content="↻ Refresh Running Apps"
                             FontSize="11"
-                            Foreground="#1DB954"
+                            Foreground="#FFFFFF"
                             Background="Transparent"
                             BorderThickness="0"
                             Cursor="Hand"/>
@@ -391,8 +465,8 @@
 
                     <Button Command="{Binding SaveCommand}"
                             Content="Save &amp; Apply"
-                            Background="#1DB954"
-                            Foreground="#FFFFFF"
+                            Background="#FFFFFF"
+                            Foreground="#000000"
                             FontWeight="SemiBold"
                             BorderThickness="0"
                             Padding="18,8"
