@@ -49,6 +49,20 @@ namespace DynamicIsland.Services
             }
         }
 
+        public double RemainingFraction
+        {
+            get
+            {
+                if (_mode == TimerMode.Countdown)
+                {
+                    if (_configuredDuration.TotalSeconds <= 0) return 0.0;
+                    double fraction = _remaining.TotalSeconds / _configuredDuration.TotalSeconds;
+                    return Math.Clamp(fraction, 0.0, 1.0);
+                }
+                return 0.0;
+            }
+        }
+
         public string FormattedTime
         {
             get
@@ -113,6 +127,8 @@ namespace DynamicIsland.Services
             _customDurationMinutes = (int)Math.Max(1, Math.Round(duration.TotalMinutes));
             _isFinished = false;
             _isActive = true;
+            _isRunning = false;
+            _timer.Stop();
             _lastTickTime = DateTime.UtcNow;
 
             NotifyStateChanged();
@@ -166,7 +182,7 @@ namespace DynamicIsland.Services
         {
             if (!_isActive)
             {
-                StartCountdown(TimeSpan.FromMinutes(Math.Max(1, minutes)));
+                SetDuration(TimeSpan.FromMinutes(Math.Max(1, minutes)));
                 return;
             }
 
@@ -282,6 +298,7 @@ namespace DynamicIsland.Services
                 Elapsed = _elapsed,
                 TotalDuration = _configuredDuration,
                 Progress = Progress,
+                RemainingFraction = RemainingFraction,
                 FormattedTime = FormattedTime,
                 IsRunning = _isRunning,
                 IsFinished = _isFinished

@@ -10,9 +10,8 @@ namespace DynamicIsland
     {
         protected override void OnStartup(StartupEventArgs e)
         {
-            base.OnStartup(e);
-
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            base.OnStartup(e);
 
             AppDomain.CurrentDomain.UnhandledException += (s, ev) =>
             {
@@ -107,6 +106,9 @@ namespace DynamicIsland
 
                 try
                 {
+                    settingsService.Settings.IsDualActivityEnabled = true;
+                    settingsService.Save(settingsService.Settings);
+
                     Assert(!viewModel.IsDualActive, "Initial IsDualActive is false");
                     Assert(!viewModel.IsTimerActive, "Initial IsTimerActive is false");
 
@@ -133,13 +135,19 @@ namespace DynamicIsland
                     // 2c. Custom duration presets (15m, 45m)
                     viewModel.SetCustomDurationCommand.Execute(15);
                     Assert(viewModel.TimerDisplayTime.Contains("15:00") || viewModel.TimerDisplayTime.Contains("14:59"), "TimerDisplayTime updated after 15m preset");
-                    Assert(viewModel.IsTimerRunning, "Timer is running after preset selection");
+                    Assert(!viewModel.IsTimerRunning, "Timer does NOT auto-play after preset selection (ready state)");
+                    Assert(viewModel.TimerRemainingFraction > 0.9, "TimerRemainingFraction is near 1.0 at start");
+                    Assert(viewModel.TimerRingArcGeometry != null, "TimerRingArcGeometry is generated");
 
-                    // 3. Pause
+                    // 3. Play explicitly via Toggle
+                    viewModel.ToggleTimerCommand.Execute(null);
+                    Assert(viewModel.IsTimerRunning, "Timer running after explicit ToggleTimerCommand (Play)");
+
+                    // 4. Pause
                     viewModel.ToggleTimerCommand.Execute(null);
                     Assert(!viewModel.IsTimerRunning, "Timer paused after ToggleTimerCommand");
 
-                    // 4. Resume
+                    // 4b. Resume
                     viewModel.ToggleTimerCommand.Execute(null);
                     Assert(viewModel.IsTimerRunning, "Timer resumed after second ToggleTimerCommand");
 

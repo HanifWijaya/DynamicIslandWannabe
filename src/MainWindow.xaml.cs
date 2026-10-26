@@ -1034,7 +1034,7 @@ namespace DynamicIsland
         {
             if (!_viewModel.TimerService.IsActive || _viewModel.TimerService.IsFinished)
             {
-                _viewModel.TimerService.StartCountdown(TimeSpan.FromMinutes(_viewModel.TimerService.CustomDurationMinutes > 0 ? _viewModel.TimerService.CustomDurationMinutes : 25));
+                _viewModel.TimerService.SetDuration(TimeSpan.FromMinutes(_viewModel.TimerService.CustomDurationMinutes > 0 ? _viewModel.TimerService.CustomDurationMinutes : 25));
             }
             _viewModel.CurrentViewMode = ActiveViewMode.Pomodoro;
             _isExpanded = true;

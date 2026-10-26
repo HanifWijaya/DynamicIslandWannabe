@@ -303,7 +303,49 @@ namespace DynamicIsland.ViewModels
         public bool IsTimerFinished => _timerService.IsFinished;
         public string TimerDisplayTime => _timerService.FormattedTime;
         public double TimerProgress => _timerService.Progress;
+        public double TimerRemainingFraction => _timerService.RemainingFraction;
+        public Geometry TimerRingArcGeometry => GetProgressArcGeometry(_timerService.RemainingFraction, 20.0, 2.5);
         public IFocusTimerService TimerService => _timerService;
+
+        public static Geometry GetProgressArcGeometry(double fraction, double size = 20.0, double thickness = 2.4)
+        {
+            if (fraction <= 0.005)
+            {
+                return Geometry.Empty;
+            }
+
+            double cx = size / 2.0;
+            double cy = size / 2.0;
+            double r = (size - thickness) / 2.0;
+
+            if (fraction >= 0.999)
+            {
+                var full = new EllipseGeometry(new Point(cx, cy), r, r);
+                full.Freeze();
+                return full;
+            }
+
+            double angleDeg = Math.Clamp(fraction * 360.0, 0.5, 359.5);
+            double startAngleRad = -Math.PI / 2.0; // 12 o'clock (-90 degrees)
+            double endAngleRad = startAngleRad + (angleDeg * Math.PI / 180.0);
+
+            Point startPoint = new Point(cx + r * Math.Cos(startAngleRad), cy + r * Math.Sin(startAngleRad));
+            Point endPoint = new Point(cx + r * Math.Cos(endAngleRad), cy + r * Math.Sin(endAngleRad));
+
+            bool isLargeArc = angleDeg > 180.0;
+
+            var figure = new PathFigure
+            {
+                StartPoint = startPoint,
+                IsClosed = false
+            };
+            figure.Segments.Add(new ArcSegment(endPoint, new Size(r, r), 0, isLargeArc, SweepDirection.Clockwise, true));
+
+            var geometry = new PathGeometry();
+            geometry.Figures.Add(figure);
+            geometry.Freeze();
+            return geometry;
+        }
 
         public int CustomTimerMinutes
         {
@@ -321,7 +363,10 @@ namespace DynamicIsland.ViewModels
             {
                 if (_timerService.IsFinished) return "Time's Up!";
                 if (_timerService.IsRunning) return "Focusing";
-                if (_timerService.IsActive) return "Paused";
+                if (_timerService.IsActive)
+                {
+                    return _timerService.Remaining < _timerService.TotalDuration ? "Paused" : "Ready";
+                }
                 return "Ready";
             }
         }
@@ -458,6 +503,8 @@ namespace DynamicIsland.ViewModels
             {
                 OnPropertyChanged(nameof(TimerDisplayTime));
                 OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerRemainingFraction));
+                OnPropertyChanged(nameof(TimerRingArcGeometry));
                 OnPropertyChanged(nameof(TimerStatusText));
             });
 
@@ -468,6 +515,8 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsTimerFinished));
                 OnPropertyChanged(nameof(TimerDisplayTime));
                 OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerRemainingFraction));
+                OnPropertyChanged(nameof(TimerRingArcGeometry));
                 OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(IsDualActive));
                 OnPropertyChanged(nameof(IsPomodoroViewActive));
@@ -478,6 +527,8 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsTimerFinished));
                 OnPropertyChanged(nameof(IsTimerRunning));
                 OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerRemainingFraction));
+                OnPropertyChanged(nameof(TimerRingArcGeometry));
                 OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(IsPomodoroViewActive));
             });
@@ -514,7 +565,7 @@ namespace DynamicIsland.ViewModels
                 int mins = 25;
                 if (param is int i) mins = i;
                 else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
-                _timerService.StartCountdown(TimeSpan.FromMinutes(mins));
+                _timerService.SetDuration(TimeSpan.FromMinutes(mins));
             });
 
             StartStopwatchCommand = new RelayCommand(() => _timerService.StartStopwatch());
@@ -546,7 +597,8 @@ namespace DynamicIsland.ViewModels
             {
                 if (!_timerService.IsActive || _timerService.IsFinished)
                 {
-                    _timerService.StartCountdown(TimeSpan.FromMinutes(_timerService.CustomDurationMinutes > 0 ? _timerService.CustomDurationMinutes : 25));
+                    int mins = _timerService.CustomDurationMinutes > 0 ? _timerService.CustomDurationMinutes : 25;
+                    _timerService.SetDuration(TimeSpan.FromMinutes(mins));
                 }
                 CurrentViewMode = ActiveViewMode.Pomodoro;
             });

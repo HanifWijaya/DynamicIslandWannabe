@@ -15,6 +15,7 @@ namespace DynamicIsland.Services
         public TimeSpan Elapsed { get; set; }
         public TimeSpan TotalDuration { get; set; }
         public double Progress { get; set; }
+        public double RemainingFraction { get; set; }
         public string FormattedTime { get; set; } = string.Empty;
         public bool IsRunning { get; set; }
         public bool IsFinished { get; set; }
@@ -30,6 +31,7 @@ namespace DynamicIsland.Services
         TimeSpan Elapsed { get; }
         TimeSpan TotalDuration { get; }
         double Progress { get; }
+        double RemainingFraction { get; }
         int CustomDurationMinutes { get; set; }
         string FormattedTime { get; }
 
