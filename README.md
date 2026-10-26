@@ -51,6 +51,23 @@ Aplikasi desktop overlay modern ala **Dynamic Island** (iOS) untuk Windows 10 & 
   - *Frosted Glass / Aero* (Kaca transparan dengan border kristal)
   - *Pure OLED Black* (Hitam pekat 100% tanpa border untuk layar OLED)
 
+### 🔔 Windows Notification Banner (Fase 3)
+* **Animasi Morphing Banner (`360 x 58 px`)**: Pulau bertransformasi secara mulus saat notifikasi Windows masuk, menampilkan lencana ikon aplikasi, nama pengirim, dan pratinjau isi pesan.
+* **Branding Aplikasi Adaptif**: Mengenali Discord, WhatsApp, Telegram, Kalender, Email, dan Sistem Windows dengan warna aksen khas serta ikon vektor khusus.
+* **Interaksi Pintar**:
+  - Auto-dismiss otomatis dalam **4.5 detik**.
+  - **Hover Pause**: Timer auto-dismiss otomatis berhenti sementara saat kursor mouse berada di atas banner.
+  - Tombol tutup cepat (`✕`) atau klik langsung pada banner untuk menutup notifikasi seketika.
+  - Tombol **"Test Banner ✨"** di menu Settings untuk menguji coba tampilan dan animasi kapan saja.
+
+### 🧭 Custom Idle Widget Selector (Fase 3)
+* **Kustomisasi Widget Standby**: Pilih widget yang aktif saat pulau sedang idle melalui menu Settings:
+  - 🕒 **Jam Digital**: Tampilan jam minimalis (format 12-jam atau 24-jam).
+  - ⚡ **Beban CPU & RAM**: Monitor penggunaan prosesor dan memori secara langsung dengan P/Invoke Win32 kernel (< 0.001ms overhead, zero allocation).
+  - ⛅ **Cuaca & Temperatur**: Menampilkan kondisi cuaca dan suhu lokal dari Open-Meteo dengan IP geolocation dan smart cache 30 menit.
+  - 📅 **Kalender & Hari**: Menampilkan hari dan tanggal lengkap (misal: *Sen, 26 Okt*).
+* **Terintegrasi Penuh dengan Dual Capsule Mode**: Teks widget yang dipilih otomatis muncul di slot kiri kapsul ganda saat timer atau stopwatch aktif (misal `⚡ 18% | 24:15` atau `⛅ 28°C | 24:15`).
+
 ### ⚡ Eco Mode & Low Memory Engine
 * **Super Hemat RAM**: Mengonsumsi memori < 20 MB pada mode normal dan **< 5 MB** pada *Low Memory Mode*.
 * **Manajemen Sumber Daya Pintar**: Pemangkasan *working set* agresif saat idle dan *throttling* otomatis saat layar monitor mati atau aplikasi fullscreen berjalan.

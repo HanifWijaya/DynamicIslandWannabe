@@ -40,9 +40,11 @@ namespace DynamicIsland
         private bool _isAutoHidden;
         private bool _isSoundWaveAnimating;
         private bool _isShowingHud;
+        private bool _isShowingNotification;
         private bool _isTimesUpAnimating;
         private IslandState? _currentState;
         private string? _lastTrackTitle;
+        private readonly DispatcherTimer _notificationTimer = new() { Interval = TimeSpan.FromSeconds(4.5) };
 
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
         {
@@ -59,6 +61,7 @@ namespace DynamicIsland
                 Interval = TimeSpan.FromMilliseconds(1800)
             };
             _hudTimer.Tick += HudTimer_Tick;
+            _notificationTimer.Tick += NotificationTimer_Tick;
 
             _backdropTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -165,6 +168,7 @@ namespace DynamicIsland
         private void MainWindow_Closed(object? sender, EventArgs e)
         {
             _backdropTimer?.Stop();
+            _notificationTimer?.Stop();
             _systemHudService?.Dispose();
             _trayIconService?.Dispose();
         }
@@ -209,12 +213,27 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.IsDualActive) ||
                 e.PropertyName == nameof(IslandViewModel.CurrentViewMode) ||
                 e.PropertyName == nameof(IslandViewModel.IsLauncherTrayActive) ||
-                e.PropertyName == nameof(IslandViewModel.IsPomodoroViewActive))
+                e.PropertyName == nameof(IslandViewModel.IsPomodoroViewActive) ||
+                e.PropertyName == nameof(IslandViewModel.CurrentIdleWidget))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
                     UpdateViewState();
                     MemoryHelper.TrimMemoryAsync(250);
+                });
+            }
+            else if (e.PropertyName == nameof(IslandViewModel.IsNotificationActive))
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_viewModel.IsNotificationActive)
+                    {
+                        ShowNotificationBanner();
+                    }
+                    else
+                    {
+                        HideNotificationBanner();
+                    }
                 });
             }
             else if (e.PropertyName == nameof(IslandViewModel.IsTimerFinished))
@@ -354,7 +373,27 @@ namespace DynamicIsland
             _currentState = isHovered ? null : IslandState.Idle;
 
             bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
-            double normalWidth = _viewModel.IsDualActive ? 165 : (is24H ? 88 : 96);
+            double normalWidth;
+            if (_viewModel.IsDualActive)
+            {
+                normalWidth = _viewModel.CurrentIdleWidget switch
+                {
+                    IdleWidgetType.SystemPerformance => 195,
+                    IdleWidgetType.Weather => 185,
+                    IdleWidgetType.CalendarDate => 175,
+                    _ => 165
+                };
+            }
+            else
+            {
+                normalWidth = _viewModel.CurrentIdleWidget switch
+                {
+                    IdleWidgetType.SystemPerformance => 140,
+                    IdleWidgetType.Weather => 130,
+                    IdleWidgetType.CalendarDate => 125,
+                    _ => (is24H ? 88 : 96)
+                };
+            }
             double targetWidth = isHovered ? 228 : normalWidth;
             double targetHeight = isHovered ? 34 : (_viewModel.IsDualActive ? 32 : 28);
             double targetRadius = isHovered ? 17 : (_viewModel.IsDualActive ? 16 : 14);
@@ -617,7 +656,7 @@ namespace DynamicIsland
                 return;
             }
 
-            var vm = new SettingsViewModel(_settingsService);
+            var vm = new SettingsViewModel(_settingsService, _viewModel.NotificationService);
             _settingsWindow = new SettingsWindow(vm)
             {
                 Owner = this
@@ -714,7 +753,7 @@ namespace DynamicIsland
 
         private void UpdateViewState()
         {
-            if (_isShowingHud) return;
+            if (_isShowingHud || _isShowingNotification) return;
 
             if (_viewModel.IsLauncherTrayActive)
             {
@@ -768,9 +807,31 @@ namespace DynamicIsland
                     break;
 
                 case IslandState.Idle:
-                    targetWidth = _viewModel.IsDualActive ? 165 : 110;
-                    targetHeight = _viewModel.IsDualActive ? 32 : 30;
-                    targetRadius = _viewModel.IsDualActive ? 16 : 15;
+                    if (_viewModel.IsDualActive)
+                    {
+                        targetWidth = _viewModel.CurrentIdleWidget switch
+                        {
+                            IdleWidgetType.SystemPerformance => 195,
+                            IdleWidgetType.Weather => 185,
+                            IdleWidgetType.CalendarDate => 175,
+                            _ => 165
+                        };
+                        targetHeight = 32;
+                        targetRadius = 16;
+                    }
+                    else
+                    {
+                        bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
+                        targetWidth = _viewModel.CurrentIdleWidget switch
+                        {
+                            IdleWidgetType.SystemPerformance => 140,
+                            IdleWidgetType.Weather => 130,
+                            IdleWidgetType.CalendarDate => 125,
+                            _ => (is24H ? 88 : 96)
+                        };
+                        targetHeight = 30;
+                        targetRadius = 15;
+                    }
                     break;
 
                 case IslandState.Expanded:
@@ -877,6 +938,7 @@ namespace DynamicIsland
                 LauncherTrayView.BeginAnimation(OpacityProperty, null);
 
                 HudView.Visibility = Visibility.Collapsed;
+                NotificationBannerView.Visibility = Visibility.Collapsed;
                 IdleView.Visibility = targetState == IslandState.Idle ? Visibility.Visible : Visibility.Collapsed;
                 CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
                 ExpandedView.Visibility = targetState == IslandState.Expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -971,6 +1033,7 @@ namespace DynamicIsland
 
             // 4. Content Morphing & Scale bloom
             HudView.Visibility = Visibility.Collapsed;
+            NotificationBannerView.Visibility = Visibility.Collapsed;
 
             IdleView.Visibility = targetState == IslandState.Idle ? Visibility.Visible : Visibility.Collapsed;
             CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
@@ -1047,6 +1110,12 @@ namespace DynamicIsland
         {
             _collapseTimer.Stop();
 
+            if (_isShowingNotification)
+            {
+                _notificationTimer.Stop(); // Pause dismissal while reading notification
+                return;
+            }
+
             if (_viewModel.IsLauncherTrayActive)
             {
                 return;
@@ -1075,6 +1144,14 @@ namespace DynamicIsland
 
         private void IslandBorder_MouseLeave(object sender, MouseEventArgs e)
         {
+            if (_isShowingNotification)
+            {
+                _notificationTimer.Stop();
+                _notificationTimer.Interval = TimeSpan.FromSeconds(2.5); // Resume with 2.5s remaining
+                _notificationTimer.Start();
+                return;
+            }
+
             if (_isExpanded && !_viewModel.IsSeeking)
             {
                 _collapseTimer.Stop();
@@ -1370,6 +1447,126 @@ namespace DynamicIsland
                 UpdateViewState();
             };
             HudView.BeginAnimation(OpacityProperty, fadeOut);
+        }
+
+        private void ShowNotificationBanner()
+        {
+            if (_viewModel.ActiveNotification == null) return;
+            _isShowingNotification = true;
+
+            // Target size for Notification Banner: 360 x 58 px, Corner Radius: 29
+            double targetWidth = 360;
+            double targetHeight = 58;
+            double targetRadius = 29;
+
+            bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+            if (isLowMemory)
+            {
+                IslandBorder.BeginAnimation(WidthProperty, null);
+                IslandBorder.BeginAnimation(HeightProperty, null);
+                IslandBorder.BeginAnimation(Border.CornerRadiusProperty, null);
+                BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, null);
+                GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, null);
+                GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, null);
+                IslandShadow.BeginAnimation(WidthProperty, null);
+                IslandShadow.BeginAnimation(HeightProperty, null);
+                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, null);
+                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, null);
+
+                IslandBorder.Width = targetWidth;
+                IslandBorder.Height = targetHeight;
+                IslandBorder.CornerRadius = new CornerRadius(targetRadius);
+                BackdropMaskBorder.CornerRadius = new CornerRadius(targetRadius);
+                GlassSheenOverlay.CornerRadius = new CornerRadius(targetRadius);
+                GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
+                IslandShadow.Width = targetWidth;
+                IslandShadow.Height = targetHeight;
+                IslandShadow.RadiusX = targetRadius;
+                IslandShadow.RadiusY = targetRadius;
+
+                IdleView.Visibility = Visibility.Collapsed;
+                CompactView.Visibility = Visibility.Collapsed;
+                ExpandedView.Visibility = Visibility.Collapsed;
+                PomodoroView.Visibility = Visibility.Collapsed;
+                PomodoroExpandedView.Visibility = Visibility.Collapsed;
+                LauncherTrayView.Visibility = Visibility.Collapsed;
+                HudView.Visibility = Visibility.Collapsed;
+                NotificationBannerView.Visibility = Visibility.Visible;
+                NotificationBannerView.Opacity = 1.0;
+
+                _notificationTimer.Stop();
+                _notificationTimer.Interval = TimeSpan.FromSeconds(4.5);
+                _notificationTimer.Start();
+                MemoryHelper.TrimWorkingSet();
+                return;
+            }
+
+            var duration = TimeSpan.FromMilliseconds(280);
+            var easing = new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut };
+
+            double currentWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : targetWidth;
+            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : targetHeight;
+
+            IslandBorder.BeginAnimation(WidthProperty, new DoubleAnimation(currentWidth, targetWidth, duration) { EasingFunction = easing });
+            IslandBorder.BeginAnimation(HeightProperty, new DoubleAnimation(currentHeight, targetHeight, duration) { EasingFunction = easing });
+            var bannerRadiusAnim = new CornerRadiusAnimation
+            {
+                From = IslandBorder.CornerRadius,
+                To = new CornerRadius(targetRadius),
+                Duration = duration,
+                EasingFunction = easing
+            };
+            IslandBorder.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
+            BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
+            GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
+            GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
+
+            IslandShadow.BeginAnimation(WidthProperty, new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing });
+            IslandShadow.BeginAnimation(HeightProperty, new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing });
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing });
+            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing });
+
+            IdleView.Visibility = Visibility.Collapsed;
+            CompactView.Visibility = Visibility.Collapsed;
+            ExpandedView.Visibility = Visibility.Collapsed;
+            PomodoroView.Visibility = Visibility.Collapsed;
+            PomodoroExpandedView.Visibility = Visibility.Collapsed;
+            LauncherTrayView.Visibility = Visibility.Collapsed;
+            HudView.Visibility = Visibility.Collapsed;
+            NotificationBannerView.Visibility = Visibility.Visible;
+
+            var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200));
+            NotificationBannerView.BeginAnimation(OpacityProperty, fadeAnim);
+
+            _notificationTimer.Stop();
+            _notificationTimer.Interval = TimeSpan.FromSeconds(4.5);
+            _notificationTimer.Start();
+        }
+
+        private void HideNotificationBanner()
+        {
+            _notificationTimer.Stop();
+            if (!_isShowingNotification) return;
+            _isShowingNotification = false;
+
+            var fadeOut = new DoubleAnimation(NotificationBannerView.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
+            fadeOut.Completed += (_, _) =>
+            {
+                NotificationBannerView.Visibility = Visibility.Collapsed;
+                _viewModel.ActiveNotification = null;
+                UpdateViewState();
+            };
+            NotificationBannerView.BeginAnimation(OpacityProperty, fadeOut);
+        }
+
+        private void NotificationTimer_Tick(object? sender, EventArgs e)
+        {
+            HideNotificationBanner();
+        }
+
+        private void NotificationBanner_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            HideNotificationBanner();
         }
 
         private bool _isCommittingSeek = false;

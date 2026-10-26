@@ -209,6 +209,61 @@ namespace DynamicIsland
                     Assert(!viewModel.IsTimerActive, "Timer is inactive after Dismiss");
                     Assert(!viewModel.IsDualActive, "IsDualActive is false after Dismiss");
 
+                    // 8. Phase 3: Custom Idle Widget Selector tests
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.DigitalClock;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetClock, "Default Idle Widget is Clock");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleTimeText), "IdleTimeText is populated");
+
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.SystemPerformance;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetSystem, "Idle Widget switched to SystemPerformance");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleCpuRamText), "IdleCpuRamText is populated with live stats");
+                    Assert(viewModel.DualCapsuleWidgetText.StartsWith("⚡"), "DualCapsuleWidgetText uses CPU prefix for System widget");
+
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.Weather;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetWeather, "Idle Widget switched to Weather");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleWeatherText), "IdleWeatherText is populated with weather condition");
+
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.CalendarDate;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetCalendar, "Idle Widget switched to CalendarDate");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleCalendarDateText), "IdleCalendarDateText is populated with date");
+
+                    // 9. Phase 3: Windows Notification Banner tests
+                    settingsService.Settings.IsNotificationBannerEnabled = true;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+
+                    Assert(!viewModel.IsNotificationActive, "Notification banner is initially inactive");
+                    viewModel.TestNotificationCommand.Execute(null);
+                    Assert(viewModel.IsNotificationActive, "Notification banner active after TestNotificationCommand");
+                    Assert(viewModel.ActiveNotification != null, "ActiveNotification is not null");
+                    Assert(viewModel.ActiveNotification?.AppName == "Discord", "Notification AppName is Discord");
+                    Assert(viewModel.ActiveNotification?.FormattedHeader.Contains("Discord") ?? false, "FormattedHeader contains Discord");
+                    Assert(viewModel.ActiveNotification?.FormattedHeader.Contains("Hanif") ?? false, "FormattedHeader contains sender");
+
+                    viewModel.DismissNotificationCommand.Execute(null);
+                    Assert(!viewModel.IsNotificationActive, "Notification banner inactive after DismissNotificationCommand");
+                    Assert(viewModel.ActiveNotification == null, "ActiveNotification is null after dismiss");
+
+                    // 10. Test Notification Banner disabled via settings
+                    settingsService.Settings.IsNotificationBannerEnabled = false;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    viewModel.TestNotificationCommand.Execute(null);
+                    Assert(!viewModel.IsNotificationActive, "Notification banner suppressed when disabled in settings");
+
+                    // Reset back to enabled & digital clock
+                    settingsService.Settings.IsNotificationBannerEnabled = true;
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.DigitalClock;
+                    settingsService.Save(settingsService.Settings);
+
                     testLog.AppendLine("ALL_DUAL_CAPSULE_TESTS_SUCCESSFUL");
                     File.WriteAllText("test_dual_result.txt", testLog.ToString());
                     Shutdown(0);

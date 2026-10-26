@@ -26,6 +26,11 @@ namespace DynamicIsland.ViewModels
         private readonly ILyricsService _lyricsService;
         private readonly ISettingsService _settingsService;
         private readonly IFocusTimerService _timerService;
+        private readonly ISystemMonitorService _systemMonitorService;
+        private readonly IWeatherService _weatherService;
+        private readonly IWindowsNotificationService _notificationService;
+
+        private WindowsNotification? _activeNotification;
 
         private MediaTrackInfo? _currentTrack;
         private bool _isPlaying;
@@ -298,11 +303,50 @@ namespace DynamicIsland.ViewModels
         public ICommand ApplyCustomDurationCommand { get; }
         public ICommand ResetTimerCommand { get; }
         public ICommand DismissTimerCommand { get; }
+        public ICommand DismissNotificationCommand { get; }
+        public ICommand TestNotificationCommand { get; }
 
         public ICommand SwitchToNowPlayingCommand { get; }
         public ICommand SwitchToPomodoroCommand { get; }
         public ICommand SwitchToLauncherTrayCommand { get; }
         public ICommand ToggleLauncherTrayCommand { get; }
+
+        public ISystemMonitorService SystemMonitorService => _systemMonitorService;
+        public IWeatherService WeatherService => _weatherService;
+        public IWindowsNotificationService NotificationService => _notificationService;
+
+        public WindowsNotification? ActiveNotification
+        {
+            get => _activeNotification;
+            set
+            {
+                if (SetProperty(ref _activeNotification, value))
+                {
+                    OnPropertyChanged(nameof(IsNotificationActive));
+                }
+            }
+        }
+
+        public bool IsNotificationActive => ActiveNotification != null && (_settingsService?.Settings?.IsNotificationBannerEnabled ?? true);
+
+        public IdleWidgetType CurrentIdleWidget => _settingsService?.Settings?.IdleWidget ?? IdleWidgetType.DigitalClock;
+        public bool IsIdleWidgetClock => CurrentIdleWidget == IdleWidgetType.DigitalClock;
+        public bool IsIdleWidgetSystem => CurrentIdleWidget == IdleWidgetType.SystemPerformance;
+        public bool IsIdleWidgetWeather => CurrentIdleWidget == IdleWidgetType.Weather;
+        public bool IsIdleWidgetCalendar => CurrentIdleWidget == IdleWidgetType.CalendarDate;
+
+        public string IdleCpuRamText => _systemMonitorService.SummaryText;
+        public string IdleWeatherText => _weatherService.WeatherSummary;
+        public string IdleWeatherLocation => _weatherService.LocationName;
+        public string IdleCalendarDateText => DateTime.Now.ToString("ddd, dd MMM");
+
+        public string DualCapsuleWidgetText => CurrentIdleWidget switch
+        {
+            IdleWidgetType.SystemPerformance => $"⚡ {_systemMonitorService.CpuPercent}%",
+            IdleWidgetType.Weather => _weatherService.WeatherSummary,
+            IdleWidgetType.CalendarDate => DateTime.Now.ToString("dd MMM"),
+            _ => IdleTimeText
+        };
 
         public bool IsDualActive => (_settingsService?.Settings?.IsDualActivityEnabled ?? true) && _timerService.IsActive;
         public bool IsTimerActive => _timerService.IsActive;
@@ -536,18 +580,66 @@ namespace DynamicIsland.ViewModels
             ISpotifyMediaService mediaService, 
             ILyricsService? lyricsService = null, 
             ISettingsService? settingsService = null,
-            IFocusTimerService? timerService = null)
+            IFocusTimerService? timerService = null,
+            ISystemMonitorService? systemMonitorService = null,
+            IWeatherService? weatherService = null,
+            IWindowsNotificationService? notificationService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
             _settingsService = settingsService ?? new SettingsService();
             _timerService = timerService ?? new FocusTimerService();
+            _systemMonitorService = systemMonitorService ?? new SystemMonitorService();
+            _weatherService = weatherService ?? new WeatherService();
+            _notificationService = notificationService ?? new WindowsNotificationService();
 
             _settingsService.SettingsChanged += (_, _) => RunOnUIThread(() =>
             {
                 UpdateIdleClock();
+                UpdateIdleWidgetServices();
                 OnPropertyChanged(nameof(IsDualActive));
+                OnPropertyChanged(nameof(CurrentIdleWidget));
+                OnPropertyChanged(nameof(IsIdleWidgetClock));
+                OnPropertyChanged(nameof(IsIdleWidgetSystem));
+                OnPropertyChanged(nameof(IsIdleWidgetWeather));
+                OnPropertyChanged(nameof(IsIdleWidgetCalendar));
+                OnPropertyChanged(nameof(DualCapsuleWidgetText));
             });
+
+            _systemMonitorService.StatsUpdated += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IdleCpuRamText));
+                OnPropertyChanged(nameof(DualCapsuleWidgetText));
+            });
+
+            _weatherService.WeatherUpdated += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IdleWeatherText));
+                OnPropertyChanged(nameof(IdleWeatherLocation));
+                OnPropertyChanged(nameof(DualCapsuleWidgetText));
+            });
+
+            _notificationService.NotificationReceived += (_, notif) => RunOnUIThread(() =>
+            {
+                if (!(_settingsService?.Settings?.IsNotificationBannerEnabled ?? true)) return;
+                ActiveNotification = notif;
+            });
+
+            DismissNotificationCommand = new RelayCommand(() =>
+            {
+                ActiveNotification = null;
+            });
+
+            TestNotificationCommand = new RelayCommand(() =>
+            {
+                _notificationService.PostNotification(
+                    "Discord",
+                    "Hanif Wijaya",
+                    "Halo! Ini adalah preview banner notifikasi Windows di Dynamic Island.");
+            });
+
+            UpdateIdleWidgetServices();
+            _notificationService.Start();
 
             _timerService.Tick += (_, _) => RunOnUIThread(() =>
             {
@@ -807,6 +899,27 @@ namespace DynamicIsland.ViewModels
             if (_idleShortDateText != shortDate)
             {
                 IdleShortDateText = shortDate;
+            }
+        }
+
+        private void UpdateIdleWidgetServices()
+        {
+            if (CurrentIdleWidget == IdleWidgetType.SystemPerformance)
+            {
+                _systemMonitorService.Start();
+            }
+            else
+            {
+                _systemMonitorService.Stop();
+            }
+
+            if (CurrentIdleWidget == IdleWidgetType.Weather)
+            {
+                _weatherService.Start();
+            }
+            else
+            {
+                _weatherService.Stop();
             }
         }
 

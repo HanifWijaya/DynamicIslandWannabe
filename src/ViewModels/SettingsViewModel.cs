@@ -18,6 +18,9 @@ namespace DynamicIsland.ViewModels
         private bool _isLowMemoryMode;
         private bool _isDualActivityEnabled;
         private ThemePreset _selectedTheme;
+        private IdleWidgetType _selectedIdleWidget;
+        private bool _isNotificationBannerEnabled;
+        private readonly IWindowsNotificationService? _notificationService;
         private string _searchText = string.Empty;
         private string _customProcessInput = string.Empty;
         private string _statusMessage = string.Empty;
@@ -126,6 +129,51 @@ namespace DynamicIsland.ViewModels
             set { if (value) SelectedTheme = ThemePreset.PureGlass; }
         }
 
+        public IdleWidgetType SelectedIdleWidget
+        {
+            get => _selectedIdleWidget;
+            set
+            {
+                if (SetProperty(ref _selectedIdleWidget, value))
+                {
+                    OnPropertyChanged(nameof(IsIdleClock));
+                    OnPropertyChanged(nameof(IsIdleSystem));
+                    OnPropertyChanged(nameof(IsIdleWeather));
+                    OnPropertyChanged(nameof(IsIdleCalendar));
+                }
+            }
+        }
+
+        public bool IsIdleClock
+        {
+            get => SelectedIdleWidget == IdleWidgetType.DigitalClock;
+            set { if (value) SelectedIdleWidget = IdleWidgetType.DigitalClock; }
+        }
+
+        public bool IsIdleSystem
+        {
+            get => SelectedIdleWidget == IdleWidgetType.SystemPerformance;
+            set { if (value) SelectedIdleWidget = IdleWidgetType.SystemPerformance; }
+        }
+
+        public bool IsIdleWeather
+        {
+            get => SelectedIdleWidget == IdleWidgetType.Weather;
+            set { if (value) SelectedIdleWidget = IdleWidgetType.Weather; }
+        }
+
+        public bool IsIdleCalendar
+        {
+            get => SelectedIdleWidget == IdleWidgetType.CalendarDate;
+            set { if (value) SelectedIdleWidget = IdleWidgetType.CalendarDate; }
+        }
+
+        public bool IsNotificationBannerEnabled
+        {
+            get => _isNotificationBannerEnabled;
+            set => SetProperty(ref _isNotificationBannerEnabled, value);
+        }
+
         public string SearchText
         {
             get => _searchText;
@@ -156,25 +204,39 @@ namespace DynamicIsland.ViewModels
         public ICommand RefreshCommand { get; }
         public ICommand AddCustomCommand { get; }
         public ICommand SaveCommand { get; }
+        public ICommand TestNotificationCommand { get; }
 
         public event EventHandler? RequestClose;
 
-        public SettingsViewModel(ISettingsService settingsService)
+        public SettingsViewModel(ISettingsService settingsService, IWindowsNotificationService? notificationService = null)
         {
             _settingsService = settingsService;
+            _notificationService = notificationService;
             _selectedMode = _settingsService.Settings.Mode;
             _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
             _use24HourClock = _settingsService.Settings.Use24HourClock;
             _isPositionLocked = _settingsService.Settings.IsPositionLocked;
             _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
+            _selectedIdleWidget = _settingsService.Settings.IdleWidget;
+            _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
             _selectedTheme = _settingsService.Settings.Theme;
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
             AddCustomCommand = new RelayCommand(AddCustomProcess);
             SaveCommand = new RelayCommand(SaveSettings);
+            TestNotificationCommand = new RelayCommand(TriggerTestNotification);
 
             LoadRunningApps();
+        }
+
+        private void TriggerTestNotification()
+        {
+            _notificationService?.PostNotification(
+                "Discord",
+                "Hanif Wijaya",
+                "Halo! Ini adalah preview banner notifikasi Windows di Dynamic Island.");
+            StatusMessage = "Notifikasi uji coba telah dikirim ke Dynamic Island!";
         }
 
         public void LoadRunningApps()
@@ -248,6 +310,8 @@ namespace DynamicIsland.ViewModels
                 IsPositionLocked = IsPositionLocked,
                 IsLowMemoryMode = IsLowMemoryMode,
                 IsDualActivityEnabled = IsDualActivityEnabled,
+                IdleWidget = SelectedIdleWidget,
+                IsNotificationBannerEnabled = IsNotificationBannerEnabled,
                 Theme = SelectedTheme
             };
 

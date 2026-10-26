@@ -10,6 +10,14 @@ namespace DynamicIsland.Models
         Blacklist = 2
     }
 
+    public enum IdleWidgetType
+    {
+        DigitalClock = 0,
+        SystemPerformance = 1,
+        Weather = 2,
+        CalendarDate = 3
+    }
+
     public class AppSettings
     {
         public OverlayMode Mode { get; set; } = OverlayMode.AllApps;
@@ -35,6 +43,10 @@ namespace DynamicIsland.Models
         public bool IsLowMemoryMode { get; set; } = false;
 
         public bool IsDualActivityEnabled { get; set; } = true;
+
+        public IdleWidgetType IdleWidget { get; set; } = IdleWidgetType.DigitalClock;
+
+        public bool IsNotificationBannerEnabled { get; set; } = true;
 
         public ThemePreset Theme { get; set; } = ThemePreset.DarkObsidian;
     }

@@ -407,33 +407,173 @@
                                Margin="10,0,0,0"/>
                 </Grid>
 
+                <!-- ================= STATE: WINDOWS NOTIFICATION BANNER (360 x 58 px) ================= -->
+                <Grid x:Name="NotificationBannerView"
+                      Visibility="Collapsed"
+                      Opacity="0"
+                      Margin="14,0,14,0"
+                      VerticalAlignment="Center"
+                      Cursor="Hand"
+                      MouseLeftButtonDown="NotificationBanner_MouseLeftButtonDown">
+                    <Grid.ColumnDefinitions>
+                        <!-- Left: App Icon Badge -->
+                        <ColumnDefinition Width="Auto"/>
+                        <!-- Center: App Name & Sender + Message Body -->
+                        <ColumnDefinition Width="*"/>
+                        <!-- Right: Time + Dismiss Button -->
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- App Icon Badge with Accent Background -->
+                    <Border Grid.Column="0"
+                            Width="36"
+                            Height="36"
+                            CornerRadius="10"
+                            Background="{Binding ActiveNotification.AccentBrush, FallbackValue='#5865F2'}"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center">
+                        <Path Data="{Binding ActiveNotification.IconGeometry, FallbackValue={StaticResource NotificationBellIconGeometry}}"
+                              Fill="#FFFFFF"
+                              Width="18"
+                              Height="18"
+                              Stretch="Uniform"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Center: Notification Texts -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <!-- Sender and App Header -->
+                        <TextBlock Text="{Binding ActiveNotification.FormattedHeader, FallbackValue='Notifikasi'}"
+                                   Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap"/>
+                        <!-- Message Preview -->
+                        <TextBlock Text="{Binding ActiveNotification.Message, FallbackValue=''}"
+                                   Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                   FontSize="11.5"
+                                   FontWeight="Normal"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap"
+                                   Margin="0,1,0,0"/>
+                    </StackPanel>
+
+                    <!-- Right: Timestamp & Close Button -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ActiveNotification.TimestampText, FallbackValue='Baru saja'}"
+                                   Foreground="{DynamicResource IslandMutedTextBrush}"
+                                   FontSize="10.5"
+                                   FontWeight="Normal"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"/>
+                        <Button Width="22"
+                                Height="22"
+                                Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Command="{Binding DismissNotificationCommand}"
+                                ToolTip="Tutup Notifikasi">
+                            <Path Data="{StaticResource CloseSmallIconGeometry}"
+                                  Fill="{DynamicResource IslandMutedTextBrush}"
+                                  Width="9"
+                                  Height="9"
+                                  Stretch="Uniform"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
                 <!-- ================= STATE 0: IDLE VIEW (Smart Contextual Pill) ================= -->
                 <Grid x:Name="IdleView"
                       Visibility="Collapsed"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center">
 
-                    <!-- Default Idle State: Minimalist Digital Clock or Dual Clock | Timer -->
+                    <!-- Default Idle State: Configurable Widget or Dual Capsule -->
                     <Grid x:Name="IdleNormalView"
                           HorizontalAlignment="Center"
-                          VerticalAlignment="Center"
-                          ToolTip="{Binding IdleDateTooltip}">
-                        <!-- Single Clock (when NOT Dual Active) -->
-                        <TextBlock Text="{Binding IdleTimeText}"
-                                   Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                   FontSize="13"
-                                   FontWeight="Normal"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   Visibility="{Binding IsDualActive, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                          VerticalAlignment="Center">
+                        <!-- Single Widget Container (when NOT Dual Active) -->
+                        <Grid Visibility="{Binding IsDualActive, Converter={StaticResource InverseBoolToVisConverter}}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center">
+                            <!-- Widget 1: Digital Clock -->
+                            <TextBlock Text="{Binding IdleTimeText}"
+                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                       FontSize="13"
+                                       FontWeight="Normal"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center"
+                                       ToolTip="{Binding IdleDateTooltip}"
+                                       Visibility="{Binding IsIdleWidgetClock, Converter={StaticResource BoolToVisConverter}}"/>
 
-                        <!-- Dual Clock + Pure Number Timer (when Dual Active, zero clock icon) -->
+                            <!-- Widget 2: System Performance (CPU & RAM) -->
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                        ToolTip="Beban CPU &amp; Penggunaan RAM"
+                                        Visibility="{Binding IsIdleWidgetSystem, Converter={StaticResource BoolToVisConverter}}">
+                                <Path Data="{StaticResource LightningBoltIconGeometry}"
+                                      Fill="#30D158"
+                                      Width="9"
+                                      Height="9"
+                                      Stretch="Uniform"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding IdleCpuRamText}"
+                                           Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                           FontSize="11.5"
+                                           FontWeight="Medium"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <!-- Widget 3: Weather & Temperature -->
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                        ToolTip="{Binding IdleWeatherLocation}"
+                                        Visibility="{Binding IsIdleWidgetWeather, Converter={StaticResource BoolToVisConverter}}">
+                                <Path Data="{StaticResource CloudSunIconGeometry}"
+                                      Fill="#FFCC00"
+                                      Width="12"
+                                      Height="12"
+                                      Stretch="Uniform"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding IdleWeatherText}"
+                                           Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                           FontSize="11.5"
+                                           FontWeight="Medium"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <!-- Widget 4: Calendar Date -->
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                        ToolTip="{Binding IdleDateTooltip}"
+                                        Visibility="{Binding IsIdleWidgetCalendar, Converter={StaticResource BoolToVisConverter}}">
+                                <Path Data="{StaticResource CalendarIconGeometry}"
+                                      Fill="#FF375F"
+                                      Width="11"
+                                      Height="11"
+                                      Stretch="Uniform"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding IdleCalendarDateText}"
+                                           Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                           FontSize="12"
+                                           FontWeight="Medium"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Dual Capsule: [Selected Widget] | [Pure Number Timer] (when Dual Active) -->
                         <StackPanel Orientation="Horizontal"
                                     VerticalAlignment="Center"
                                     Visibility="{Binding IsDualActive, Converter={StaticResource BoolToVisConverter}}">
-                            <!-- Current Time -->
-                            <TextBlock Text="{Binding IdleTimeText}"
+                            <!-- Left: Selected Idle Widget Text -->
+                            <TextBlock Text="{Binding DualCapsuleWidgetText}"
                                        Foreground="{DynamicResource IslandPrimaryTextBrush}"
                                        FontSize="12.5"
                                        FontWeight="Normal"
