@@ -5,8 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Dynamic Island"
-        Width="760"
-        Height="260"
+        Width="780"
+        Height="340"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="{x:Null}"
@@ -1465,11 +1465,39 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Tile 1: Now Playing (Music Player) -->
+                    <!-- Tile 0: Standby / Idle (Digital Clock & Widgets) -->
                     <Border Grid.Column="0"
-                            Margin="8,0"
+                            Margin="6,0"
+                            Padding="8,10"
+                            CornerRadius="16"
+                            Background="#14FFFFFF"
+                            Cursor="Hand"
+                            MouseLeftButtonDown="IdleTile_Click"
+                            ToolTip="Mode Standby (Jam &amp; Widget)">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="#2AFFFFFF"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <!-- Blue App Icon Badge (Apple Blue) -->
+                            <Border Width="48" Height="48" CornerRadius="14" Background="#007AFF" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Standby" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Tile 1: Now Playing (Music Player) -->
+                    <Border Grid.Column="1"
+                            Margin="6,0"
                             Padding="8,10"
                             CornerRadius="16"
                             Background="#14FFFFFF"
@@ -1487,7 +1515,7 @@
                         </Border.Style>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <!-- Red / Crimson App Icon Badge (matching example.png) -->
-                            <Border Width="50" Height="50" CornerRadius="14" Background="#FA2D48" Margin="0,0,0,8" HorizontalAlignment="Center">
+                            <Border Width="48" Height="48" CornerRadius="14" Background="#FA2D48" Margin="0,0,0,8" HorizontalAlignment="Center">
                                 <Path Data="{StaticResource GenericMusicIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="Now Playing" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
@@ -1495,8 +1523,8 @@
                     </Border>
 
                     <!-- Tile 2: Pomodoro (Focus Timer) -->
-                    <Border Grid.Column="1"
-                            Margin="8,0"
+                    <Border Grid.Column="2"
+                            Margin="6,0"
                             Padding="8,10"
                             CornerRadius="16"
                             Background="#14FFFFFF"
@@ -1514,16 +1542,16 @@
                         </Border.Style>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <!-- Black & Orange Clock Icon Badge (matching example.png) -->
-                            <Border Width="50" Height="50" CornerRadius="14" Background="#1C1C1E" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="#FF9500" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Width="48" Height="48" CornerRadius="14" Background="#1C1C1E" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="#FF9500" Width="26" Height="26" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="Pomodoro" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
                     <!-- Tile 3: Settings / Preferences -->
-                    <Border Grid.Column="2"
-                            Margin="8,0"
+                    <Border Grid.Column="3"
+                            Margin="6,0"
                             Padding="8,10"
                             CornerRadius="16"
                             Background="#14FFFFFF"
@@ -1541,7 +1569,7 @@
                         </Border.Style>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <!-- Charcoal / Slate App Icon Badge (matching example.png) -->
-                            <Border Width="50" Height="50" CornerRadius="14" Background="#2C2C2E" Margin="0,0,0,8" HorizontalAlignment="Center">
+                            <Border Width="48" Height="48" CornerRadius="14" Background="#2C2C2E" Margin="0,0,0,8" HorizontalAlignment="Center">
                                 <Path Data="{StaticResource SettingsIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="Settings" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
@@ -1575,6 +1603,10 @@
             <!-- Home / Launcher Tray Button -->
             <Button Width="26" Height="22" Style="{StaticResource IslandFlatIconButtonStyle}" Command="{Binding ToggleLauncherTrayCommand}" ToolTip="Home / Launcher Tray (Pilih Aktivitas)">
                 <Path Data="{StaticResource HomeIconGeometry}" Fill="{DynamicResource IslandPrimaryTextBrush}" Width="12" Height="12" Stretch="Uniform"/>
+            </Button>
+            <!-- Standby / Idle Button -->
+            <Button Width="26" Height="22" Style="{StaticResource IslandFlatIconButtonStyle}" Command="{Binding SwitchToIdleCommand}" ToolTip="Mode Standby (Jam &amp; Widget)">
+                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="{DynamicResource IslandPrimaryTextBrush}" Width="11" Height="11" Stretch="Uniform"/>
             </Button>
             <!-- Media Player Button -->
             <Button Width="26" Height="22" Style="{StaticResource IslandFlatIconButtonStyle}" Command="{Binding SwitchToNowPlayingCommand}" ToolTip="Now Playing (Media Musik)">

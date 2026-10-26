@@ -17,7 +17,8 @@ namespace DynamicIsland.ViewModels
         Auto = 0,
         NowPlaying = 1,
         Pomodoro = 2,
-        LauncherTray = 3
+        LauncherTray = 3,
+        Idle = 4
     }
 
     public class IslandViewModel : ViewModelBase
@@ -310,6 +311,7 @@ namespace DynamicIsland.ViewModels
         public ICommand SwitchToPomodoroCommand { get; }
         public ICommand SwitchToLauncherTrayCommand { get; }
         public ICommand ToggleLauncherTrayCommand { get; }
+        public ICommand SwitchToIdleCommand { get; }
 
         public ISystemMonitorService SystemMonitorService => _systemMonitorService;
         public IWeatherService WeatherService => _weatherService;
@@ -476,11 +478,13 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsLauncherTrayActive));
                     OnPropertyChanged(nameof(IsPomodoroViewActive));
                     OnPropertyChanged(nameof(IsNowPlayingViewActive));
+                    OnPropertyChanged(nameof(IsIdleViewModeActive));
                 }
             }
         }
 
         public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray;
+        public bool IsIdleViewModeActive => _currentViewMode == ActiveViewMode.Idle;
         public bool IsPomodoroViewActive => _currentViewMode == ActiveViewMode.Pomodoro ||
                                             (_currentViewMode == ActiveViewMode.Auto && _timerService.IsActive && !HasActiveTrack);
         public bool IsNowPlayingViewActive => (_currentViewMode == ActiveViewMode.NowPlaying && HasActiveTrack) ||
@@ -840,6 +844,11 @@ namespace DynamicIsland.ViewModels
             SwitchToLauncherTrayCommand = new RelayCommand(() =>
             {
                 CurrentViewMode = ActiveViewMode.LauncherTray;
+            });
+
+            SwitchToIdleCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.Idle;
             });
 
             ToggleLauncherTrayCommand = new RelayCommand(() =>

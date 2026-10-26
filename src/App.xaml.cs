@@ -204,6 +204,10 @@ namespace DynamicIsland
                     viewModel.ToggleLauncherTrayCommand.Execute(null);
                     Assert(viewModel.CurrentViewMode == DynamicIsland.ViewModels.ActiveViewMode.Auto, "CurrentViewMode returns to Auto");
 
+                    viewModel.SwitchToIdleCommand.Execute(null);
+                    Assert(viewModel.IsIdleViewModeActive, "IsIdleViewModeActive is true after SwitchToIdleCommand");
+                    Assert(viewModel.CurrentViewMode == DynamicIsland.ViewModels.ActiveViewMode.Idle, "CurrentViewMode is Idle");
+
                     // 7. Dismiss
                     viewModel.DismissTimerCommand.Execute(null);
                     Assert(!viewModel.IsTimerActive, "Timer is inactive after Dismiss");

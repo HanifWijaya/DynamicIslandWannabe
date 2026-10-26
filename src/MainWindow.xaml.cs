@@ -214,10 +214,19 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.CurrentViewMode) ||
                 e.PropertyName == nameof(IslandViewModel.IsLauncherTrayActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsPomodoroViewActive) ||
+                e.PropertyName == nameof(IslandViewModel.IsIdleViewModeActive) ||
                 e.PropertyName == nameof(IslandViewModel.CurrentIdleWidget))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
+                    if (_viewModel.CurrentViewMode == ActiveViewMode.NowPlaying)
+                    {
+                        _isExpanded = true;
+                    }
+                    else if (_viewModel.CurrentViewMode == ActiveViewMode.Idle)
+                    {
+                        _isExpanded = false;
+                    }
                     UpdateViewState();
                     MemoryHelper.TrimMemoryAsync(250);
                 });
@@ -759,6 +768,11 @@ namespace DynamicIsland
             {
                 AnimateToState(IslandState.LauncherTray);
             }
+            else if (_viewModel.IsIdleViewModeActive)
+            {
+                _isExpanded = false;
+                AnimateToState(IslandState.Idle);
+            }
             else if (_viewModel.IsPomodoroViewActive)
             {
                 AnimateToState(_isExpanded ? IslandState.PomodoroExpanded : IslandState.Pomodoro);
@@ -789,7 +803,7 @@ namespace DynamicIsland
             switch (targetState)
             {
                 case IslandState.LauncherTray:
-                    targetWidth = 400;
+                    targetWidth = 490;
                     targetHeight = 126;
                     targetRadius = 28;
                     break;
@@ -1265,6 +1279,13 @@ namespace DynamicIsland
                     DragMove();
                 }
             }
+        }
+
+        private void IdleTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.CurrentViewMode = ActiveViewMode.Idle;
+            _isExpanded = false;
+            UpdateViewState();
         }
 
         private void NowPlayingTile_Click(object sender, MouseButtonEventArgs e)
