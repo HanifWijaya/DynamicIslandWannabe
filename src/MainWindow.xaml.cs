@@ -587,19 +587,19 @@ namespace DynamicIsland
             }
             else if (_viewModel.IsPomodoroViewActive)
             {
-                AnimateToState(IslandState.Pomodoro);
-            }
-            else if (!_viewModel.HasActiveTrack)
-            {
-                AnimateToState(IslandState.Idle);
+                AnimateToState(_isExpanded ? IslandState.PomodoroExpanded : IslandState.Pomodoro);
             }
             else if (_isExpanded)
             {
                 AnimateToState(IslandState.Expanded);
             }
-            else
+            else if (_viewModel.HasActiveTrack)
             {
                 AnimateToState(IslandState.Compact);
+            }
+            else
+            {
+                AnimateToState(IslandState.Idle);
             }
         }
 
@@ -608,20 +608,28 @@ namespace DynamicIsland
             double targetWidth;
             double targetHeight;
             double targetRadius;
-            bool isExpanding = targetState == IslandState.Expanded || targetState == IslandState.LauncherTray;
+            bool isExpanding = targetState == IslandState.Expanded || 
+                               targetState == IslandState.PomodoroExpanded || 
+                               targetState == IslandState.LauncherTray;
 
             switch (targetState)
             {
                 case IslandState.LauncherTray:
-                    targetWidth = 490;
+                    targetWidth = 400;
                     targetHeight = 126;
                     targetRadius = 28;
                     break;
 
+                case IslandState.PomodoroExpanded:
+                    targetWidth = 380;
+                    targetHeight = 185;
+                    targetRadius = 28;
+                    break;
+
                 case IslandState.Pomodoro:
-                    targetWidth = 195;
-                    targetHeight = 42;
-                    targetRadius = 21;
+                    targetWidth = 200;
+                    targetHeight = 38;
+                    targetRadius = 19;
                     break;
 
                 case IslandState.Idle:
@@ -651,6 +659,38 @@ namespace DynamicIsland
                     targetHeight = 42;
                     targetRadius = 21;
                     break;
+            }
+
+            // Floating Home Dock Bar: Only visible during expand mode (Expanded, PomodoroExpanded, LauncherTray)
+            bool isExpandMode = targetState == IslandState.Expanded || 
+                               targetState == IslandState.PomodoroExpanded || 
+                               targetState == IslandState.LauncherTray;
+
+            if (isExpandMode)
+            {
+                HomeDockBar.Visibility = Visibility.Visible;
+                var dockFade = new DoubleAnimation(HomeDockBar.Opacity, 0.90, TimeSpan.FromMilliseconds(220));
+                HomeDockBar.BeginAnimation(OpacityProperty, dockFade);
+            }
+            else
+            {
+                if (HomeDockBar.Visibility == Visibility.Visible)
+                {
+                    var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
+                    dockFadeOut.Completed += (_, _) =>
+                    {
+                        if (!_isExpanded && !_viewModel.IsLauncherTrayActive)
+                        {
+                            HomeDockBar.Visibility = Visibility.Collapsed;
+                        }
+                    };
+                    HomeDockBar.BeginAnimation(OpacityProperty, dockFadeOut);
+                }
+                else
+                {
+                    HomeDockBar.Visibility = Visibility.Collapsed;
+                    HomeDockBar.Opacity = 0.0;
+                }
             }
 
             bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
@@ -686,6 +726,9 @@ namespace DynamicIsland
                 CompactScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
                 CompactScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
                 PomodoroView.BeginAnimation(OpacityProperty, null);
+                PomodoroExpandedView.BeginAnimation(OpacityProperty, null);
+                PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
                 LauncherTrayView.BeginAnimation(OpacityProperty, null);
 
                 HudView.Visibility = Visibility.Collapsed;
@@ -693,6 +736,7 @@ namespace DynamicIsland
                 CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
                 ExpandedView.Visibility = targetState == IslandState.Expanded ? Visibility.Visible : Visibility.Collapsed;
                 PomodoroView.Visibility = targetState == IslandState.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
+                PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
                 LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
 
                 if (targetState == IslandState.Expanded)
@@ -700,6 +744,12 @@ namespace DynamicIsland
                     ExpandedView.Opacity = 1.0;
                     ExpandedScale.ScaleX = 1.0;
                     ExpandedScale.ScaleY = 1.0;
+                }
+                else if (targetState == IslandState.PomodoroExpanded)
+                {
+                    PomodoroExpandedView.Opacity = 1.0;
+                    PomodoroExpandedScale.ScaleX = 1.0;
+                    PomodoroExpandedScale.ScaleY = 1.0;
                 }
                 else if (targetState == IslandState.Compact)
                 {
@@ -781,6 +831,7 @@ namespace DynamicIsland
             CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
             ExpandedView.Visibility = targetState == IslandState.Expanded ? Visibility.Visible : Visibility.Collapsed;
             PomodoroView.Visibility = targetState == IslandState.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
+            PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
             LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
 
             var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
@@ -795,6 +846,21 @@ namespace DynamicIsland
             else if (targetState == IslandState.Pomodoro)
             {
                 PomodoroView.BeginAnimation(OpacityProperty, fadeAnim);
+            }
+            else if (targetState == IslandState.PomodoroExpanded)
+            {
+                var expFade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(280))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                var expScale = new DoubleAnimation(0.92, 1.0, TimeSpan.FromMilliseconds(320))
+                {
+                    EasingFunction = new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut }
+                };
+
+                PomodoroExpandedView.BeginAnimation(OpacityProperty, expFade);
+                PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, expScale);
+                PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, expScale);
             }
             else if (targetState == IslandState.Expanded)
             {
@@ -836,7 +902,20 @@ namespace DynamicIsland
         {
             _collapseTimer.Stop();
 
-            if (_viewModel.HasActiveTrack && !_isExpanded)
+            if (_viewModel.IsLauncherTrayActive)
+            {
+                return;
+            }
+
+            if (_viewModel.IsPomodoroViewActive)
+            {
+                if (!_isExpanded)
+                {
+                    _isExpanded = true;
+                    AnimateToState(IslandState.PomodoroExpanded);
+                }
+            }
+            else if (_viewModel.HasActiveTrack && !_isExpanded)
             {
                 _isExpanded = true;
                 _viewModel.ExpandCommand.Execute(null);
@@ -867,13 +946,13 @@ namespace DynamicIsland
         {
             _collapseTimer.Stop();
 
-            if (!IslandBorder.IsMouseOver)
+            if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
             {
                 if (_isExpanded && !_viewModel.IsSeeking)
                 {
                     _isExpanded = false;
                     _viewModel.CollapseCommand.Execute(null);
-                    AnimateToState(IslandState.Compact);
+                    UpdateViewState();
                     MemoryHelper.TrimMemoryAsync(200);
                 }
                 else if (_isIdleHovered)
@@ -896,6 +975,22 @@ namespace DynamicIsland
             return false;
         }
 
+        private void TimerRing_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.ToggleTimerCommand.Execute(null);
+            e.Handled = true;
+        }
+
+        private void PomodoroView_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!IsInteractiveElement(e.OriginalSource as DependencyObject))
+            {
+                _isExpanded = true;
+                AnimateToState(IslandState.PomodoroExpanded);
+                e.Handled = true;
+            }
+        }
+
         private void TimerNumber_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             _viewModel.ToggleTimerCommand.Execute(null);
@@ -904,14 +999,17 @@ namespace DynamicIsland
 
         private void HomeDockBar_MouseEnter(object sender, MouseEventArgs e)
         {
+            _collapseTimer.Stop();
             var anim = new DoubleAnimation(HomeDockBar.Opacity, 1.0, TimeSpan.FromMilliseconds(180));
             HomeDockBar.BeginAnimation(OpacityProperty, anim);
         }
 
         private void HomeDockBar_MouseLeave(object sender, MouseEventArgs e)
         {
-            var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.45, TimeSpan.FromMilliseconds(240));
+            var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.70, TimeSpan.FromMilliseconds(240));
             HomeDockBar.BeginAnimation(OpacityProperty, anim);
+            _collapseTimer.Stop();
+            _collapseTimer.Start();
         }
 
         private void HomeDockBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -925,28 +1023,22 @@ namespace DynamicIsland
             }
         }
 
-        private void FileTrayTile_Click(object sender, MouseButtonEventArgs e)
-        {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = true });
-            }
-            catch { }
-            _viewModel.CurrentViewMode = ActiveViewMode.Auto;
-        }
-
         private void NowPlayingTile_Click(object sender, MouseButtonEventArgs e)
         {
             _viewModel.CurrentViewMode = ActiveViewMode.NowPlaying;
+            _isExpanded = true;
+            UpdateViewState();
         }
 
         private void PomodoroTile_Click(object sender, MouseButtonEventArgs e)
         {
-            if (!_viewModel.TimerService.IsActive)
+            if (!_viewModel.TimerService.IsActive || _viewModel.TimerService.IsFinished)
             {
-                _viewModel.TimerService.StartCountdown(TimeSpan.FromMinutes(25));
+                _viewModel.TimerService.StartCountdown(TimeSpan.FromMinutes(_viewModel.TimerService.CustomDurationMinutes > 0 ? _viewModel.TimerService.CustomDurationMinutes : 25));
             }
             _viewModel.CurrentViewMode = ActiveViewMode.Pomodoro;
+            _isExpanded = true;
+            UpdateViewState();
         }
 
         private void SettingsTile_Click(object sender, MouseButtonEventArgs e)
@@ -967,11 +1059,19 @@ namespace DynamicIsland
             }
 
             // If in compact, click expands it immediately
-            if (!_isExpanded && _viewModel.HasActiveTrack)
+            if (!_isExpanded)
             {
-                _isExpanded = true;
-                _viewModel.ExpandCommand.Execute(null);
-                AnimateToState(IslandState.Expanded);
+                if (_viewModel.IsPomodoroViewActive)
+                {
+                    _isExpanded = true;
+                    AnimateToState(IslandState.PomodoroExpanded);
+                }
+                else if (_viewModel.HasActiveTrack)
+                {
+                    _isExpanded = true;
+                    _viewModel.ExpandCommand.Execute(null);
+                    AnimateToState(IslandState.Expanded);
+                }
             }
         }
 

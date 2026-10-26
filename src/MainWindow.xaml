@@ -542,7 +542,10 @@
                       Opacity="0"
                       Margin="12,0,12,0"
                       VerticalAlignment="Center"
-                      HorizontalAlignment="Center">
+                      HorizontalAlignment="Center"
+                      Cursor="Hand"
+                      MouseLeftButtonDown="PomodoroView_MouseLeftButtonDown"
+                      ToolTip="Pomodoro (Arahkan mouse atau klik untuk kontrol penuh)">
                     <Grid.ColumnDefinitions>
                         <!-- Left: Circular Ring or Clock Glyph -->
                         <ColumnDefinition Width="Auto"/>
@@ -553,7 +556,10 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- Left: Orange Circular Progress Ring (Style A & B from pomodorexample.png) -->
-                    <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"
+                          Cursor="Hand"
+                          ToolTip="Klik untuk Jeda/Lanjut"
+                          MouseLeftButtonDown="TimerRing_MouseLeftButtonDown">
                         <!-- Orange Ring Circle -->
                         <Ellipse Width="20"
                                  Height="20"
@@ -581,14 +587,14 @@
                     <!-- Right: Large Bold Orange Digital Countdown Numbers (Style A & B from pomodorexample.png) -->
                     <Border Grid.Column="2"
                             Background="Transparent"
-                            Cursor="Hand"
-                            ToolTip="Pomodoro (Klik untuk Jeda/Lanjut, Klik Kanan untuk Opsi)"
-                            MouseLeftButtonDown="TimerNumber_MouseLeftButtonDown">
+                            Cursor="Hand">
                         <Border.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="▶/⏸ Jeda / Lanjut" Command="{Binding ToggleTimerCommand}"/>
-                                <MenuItem Header="+1 Menit" Command="{Binding AddTimerMinuteCommand}"/>
-                                <MenuItem Header="+5 Menit" Command="{Binding StartFocusTimerCommand}" CommandParameter="5"/>
+                                <MenuItem Header="+1 Menit" Command="{Binding AddTimerMinutesCommand}" CommandParameter="1"/>
+                                <MenuItem Header="+5 Menit" Command="{Binding AddTimerMinutesCommand}" CommandParameter="5"/>
+                                <MenuItem Header="-1 Menit" Command="{Binding AddTimerMinutesCommand}" CommandParameter="-1"/>
+                                <MenuItem Header="-5 Menit" Command="{Binding AddTimerMinutesCommand}" CommandParameter="-5"/>
                                 <MenuItem Header="↺ Reset Timer" Command="{Binding ResetTimerCommand}"/>
                                 <Separator Background="#28FFFFFF" Margin="4,2"/>
                                 <MenuItem Header="✕ Selesai / Tutup Timer" Command="{Binding DismissTimerCommand}"/>
@@ -1043,6 +1049,191 @@
                     </Grid>
                 </Grid>
 
+                <!-- ================= STATE: POMODORO EXPANDED VIEW ================= -->
+                <Grid x:Name="PomodoroExpandedView"
+                      Visibility="Collapsed"
+                      Opacity="0"
+                      Margin="18,14,18,14"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <ScaleTransform x:Name="PomodoroExpandedScale" ScaleX="1" ScaleY="1"/>
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <!-- Row 0: Top Header (Icon + Title + Status Badge + Close) -->
+                        <RowDefinition Height="Auto"/>
+                        <!-- Row 1: Giant Digital Countdown Display -->
+                        <RowDefinition Height="*"/>
+                        <!-- Row 2: Controls Row ( -5m, -1m, Large Play/Pause, +1m, +5m, Reset ) -->
+                        <RowDefinition Height="Auto"/>
+                        <!-- Row 3: Preset Duration Pills ( 15m, 25m, 45m, 60m ) -->
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Row 0: Header -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Orange Clock Icon -->
+                            <Border Width="24" Height="24" CornerRadius="12" Background="#28FF9500" Margin="0,0,8,0">
+                                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="#FF9500" Width="13" Height="13" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Focus Timer" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- Status Tag (Focusing / Paused / Time's up) -->
+                        <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Background="#18FF9500" BorderBrush="#30FF9500" BorderThickness="1"
+                                CornerRadius="8" Padding="8,2">
+                            <TextBlock Text="{Binding TimerStatusText, FallbackValue='Focusing'}"
+                                       Foreground="#FF9500" FontSize="10.5" FontWeight="SemiBold"/>
+                        </Border>
+
+                        <!-- Dismiss / Close Button -->
+                        <Button Grid.Column="2"
+                                Width="24" Height="24"
+                                Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Command="{Binding DismissTimerCommand}"
+                                ToolTip="Selesai / Tutup Timer">
+                            <Path Data="{StaticResource CloseSmallIconGeometry}"
+                                  Fill="{DynamicResource IslandSecondaryTextBrush}"
+                                  Width="10" Height="10" Stretch="Uniform"/>
+                        </Button>
+                    </Grid>
+
+                    <!-- Row 1: Giant Digital Countdown Display -->
+                    <Grid Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,4,0,4">
+                        <TextBlock Text="{Binding TimerDisplayTime, FallbackValue='25:00'}"
+                                   Foreground="#FF9500"
+                                   FontSize="38"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextOptions.TextFormattingMode="Display"
+                                   TextOptions.TextRenderingMode="ClearType"/>
+                    </Grid>
+
+                    <!-- Row 2: Controls Row ( -5m, -1m, Large Play/Pause, +1m, +5m, Reset ) -->
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,8">
+                        <!-- -5m -->
+                        <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Margin="3,0" Padding="8,3" Height="26"
+                                Background="#18FFFFFF"
+                                Command="{Binding AddTimerMinutesCommand}" CommandParameter="-5"
+                                ToolTip="Kurangi 5 Menit">
+                            <TextBlock Text="-5m" Foreground="#CCCCCC" FontSize="11" FontWeight="SemiBold"/>
+                        </Button>
+
+                        <!-- -1m -->
+                        <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Margin="3,0" Padding="8,3" Height="26"
+                                Background="#18FFFFFF"
+                                Command="{Binding AddTimerMinutesCommand}" CommandParameter="-1"
+                                ToolTip="Kurangi 1 Menit">
+                            <TextBlock Text="-1m" Foreground="#CCCCCC" FontSize="11" FontWeight="SemiBold"/>
+                        </Button>
+
+                        <!-- Large Play / Pause Circular Button -->
+                        <Button Margin="8,0" Width="40" Height="40"
+                                Cursor="Hand"
+                                Command="{Binding ToggleTimerCommand}"
+                                ToolTip="Jeda / Lanjut Timer">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Ellipse Fill="#FF9500"/>
+                                        <Path Fill="#FFFFFF" Width="14" Height="14" Stretch="Uniform"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="{StaticResource PlayIconGeometry}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsTimerRunning}" Value="True">
+                                                            <Setter Property="Data" Value="{StaticResource PauseIconGeometry}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
+                        <!-- +1m -->
+                        <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Margin="3,0" Padding="8,3" Height="26"
+                                Background="#18FFFFFF"
+                                Command="{Binding AddTimerMinutesCommand}" CommandParameter="1"
+                                ToolTip="Tambah 1 Menit">
+                            <TextBlock Text="+1m" Foreground="#CCCCCC" FontSize="11" FontWeight="SemiBold"/>
+                        </Button>
+
+                        <!-- +5m -->
+                        <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Margin="3,0" Padding="8,3" Height="26"
+                                Background="#18FFFFFF"
+                                Command="{Binding AddTimerMinutesCommand}" CommandParameter="5"
+                                ToolTip="Tambah 5 Menit">
+                            <TextBlock Text="+5m" Foreground="#CCCCCC" FontSize="11" FontWeight="SemiBold"/>
+                        </Button>
+
+                        <!-- Reset Button ↺ -->
+                        <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Margin="6,0,0,0" Width="26" Height="26"
+                                Background="#18FFFFFF"
+                                Command="{Binding ResetTimerCommand}"
+                                ToolTip="Reset ke Waktu Awal">
+                            <TextBlock Text="↺" Foreground="#CCCCCC" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Row 3: Custom Duration Preset Pills -->
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="Preset:" Foreground="#88FFFFFF" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+
+                        <!-- 15m Preset -->
+                        <Button Margin="3,0" Padding="8,2" Height="22"
+                                Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Background="#1AFFFFFF"
+                                Command="{Binding SetCustomDurationCommand}" CommandParameter="15"
+                                ToolTip="Set 15 Menit">
+                            <TextBlock Text="15m" Foreground="#E0E0E0" FontSize="10.5" FontWeight="SemiBold"/>
+                        </Button>
+
+                        <!-- 25m Preset -->
+                        <Button Margin="3,0" Padding="8,2" Height="22"
+                                Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Background="#1AFFFFFF"
+                                Command="{Binding SetCustomDurationCommand}" CommandParameter="25"
+                                ToolTip="Set 25 Menit (Standar Pomodoro)">
+                            <TextBlock Text="25m" Foreground="#FF9500" FontSize="10.5" FontWeight="Bold"/>
+                        </Button>
+
+                        <!-- 45m Preset -->
+                        <Button Margin="3,0" Padding="8,2" Height="22"
+                                Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Background="#1AFFFFFF"
+                                Command="{Binding SetCustomDurationCommand}" CommandParameter="45"
+                                ToolTip="Set 45 Menit">
+                            <TextBlock Text="45m" Foreground="#E0E0E0" FontSize="10.5" FontWeight="SemiBold"/>
+                        </Button>
+
+                        <!-- 60m Preset -->
+                        <Button Margin="3,0" Padding="8,2" Height="22"
+                                Style="{StaticResource IslandFlatIconButtonStyle}"
+                                Background="#1AFFFFFF"
+                                Command="{Binding SetCustomDurationCommand}" CommandParameter="60"
+                                ToolTip="Set 60 Menit">
+                            <TextBlock Text="60m" Foreground="#E0E0E0" FontSize="10.5" FontWeight="SemiBold"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
                 <!-- ================= STATE: LAUNCHER TRAY VIEW (from example.png) ================= -->
                 <Grid x:Name="LauncherTrayView"
                       Visibility="Collapsed"
@@ -1054,38 +1245,10 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Tile 1: File Tray / Explorer -->
+                    <!-- Tile 1: Now Playing (Music Player) -->
                     <Border Grid.Column="0"
-                            Margin="8,0"
-                            Padding="8,10"
-                            CornerRadius="16"
-                            Background="#14FFFFFF"
-                            Cursor="Hand"
-                            MouseLeftButtonDown="FileTrayTile_Click"
-                            ToolTip="Buka File Tray / Explorer">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2AFFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Blue App Icon Badge (matching example.png) -->
-                            <Border Width="50" Height="50" CornerRadius="14" Background="#0A84FF" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource FolderIconGeometry}" Fill="#FFFFFF" Width="26" Height="26" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="File Tray" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Tile 2: Now Playing (Music Player) -->
-                    <Border Grid.Column="1"
                             Margin="8,0"
                             Padding="8,10"
                             CornerRadius="16"
@@ -1111,8 +1274,8 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Tile 3: Pomodoro (Focus Timer) -->
-                    <Border Grid.Column="2"
+                    <!-- Tile 2: Pomodoro (Focus Timer) -->
+                    <Border Grid.Column="1"
                             Margin="8,0"
                             Padding="8,10"
                             CornerRadius="16"
@@ -1138,8 +1301,8 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Tile 4: Settings / Preferences -->
-                    <Border Grid.Column="3"
+                    <!-- Tile 3: Settings / Preferences -->
+                    <Border Grid.Column="2"
                             Margin="8,0"
                             Padding="8,10"
                             CornerRadius="16"
@@ -1171,6 +1334,8 @@
 
     <!-- Floating Home Switcher Dock (as shown in example.png!) -->
     <Border x:Name="HomeDockBar"
+            Visibility="Collapsed"
+            Opacity="0"
             HorizontalAlignment="Center"
             Margin="0,5,0,0"
             Height="26"

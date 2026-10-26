@@ -1,5 +1,6 @@
 using System;
 using System.Media;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace DynamicIsland.Services
@@ -15,6 +16,7 @@ namespace DynamicIsland.Services
         private bool _isRunning;
         private bool _isFinished;
         private TimerMode _mode = TimerMode.Countdown;
+        private int _customDurationMinutes = 25;
 
         public bool IsActive => _isActive;
         public bool IsRunning => _isRunning;
@@ -23,6 +25,29 @@ namespace DynamicIsland.Services
         public TimeSpan Remaining => _remaining;
         public TimeSpan Elapsed => _elapsed;
         public TimeSpan TotalDuration => _configuredDuration;
+        public int CustomDurationMinutes
+        {
+            get => _customDurationMinutes;
+            set
+            {
+                if (value <= 0) value = 1;
+                _customDurationMinutes = value;
+            }
+        }
+
+        public double Progress
+        {
+            get
+            {
+                if (_mode == TimerMode.Countdown)
+                {
+                    if (_configuredDuration.TotalSeconds <= 0) return 0.0;
+                    double elapsedFraction = 1.0 - (_remaining.TotalSeconds / _configuredDuration.TotalSeconds);
+                    return Math.Clamp(elapsedFraction, 0.0, 1.0);
+                }
+                return 0.0;
+            }
+        }
 
         public string FormattedTime
         {
@@ -30,6 +55,12 @@ namespace DynamicIsland.Services
             {
                 var time = _mode == TimerMode.Countdown ? _remaining : _elapsed;
                 if (time < TimeSpan.Zero) time = TimeSpan.Zero;
+
+                if (_mode == TimerMode.Countdown && time.TotalSeconds > 0 && time.Milliseconds > 0)
+                {
+                    time = TimeSpan.FromSeconds(Math.Ceiling(time.TotalSeconds));
+                }
+
                 return time.TotalHours >= 1 
                     ? time.ToString(@"h\:mm\:ss") 
                     : time.ToString(@"mm\:ss");
@@ -42,27 +73,48 @@ namespace DynamicIsland.Services
 
         public FocusTimerService()
         {
-            _timer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(500)
-            };
-            _timer.Tick += OnTimerTick;
+            var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+            _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, OnTimerTick, dispatcher);
+            _timer.Stop();
         }
 
         public void StartCountdown(TimeSpan duration)
         {
-            if (duration <= TimeSpan.Zero) duration = TimeSpan.FromMinutes(25);
+            if (duration <= TimeSpan.Zero)
+            {
+                duration = TimeSpan.FromMinutes(_customDurationMinutes > 0 ? _customDurationMinutes : 25);
+            }
 
             _mode = TimerMode.Countdown;
             _configuredDuration = duration;
             _remaining = duration;
             _elapsed = TimeSpan.Zero;
+            _customDurationMinutes = (int)Math.Max(1, Math.Round(duration.TotalMinutes));
             _isFinished = false;
             _isActive = true;
             _isRunning = true;
             _lastTickTime = DateTime.UtcNow;
 
             _timer.Start();
+            NotifyStateChanged();
+            NotifyTick();
+        }
+
+        public void SetDuration(TimeSpan duration)
+        {
+            if (duration <= TimeSpan.Zero)
+            {
+                duration = TimeSpan.FromMinutes(1);
+            }
+
+            _mode = TimerMode.Countdown;
+            _configuredDuration = duration;
+            _remaining = duration;
+            _customDurationMinutes = (int)Math.Max(1, Math.Round(duration.TotalMinutes));
+            _isFinished = false;
+            _isActive = true;
+            _lastTickTime = DateTime.UtcNow;
+
             NotifyStateChanged();
             NotifyTick();
         }
@@ -87,7 +139,7 @@ namespace DynamicIsland.Services
         {
             if (!_isActive)
             {
-                StartCountdown(TimeSpan.FromMinutes(25));
+                StartCountdown(TimeSpan.FromMinutes(_customDurationMinutes > 0 ? _customDurationMinutes : 25));
                 return;
             }
 
@@ -98,7 +150,7 @@ namespace DynamicIsland.Services
             }
             else
             {
-                if (_isFinished)
+                if (_isFinished || _remaining <= TimeSpan.Zero)
                 {
                     Reset();
                 }
@@ -114,21 +166,38 @@ namespace DynamicIsland.Services
         {
             if (!_isActive)
             {
-                StartCountdown(TimeSpan.FromMinutes(minutes));
+                StartCountdown(TimeSpan.FromMinutes(Math.Max(1, minutes)));
                 return;
             }
 
             var extra = TimeSpan.FromMinutes(minutes);
             if (_mode == TimerMode.Countdown)
             {
-                _remaining += extra;
-                _configuredDuration += extra;
-                _isFinished = false;
+                var newRemaining = _remaining + extra;
+                if (newRemaining < TimeSpan.Zero) newRemaining = TimeSpan.Zero;
+                _remaining = newRemaining;
+
+                if (_remaining > _configuredDuration)
+                {
+                    _configuredDuration = _remaining;
+                }
+
+                if (_remaining <= TimeSpan.Zero)
+                {
+                    _remaining = TimeSpan.Zero;
+                    _isRunning = false;
+                    _isFinished = true;
+                    _timer.Stop();
+                }
+                else
+                {
+                    _isFinished = false;
+                }
             }
             else
             {
-                // In stopwatch, fast-forward or add
                 _elapsed += extra;
+                if (_elapsed < TimeSpan.Zero) _elapsed = TimeSpan.Zero;
             }
 
             NotifyTick();
@@ -160,7 +229,7 @@ namespace DynamicIsland.Services
             _isActive = false;
             _isRunning = false;
             _isFinished = false;
-            _remaining = TimeSpan.Zero;
+            _remaining = _configuredDuration > TimeSpan.Zero ? _configuredDuration : TimeSpan.FromMinutes(25);
             _elapsed = TimeSpan.Zero;
 
             NotifyStateChanged();
@@ -212,6 +281,7 @@ namespace DynamicIsland.Services
                 Remaining = _remaining,
                 Elapsed = _elapsed,
                 TotalDuration = _configuredDuration,
+                Progress = Progress,
                 FormattedTime = FormattedTime,
                 IsRunning = _isRunning,
                 IsFinished = _isFinished

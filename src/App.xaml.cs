@@ -124,6 +124,17 @@ namespace DynamicIsland
                     viewModel.AddTimerMinuteCommand.Execute(null);
                     Assert(viewModel.TimerDisplayTime.Contains("26:00") || viewModel.TimerDisplayTime.Contains("25:59"), "TimerDisplayTime updated after +1m");
 
+                    // 2b. Add 5 minutes and subtract 5 minutes
+                    viewModel.AddTimerMinutesCommand.Execute(5);
+                    Assert(viewModel.TimerDisplayTime.Contains("31:00") || viewModel.TimerDisplayTime.Contains("30:59"), "TimerDisplayTime updated after +5m");
+                    viewModel.AddTimerMinutesCommand.Execute(-5);
+                    Assert(viewModel.TimerDisplayTime.Contains("26:00") || viewModel.TimerDisplayTime.Contains("25:59"), "TimerDisplayTime updated after -5m");
+
+                    // 2c. Custom duration presets (15m, 45m)
+                    viewModel.SetCustomDurationCommand.Execute(15);
+                    Assert(viewModel.TimerDisplayTime.Contains("15:00") || viewModel.TimerDisplayTime.Contains("14:59"), "TimerDisplayTime updated after 15m preset");
+                    Assert(viewModel.IsTimerRunning, "Timer is running after preset selection");
+
                     // 3. Pause
                     viewModel.ToggleTimerCommand.Execute(null);
                     Assert(!viewModel.IsTimerRunning, "Timer paused after ToggleTimerCommand");

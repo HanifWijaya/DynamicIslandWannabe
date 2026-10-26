@@ -287,6 +287,8 @@ namespace DynamicIsland.ViewModels
         public ICommand StartStopwatchCommand { get; }
         public ICommand ToggleTimerCommand { get; }
         public ICommand AddTimerMinuteCommand { get; }
+        public ICommand AddTimerMinutesCommand { get; }
+        public ICommand SetCustomDurationCommand { get; }
         public ICommand ResetTimerCommand { get; }
         public ICommand DismissTimerCommand { get; }
 
@@ -300,7 +302,29 @@ namespace DynamicIsland.ViewModels
         public bool IsTimerRunning => _timerService.IsRunning;
         public bool IsTimerFinished => _timerService.IsFinished;
         public string TimerDisplayTime => _timerService.FormattedTime;
+        public double TimerProgress => _timerService.Progress;
         public IFocusTimerService TimerService => _timerService;
+
+        public int CustomTimerMinutes
+        {
+            get => _timerService.CustomDurationMinutes;
+            set
+            {
+                _timerService.CustomDurationMinutes = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public string TimerStatusText
+        {
+            get
+            {
+                if (_timerService.IsFinished) return "Time's Up!";
+                if (_timerService.IsRunning) return "Focusing";
+                if (_timerService.IsActive) return "Paused";
+                return "Ready";
+            }
+        }
 
         private ActiveViewMode _currentViewMode = ActiveViewMode.Auto;
         public ActiveViewMode CurrentViewMode
@@ -433,6 +457,8 @@ namespace DynamicIsland.ViewModels
             _timerService.Tick += (_, _) => RunOnUIThread(() =>
             {
                 OnPropertyChanged(nameof(TimerDisplayTime));
+                OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerStatusText));
             });
 
             _timerService.StateChanged += (_, _) => RunOnUIThread(() =>
@@ -441,6 +467,8 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsTimerRunning));
                 OnPropertyChanged(nameof(IsTimerFinished));
                 OnPropertyChanged(nameof(TimerDisplayTime));
+                OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(IsDualActive));
                 OnPropertyChanged(nameof(IsPomodoroViewActive));
             });
@@ -449,6 +477,8 @@ namespace DynamicIsland.ViewModels
             {
                 OnPropertyChanged(nameof(IsTimerFinished));
                 OnPropertyChanged(nameof(IsTimerRunning));
+                OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(IsPomodoroViewActive));
             });
 
@@ -479,9 +509,24 @@ namespace DynamicIsland.ViewModels
                 _timerService.StartCountdown(TimeSpan.FromMinutes(mins));
             });
 
+            SetCustomDurationCommand = new RelayCommand(param =>
+            {
+                int mins = 25;
+                if (param is int i) mins = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
+                _timerService.StartCountdown(TimeSpan.FromMinutes(mins));
+            });
+
             StartStopwatchCommand = new RelayCommand(() => _timerService.StartStopwatch());
             ToggleTimerCommand = new RelayCommand(() => _timerService.TogglePlayPause());
             AddTimerMinuteCommand = new RelayCommand(() => _timerService.AddMinutes(1));
+            AddTimerMinutesCommand = new RelayCommand(param =>
+            {
+                int mins = 1;
+                if (param is int i) mins = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
+                _timerService.AddMinutes(mins);
+            });
             ResetTimerCommand = new RelayCommand(() => _timerService.Reset());
             DismissTimerCommand = new RelayCommand(() =>
             {
@@ -499,9 +544,9 @@ namespace DynamicIsland.ViewModels
 
             SwitchToPomodoroCommand = new RelayCommand(() =>
             {
-                if (!_timerService.IsActive)
+                if (!_timerService.IsActive || _timerService.IsFinished)
                 {
-                    _timerService.StartCountdown(TimeSpan.FromMinutes(25));
+                    _timerService.StartCountdown(TimeSpan.FromMinutes(_timerService.CustomDurationMinutes > 0 ? _timerService.CustomDurationMinutes : 25));
                 }
                 CurrentViewMode = ActiveViewMode.Pomodoro;
             });

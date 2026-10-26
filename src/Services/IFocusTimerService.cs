@@ -14,6 +14,7 @@ namespace DynamicIsland.Services
         public TimeSpan Remaining { get; set; }
         public TimeSpan Elapsed { get; set; }
         public TimeSpan TotalDuration { get; set; }
+        public double Progress { get; set; }
         public string FormattedTime { get; set; } = string.Empty;
         public bool IsRunning { get; set; }
         public bool IsFinished { get; set; }
@@ -28,6 +29,8 @@ namespace DynamicIsland.Services
         TimeSpan Remaining { get; }
         TimeSpan Elapsed { get; }
         TimeSpan TotalDuration { get; }
+        double Progress { get; }
+        int CustomDurationMinutes { get; set; }
         string FormattedTime { get; }
 
         event EventHandler<TimerTickEventArgs>? Tick;
@@ -35,6 +38,7 @@ namespace DynamicIsland.Services
         event EventHandler? StateChanged;
 
         void StartCountdown(TimeSpan duration);
+        void SetDuration(TimeSpan duration);
         void StartStopwatch();
         void TogglePlayPause();
         void AddMinutes(int minutes);
