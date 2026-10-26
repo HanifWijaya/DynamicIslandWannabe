@@ -132,12 +132,18 @@ namespace DynamicIsland
                     viewModel.AddTimerMinutesCommand.Execute(-5);
                     Assert(viewModel.TimerDisplayTime.Contains("26:00") || viewModel.TimerDisplayTime.Contains("25:59"), "TimerDisplayTime updated after -5m");
 
-                    // 2c. Custom duration presets (15m, 45m)
+                    // 2c. Custom duration presets (15m, 1m)
                     viewModel.SetCustomDurationCommand.Execute(15);
                     Assert(viewModel.TimerDisplayTime.Contains("15:00") || viewModel.TimerDisplayTime.Contains("14:59"), "TimerDisplayTime updated after 15m preset");
                     Assert(!viewModel.IsTimerRunning, "Timer does NOT auto-play after preset selection (ready state)");
-                    Assert(viewModel.TimerRemainingFraction > 0.9, "TimerRemainingFraction is near 1.0 at start");
+                    Assert(viewModel.TimerRemainingFraction > 0.99, "TimerRemainingFraction is near 1.0 at start");
                     Assert(viewModel.TimerRingArcGeometry != null, "TimerRingArcGeometry is generated");
+
+                    // 2d. 1 minute configuration test (circular progress ring starts 100% full)
+                    viewModel.SetCustomDurationCommand.Execute(1);
+                    Assert(viewModel.TimerDisplayTime.Contains("01:00") || viewModel.TimerDisplayTime.Contains("1:00"), "TimerDisplayTime updated after 1m preset");
+                    Assert(viewModel.TimerRemainingFraction >= 0.99, "1 minute starts at 100% full circle");
+                    Assert(viewModel.PomodoroCapsuleLabel == "Clock", "Capsule label is Clock before finish");
 
                     // 3. Play explicitly via Toggle
                     viewModel.ToggleTimerCommand.Execute(null);

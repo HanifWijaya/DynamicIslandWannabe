@@ -40,6 +40,7 @@ namespace DynamicIsland
         private bool _isAutoHidden;
         private bool _isSoundWaveAnimating;
         private bool _isShowingHud;
+        private bool _isTimesUpAnimating;
         private string? _lastTrackTitle;
 
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
@@ -215,6 +216,20 @@ namespace DynamicIsland
                     MemoryHelper.TrimMemoryAsync(250);
                 });
             }
+            else if (e.PropertyName == nameof(IslandViewModel.IsTimerFinished))
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_viewModel.IsTimerFinished)
+                    {
+                        TriggerTimesUpAnimation();
+                    }
+                    else
+                    {
+                        StopTimesUpAnimation();
+                    }
+                });
+            }
             else if (e.PropertyName == nameof(IslandViewModel.IsPlaying))
             {
                 Dispatcher.InvokeAsync(UpdateSoundWaveState);
@@ -374,6 +389,9 @@ namespace DynamicIsland
                 IdleHoverView.Opacity = isHovered ? 1.0 : 0.0;
                 IdleNormalView.Opacity = isHovered ? 0.0 : 1.0;
 
+                HomeDockBar.Visibility = isHovered ? Visibility.Visible : Visibility.Collapsed;
+                HomeDockBar.Opacity = isHovered ? 0.90 : 0.0;
+
                 MemoryHelper.TrimWorkingSet();
                 return;
             }
@@ -422,6 +440,10 @@ namespace DynamicIsland
 
             if (isHovered)
             {
+                HomeDockBar.Visibility = Visibility.Visible;
+                var dockFadeIn = new DoubleAnimation(HomeDockBar.Opacity, 0.90, TimeSpan.FromMilliseconds(240));
+                HomeDockBar.BeginAnimation(OpacityProperty, dockFadeIn);
+
                 IdleHoverView.Visibility = Visibility.Visible;
                 var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
                 {
@@ -441,6 +463,19 @@ namespace DynamicIsland
             }
             else
             {
+                if (HomeDockBar.Visibility == Visibility.Visible)
+                {
+                    var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
+                    dockFadeOut.Completed += (_, _) =>
+                    {
+                        if (!_isExpanded && !_isIdleHovered && !_viewModel.IsLauncherTrayActive)
+                        {
+                            HomeDockBar.Visibility = Visibility.Collapsed;
+                        }
+                    };
+                    HomeDockBar.BeginAnimation(OpacityProperty, dockFadeOut);
+                }
+
                 IdleNormalView.Visibility = Visibility.Visible;
                 var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
                 {
@@ -458,6 +493,104 @@ namespace DynamicIsland
                 IdleHoverView.BeginAnimation(OpacityProperty, fadeOut);
                 IdleNormalView.BeginAnimation(OpacityProperty, fadeIn);
             }
+        }
+
+        private void TriggerTimesUpAnimation()
+        {
+            if (_isTimesUpAnimating) return;
+            _isTimesUpAnimating = true;
+
+            bool isLowMem = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+            if (isLowMem)
+            {
+                var simpleShake = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(400) };
+                simpleShake.KeyFrames.Add(new LinearDoubleKeyFrame(-3, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100))));
+                simpleShake.KeyFrames.Add(new LinearDoubleKeyFrame(3, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200))));
+                simpleShake.KeyFrames.Add(new LinearDoubleKeyFrame(-2, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300))));
+                simpleShake.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(400))));
+                simpleShake.Completed += (_, _) => StopTimesUpAnimation();
+                IslandShake.BeginAnimation(TranslateTransform.XProperty, simpleShake);
+                return;
+            }
+
+            // 1. Subtle Haptic Jitter / Shake on Island and Shadow
+            var shakeAnim = new DoubleAnimationUsingKeyFrames
+            {
+                Duration = TimeSpan.FromMilliseconds(450),
+                RepeatBehavior = new RepeatBehavior(3)
+            };
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(0))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(-3.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(50))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(3.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(-3.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(3.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(-2.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(250))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(2.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(-1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(350))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(400))));
+            shakeAnim.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(450))));
+
+            // 2. Breathing Pulse on Scale (scale 1.0 -> 1.04)
+            var breathAnim = new DoubleAnimation
+            {
+                From = 1.0,
+                To = 1.04,
+                Duration = TimeSpan.FromMilliseconds(700),
+                AutoReverse = true,
+                RepeatBehavior = new RepeatBehavior(5),
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+
+            // 3. Orange Glowing Warning Border
+            var glowBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0x95, 0x00));
+            IslandBorder.BorderBrush = glowBrush;
+            var borderAnim = new ColorAnimation
+            {
+                From = Color.FromArgb(0x40, 0xFF, 0x95, 0x00),
+                To = Color.FromArgb(0xFF, 0xFF, 0x95, 0x00),
+                Duration = TimeSpan.FromMilliseconds(700),
+                AutoReverse = true,
+                RepeatBehavior = new RepeatBehavior(5),
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+
+            breathAnim.Completed += (_, _) =>
+            {
+                StopTimesUpAnimation();
+            };
+
+            IslandShake.BeginAnimation(TranslateTransform.XProperty, shakeAnim);
+            IslandShadowShake.BeginAnimation(TranslateTransform.XProperty, shakeAnim);
+
+            IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, breathAnim);
+            IslandScale.BeginAnimation(ScaleTransform.ScaleYProperty, breathAnim);
+            IslandShadowScale.BeginAnimation(ScaleTransform.ScaleXProperty, breathAnim);
+            IslandShadowScale.BeginAnimation(ScaleTransform.ScaleYProperty, breathAnim);
+
+            glowBrush.BeginAnimation(SolidColorBrush.ColorProperty, borderAnim);
+        }
+
+        private void StopTimesUpAnimation()
+        {
+            if (!_isTimesUpAnimating) return;
+            _isTimesUpAnimating = false;
+
+            IslandShake.BeginAnimation(TranslateTransform.XProperty, null);
+            IslandShake.X = 0;
+            IslandShadowShake.BeginAnimation(TranslateTransform.XProperty, null);
+            IslandShadowShake.X = 0;
+
+            IslandScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            IslandScale.ScaleX = 1.0;
+            IslandScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            IslandScale.ScaleY = 1.0;
+
+            IslandShadowScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            IslandShadowScale.ScaleX = 1.0;
+            IslandShadowScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            IslandShadowScale.ScaleY = 1.0;
+
+            IslandBorder.SetResourceReference(Border.BorderBrushProperty, "IslandBorderBrush");
         }
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
@@ -661,10 +794,11 @@ namespace DynamicIsland
                     break;
             }
 
-            // Floating Home Dock Bar: Only visible during expand mode (Expanded, PomodoroExpanded, LauncherTray)
+            // Floating Home Dock Bar: Visible during expand mode (Expanded, PomodoroExpanded, LauncherTray) or idle hover
             bool isExpandMode = targetState == IslandState.Expanded || 
                                targetState == IslandState.PomodoroExpanded || 
-                               targetState == IslandState.LauncherTray;
+                               targetState == IslandState.LauncherTray ||
+                               (targetState == IslandState.Idle && _isIdleHovered);
 
             if (isExpandMode)
             {
@@ -679,7 +813,7 @@ namespace DynamicIsland
                     var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
                     dockFadeOut.Completed += (_, _) =>
                     {
-                        if (!_isExpanded && !_viewModel.IsLauncherTrayActive)
+                        if (!_isExpanded && !_viewModel.IsLauncherTrayActive && !_isIdleHovered)
                         {
                             HomeDockBar.Visibility = Visibility.Collapsed;
                         }
@@ -977,12 +1111,20 @@ namespace DynamicIsland
 
         private void TimerRing_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (_isTimesUpAnimating)
+            {
+                StopTimesUpAnimation();
+            }
             _viewModel.ToggleTimerCommand.Execute(null);
             e.Handled = true;
         }
 
         private void PomodoroView_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (_isTimesUpAnimating)
+            {
+                StopTimesUpAnimation();
+            }
             if (!IsInteractiveElement(e.OriginalSource as DependencyObject))
             {
                 _isExpanded = true;
@@ -993,6 +1135,10 @@ namespace DynamicIsland
 
         private void TimerNumber_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (_isTimesUpAnimating)
+            {
+                StopTimesUpAnimation();
+            }
             _viewModel.ToggleTimerCommand.Execute(null);
             e.Handled = true;
         }
@@ -1049,6 +1195,11 @@ namespace DynamicIsland
 
         private void IslandBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (_isTimesUpAnimating)
+            {
+                StopTimesUpAnimation();
+            }
+
             // Allow dragging the island window if not clicking a button or slider and position is not locked
             if (!_settingsService.Settings.IsPositionLocked && !IsInteractiveElement(e.OriginalSource as DependencyObject))
             {

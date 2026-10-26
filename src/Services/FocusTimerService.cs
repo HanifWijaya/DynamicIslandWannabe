@@ -180,13 +180,24 @@ namespace DynamicIsland.Services
 
         public void AddMinutes(int minutes)
         {
-            if (!_isActive)
+            var extra = TimeSpan.FromMinutes(minutes);
+
+            if (!_isRunning)
             {
-                SetDuration(TimeSpan.FromMinutes(Math.Max(1, minutes)));
+                // In Ready / Paused / Inactive state, adjusting minutes configures the target duration!
+                var newTime = _remaining + extra;
+                if (newTime < TimeSpan.FromMinutes(1)) newTime = TimeSpan.FromMinutes(1);
+                _remaining = newTime;
+                _configuredDuration = newTime; // Baseline matches adjusted time, so 1 min starts 100% full!
+                _customDurationMinutes = (int)Math.Max(1, Math.Round(newTime.TotalMinutes));
+                _isFinished = false;
+                _isActive = true;
+                _lastTickTime = DateTime.UtcNow;
+                NotifyStateChanged();
+                NotifyTick();
                 return;
             }
 
-            var extra = TimeSpan.FromMinutes(minutes);
             if (_mode == TimerMode.Countdown)
             {
                 var newRemaining = _remaining + extra;
@@ -226,6 +237,10 @@ namespace DynamicIsland.Services
 
             if (_mode == TimerMode.Countdown)
             {
+                if (_configuredDuration <= TimeSpan.Zero)
+                {
+                    _configuredDuration = TimeSpan.FromMinutes(_customDurationMinutes > 0 ? _customDurationMinutes : 25);
+                }
                 _remaining = _configuredDuration;
                 _isFinished = false;
             }
@@ -278,6 +293,8 @@ namespace DynamicIsland.Services
                     }
                     catch { }
 
+                    NotifyStateChanged();
+                    NotifyTick();
                     Finished?.Invoke(this, EventArgs.Empty);
                 }
             }

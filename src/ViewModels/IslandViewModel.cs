@@ -302,6 +302,7 @@ namespace DynamicIsland.ViewModels
         public bool IsTimerRunning => _timerService.IsRunning;
         public bool IsTimerFinished => _timerService.IsFinished;
         public string TimerDisplayTime => _timerService.FormattedTime;
+        public string PomodoroCapsuleLabel => IsTimerFinished ? "Time's up!" : "Clock";
         public double TimerProgress => _timerService.Progress;
         public double TimerRemainingFraction => _timerService.RemainingFraction;
         public Geometry TimerRingArcGeometry => GetProgressArcGeometry(_timerService.RemainingFraction, 20.0, 2.5);
@@ -520,6 +521,7 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(IsDualActive));
                 OnPropertyChanged(nameof(IsPomodoroViewActive));
+                OnPropertyChanged(nameof(PomodoroCapsuleLabel));
             });
 
             _timerService.Finished += (_, _) => RunOnUIThread(() =>
@@ -531,6 +533,7 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(TimerRingArcGeometry));
                 OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(IsPomodoroViewActive));
+                OnPropertyChanged(nameof(PomodoroCapsuleLabel));
             });
 
             ThemeService.ThemeChanged += (_, _) => RunOnUIThread(() =>

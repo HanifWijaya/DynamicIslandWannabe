@@ -235,7 +235,14 @@
                    RadiusX="21"
                    RadiusY="21"
                    Fill="{DynamicResource IslandBackgroundBrush}"
-                   IsHitTestVisible="False">
+                   IsHitTestVisible="False"
+                   RenderTransformOrigin="0.5,0.5">
+            <Rectangle.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="IslandShadowScale" ScaleX="1" ScaleY="1"/>
+                    <TranslateTransform x:Name="IslandShadowShake" X="0" Y="0"/>
+                </TransformGroup>
+            </Rectangle.RenderTransform>
             <Rectangle.Effect>
                 <DropShadowEffect Color="{DynamicResource IslandShadowColor}" BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.55"/>
             </Rectangle.Effect>
@@ -250,11 +257,18 @@
                 BorderBrush="{DynamicResource IslandBorderBrush}"
                 BorderThickness="1"
                 ClipToBounds="True"
+                RenderTransformOrigin="0.5,0.5"
                 MouseEnter="IslandBorder_MouseEnter"
                 MouseLeave="IslandBorder_MouseLeave"
                 MouseLeftButtonDown="IslandBorder_MouseLeftButtonDown"
                 MouseWheel="IslandBorder_MouseWheel"
                 Cursor="Hand">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="IslandScale" ScaleX="1" ScaleY="1"/>
+                    <TranslateTransform x:Name="IslandShake" X="0" Y="0"/>
+                </TransformGroup>
+            </Border.RenderTransform>
 
             <!-- Right-Click Context Menu -->
             <Border.ContextMenu>
@@ -572,8 +586,8 @@
                                   VerticalAlignment="Center"/>
                         </Grid>
 
-                        <!-- Center: Subtle "Clock" label -->
-                        <TextBlock Text="Clock"
+                        <!-- Center: Subtle "Clock" / "Time's up!" label -->
+                        <TextBlock Text="{Binding PomodoroCapsuleLabel, FallbackValue='Clock'}"
                                    Foreground="#B0FF9500"
                                    FontSize="11"
                                    FontWeight="SemiBold"
