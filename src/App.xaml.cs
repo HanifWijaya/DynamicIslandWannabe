@@ -143,7 +143,22 @@ namespace DynamicIsland
                     await Task.Delay(80);
                     Assert(viewModel.IsDualActive, "IsDualActive restored when enabled in Settings");
 
-                    // 6. Dismiss
+                    // 6. Test Activity Switcher & Launcher Tray
+                    viewModel.ToggleLauncherTrayCommand.Execute(null);
+                    Assert(viewModel.IsLauncherTrayActive, "IsLauncherTrayActive is true after ToggleLauncherTrayCommand");
+
+                    viewModel.SwitchToPomodoroCommand.Execute(null);
+                    Assert(viewModel.IsPomodoroViewActive, "IsPomodoroViewActive is true after SwitchToPomodoroCommand");
+
+                    viewModel.SwitchToNowPlayingCommand.Execute(null);
+                    Assert(viewModel.CurrentViewMode == DynamicIsland.ViewModels.ActiveViewMode.NowPlaying, "CurrentViewMode is NowPlaying after SwitchToNowPlayingCommand");
+
+                    viewModel.ToggleLauncherTrayCommand.Execute(null);
+                    Assert(viewModel.IsLauncherTrayActive, "IsLauncherTrayActive is true after second Toggle");
+                    viewModel.ToggleLauncherTrayCommand.Execute(null);
+                    Assert(viewModel.CurrentViewMode == DynamicIsland.ViewModels.ActiveViewMode.Auto, "CurrentViewMode returns to Auto");
+
+                    // 7. Dismiss
                     viewModel.DismissTimerCommand.Execute(null);
                     Assert(!viewModel.IsTimerActive, "Timer is inactive after Dismiss");
                     Assert(!viewModel.IsDualActive, "IsDualActive is false after Dismiss");

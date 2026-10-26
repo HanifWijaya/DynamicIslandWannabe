@@ -12,6 +12,14 @@ using DynamicIsland.Services;
 
 namespace DynamicIsland.ViewModels
 {
+    public enum ActiveViewMode
+    {
+        Auto = 0,
+        NowPlaying = 1,
+        Pomodoro = 2,
+        LauncherTray = 3
+    }
+
     public class IslandViewModel : ViewModelBase
     {
         private readonly ISpotifyMediaService _mediaService;
@@ -282,12 +290,38 @@ namespace DynamicIsland.ViewModels
         public ICommand ResetTimerCommand { get; }
         public ICommand DismissTimerCommand { get; }
 
+        public ICommand SwitchToNowPlayingCommand { get; }
+        public ICommand SwitchToPomodoroCommand { get; }
+        public ICommand SwitchToLauncherTrayCommand { get; }
+        public ICommand ToggleLauncherTrayCommand { get; }
+
         public bool IsDualActive => (_settingsService?.Settings?.IsDualActivityEnabled ?? true) && _timerService.IsActive;
         public bool IsTimerActive => _timerService.IsActive;
         public bool IsTimerRunning => _timerService.IsRunning;
         public bool IsTimerFinished => _timerService.IsFinished;
         public string TimerDisplayTime => _timerService.FormattedTime;
         public IFocusTimerService TimerService => _timerService;
+
+        private ActiveViewMode _currentViewMode = ActiveViewMode.Auto;
+        public ActiveViewMode CurrentViewMode
+        {
+            get => _currentViewMode;
+            set
+            {
+                if (SetProperty(ref _currentViewMode, value))
+                {
+                    OnPropertyChanged(nameof(IsLauncherTrayActive));
+                    OnPropertyChanged(nameof(IsPomodoroViewActive));
+                    OnPropertyChanged(nameof(IsNowPlayingViewActive));
+                }
+            }
+        }
+
+        public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray;
+        public bool IsPomodoroViewActive => _currentViewMode == ActiveViewMode.Pomodoro ||
+                                            (_currentViewMode == ActiveViewMode.Auto && _timerService.IsActive && !HasActiveTrack);
+        public bool IsNowPlayingViewActive => (_currentViewMode == ActiveViewMode.NowPlaying && HasActiveTrack) ||
+                                              (_currentViewMode == ActiveViewMode.Auto && HasActiveTrack);
 
         private static readonly SolidColorBrush SpotifyGreenBrush = new(Color.FromRgb(0x1D, 0xB9, 0x54));
         private static readonly SolidColorBrush AppleMusicPinkBrush = new(Color.FromRgb(0xFA, 0x2D, 0x48));
@@ -408,12 +442,14 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsTimerFinished));
                 OnPropertyChanged(nameof(TimerDisplayTime));
                 OnPropertyChanged(nameof(IsDualActive));
+                OnPropertyChanged(nameof(IsPomodoroViewActive));
             });
 
             _timerService.Finished += (_, _) => RunOnUIThread(() =>
             {
                 OnPropertyChanged(nameof(IsTimerFinished));
                 OnPropertyChanged(nameof(IsTimerRunning));
+                OnPropertyChanged(nameof(IsPomodoroViewActive));
             });
 
             ThemeService.ThemeChanged += (_, _) => RunOnUIThread(() =>
@@ -447,7 +483,38 @@ namespace DynamicIsland.ViewModels
             ToggleTimerCommand = new RelayCommand(() => _timerService.TogglePlayPause());
             AddTimerMinuteCommand = new RelayCommand(() => _timerService.AddMinutes(1));
             ResetTimerCommand = new RelayCommand(() => _timerService.Reset());
-            DismissTimerCommand = new RelayCommand(() => _timerService.Stop());
+            DismissTimerCommand = new RelayCommand(() =>
+            {
+                _timerService.Stop();
+                if (CurrentViewMode == ActiveViewMode.Pomodoro)
+                {
+                    CurrentViewMode = ActiveViewMode.Auto;
+                }
+            });
+
+            SwitchToNowPlayingCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.NowPlaying;
+            });
+
+            SwitchToPomodoroCommand = new RelayCommand(() =>
+            {
+                if (!_timerService.IsActive)
+                {
+                    _timerService.StartCountdown(TimeSpan.FromMinutes(25));
+                }
+                CurrentViewMode = ActiveViewMode.Pomodoro;
+            });
+
+            SwitchToLauncherTrayCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.LauncherTray;
+            });
+
+            ToggleLauncherTrayCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = CurrentViewMode == ActiveViewMode.LauncherTray ? ActiveViewMode.Auto : ActiveViewMode.LauncherTray;
+            });
 
             ExpandCommand = new RelayCommand(() =>
             {

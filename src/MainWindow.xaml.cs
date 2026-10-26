@@ -204,7 +204,10 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.HasActiveTrack) ||
                 e.PropertyName == nameof(IslandViewModel.IsLyricsModeActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsLyricsExpanded) ||
-                e.PropertyName == nameof(IslandViewModel.IsDualActive))
+                e.PropertyName == nameof(IslandViewModel.IsDualActive) ||
+                e.PropertyName == nameof(IslandViewModel.CurrentViewMode) ||
+                e.PropertyName == nameof(IslandViewModel.IsLauncherTrayActive) ||
+                e.PropertyName == nameof(IslandViewModel.IsPomodoroViewActive))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
@@ -578,7 +581,15 @@ namespace DynamicIsland
         {
             if (_isShowingHud) return;
 
-            if (!_viewModel.HasActiveTrack)
+            if (_viewModel.IsLauncherTrayActive)
+            {
+                AnimateToState(IslandState.LauncherTray);
+            }
+            else if (_viewModel.IsPomodoroViewActive)
+            {
+                AnimateToState(IslandState.Pomodoro);
+            }
+            else if (!_viewModel.HasActiveTrack)
             {
                 AnimateToState(IslandState.Idle);
             }
@@ -597,10 +608,22 @@ namespace DynamicIsland
             double targetWidth;
             double targetHeight;
             double targetRadius;
-            bool isExpanding = targetState == IslandState.Expanded;
+            bool isExpanding = targetState == IslandState.Expanded || targetState == IslandState.LauncherTray;
 
             switch (targetState)
             {
+                case IslandState.LauncherTray:
+                    targetWidth = 490;
+                    targetHeight = 126;
+                    targetRadius = 28;
+                    break;
+
+                case IslandState.Pomodoro:
+                    targetWidth = 195;
+                    targetHeight = 42;
+                    targetRadius = 21;
+                    break;
+
                 case IslandState.Idle:
                     targetWidth = _viewModel.IsDualActive ? 165 : 110;
                     targetHeight = _viewModel.IsDualActive ? 32 : 30;
@@ -662,31 +685,35 @@ namespace DynamicIsland
                 CompactView.BeginAnimation(OpacityProperty, null);
                 CompactScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
                 CompactScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                PomodoroView.BeginAnimation(OpacityProperty, null);
+                LauncherTrayView.BeginAnimation(OpacityProperty, null);
 
                 HudView.Visibility = Visibility.Collapsed;
+                IdleView.Visibility = targetState == IslandState.Idle ? Visibility.Visible : Visibility.Collapsed;
+                CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
+                ExpandedView.Visibility = targetState == IslandState.Expanded ? Visibility.Visible : Visibility.Collapsed;
+                PomodoroView.Visibility = targetState == IslandState.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
+                LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
+
                 if (targetState == IslandState.Expanded)
                 {
-                    IdleView.Visibility = Visibility.Collapsed;
-                    CompactView.Visibility = Visibility.Collapsed;
-                    ExpandedView.Visibility = Visibility.Visible;
                     ExpandedView.Opacity = 1.0;
                     ExpandedScale.ScaleX = 1.0;
                     ExpandedScale.ScaleY = 1.0;
                 }
                 else if (targetState == IslandState.Compact)
                 {
-                    IdleView.Visibility = Visibility.Collapsed;
-                    CompactView.Visibility = Visibility.Visible;
-                    ExpandedView.Visibility = Visibility.Collapsed;
                     CompactView.Opacity = 1.0;
                     CompactScale.ScaleX = 1.0;
                     CompactScale.ScaleY = 1.0;
                 }
-                else
+                else if (targetState == IslandState.Pomodoro)
                 {
-                    IdleView.Visibility = Visibility.Visible;
-                    CompactView.Visibility = Visibility.Collapsed;
-                    ExpandedView.Visibility = Visibility.Collapsed;
+                    PomodoroView.Opacity = 1.0;
+                }
+                else if (targetState == IslandState.LauncherTray)
+                {
+                    LauncherTrayView.Opacity = 1.0;
                 }
 
                 MemoryHelper.TrimWorkingSet();
@@ -750,49 +777,58 @@ namespace DynamicIsland
             // 4. Content Morphing & Scale bloom
             HudView.Visibility = Visibility.Collapsed;
 
-            if (targetState == IslandState.Expanded)
-            {
-                IdleView.Visibility = Visibility.Collapsed;
-                CompactView.Visibility = Visibility.Collapsed;
-                ExpandedView.Visibility = Visibility.Visible;
+            IdleView.Visibility = targetState == IslandState.Idle ? Visibility.Visible : Visibility.Collapsed;
+            CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
+            ExpandedView.Visibility = targetState == IslandState.Expanded ? Visibility.Visible : Visibility.Collapsed;
+            PomodoroView.Visibility = targetState == IslandState.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
+            LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
 
-                var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(280))
+            var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            if (targetState == IslandState.LauncherTray)
+            {
+                LauncherTrayView.BeginAnimation(OpacityProperty, fadeAnim);
+            }
+            else if (targetState == IslandState.Pomodoro)
+            {
+                PomodoroView.BeginAnimation(OpacityProperty, fadeAnim);
+            }
+            else if (targetState == IslandState.Expanded)
+            {
+                var expFade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(280))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
-                var scaleAnim = new DoubleAnimation(0.92, 1.0, TimeSpan.FromMilliseconds(320))
+                var expScale = new DoubleAnimation(0.92, 1.0, TimeSpan.FromMilliseconds(320))
                 {
                     EasingFunction = new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut }
                 };
 
-                ExpandedView.BeginAnimation(OpacityProperty, fadeAnim);
-                ExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
-                ExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+                ExpandedView.BeginAnimation(OpacityProperty, expFade);
+                ExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, expScale);
+                ExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, expScale);
             }
             else if (targetState == IslandState.Compact)
             {
-                IdleView.Visibility = Visibility.Collapsed;
-                CompactView.Visibility = Visibility.Visible;
-                ExpandedView.Visibility = Visibility.Collapsed;
-
-                var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+                var compFade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
-                var scaleAnim = new DoubleAnimation(0.94, 1.0, TimeSpan.FromMilliseconds(260))
+                var compScale = new DoubleAnimation(0.94, 1.0, TimeSpan.FromMilliseconds(260))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
 
-                CompactView.BeginAnimation(OpacityProperty, fadeAnim);
-                CompactScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
-                CompactScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+                CompactView.BeginAnimation(OpacityProperty, compFade);
+                CompactScale.BeginAnimation(ScaleTransform.ScaleXProperty, compScale);
+                CompactScale.BeginAnimation(ScaleTransform.ScaleYProperty, compScale);
             }
             else
             {
-                IdleView.Visibility = Visibility.Visible;
-                CompactView.Visibility = Visibility.Collapsed;
-                ExpandedView.Visibility = Visibility.Collapsed;
+                IdleView.BeginAnimation(OpacityProperty, fadeAnim);
             }
         }
 
@@ -864,6 +900,59 @@ namespace DynamicIsland
         {
             _viewModel.ToggleTimerCommand.Execute(null);
             e.Handled = true;
+        }
+
+        private void HomeDockBar_MouseEnter(object sender, MouseEventArgs e)
+        {
+            var anim = new DoubleAnimation(HomeDockBar.Opacity, 1.0, TimeSpan.FromMilliseconds(180));
+            HomeDockBar.BeginAnimation(OpacityProperty, anim);
+        }
+
+        private void HomeDockBar_MouseLeave(object sender, MouseEventArgs e)
+        {
+            var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.45, TimeSpan.FromMilliseconds(240));
+            HomeDockBar.BeginAnimation(OpacityProperty, anim);
+        }
+
+        private void HomeDockBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!_settingsService.Settings.IsPositionLocked && !IsInteractiveElement(e.OriginalSource as DependencyObject))
+            {
+                if (e.ButtonState == MouseButtonState.Pressed)
+                {
+                    DragMove();
+                }
+            }
+        }
+
+        private void FileTrayTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+            }
+            catch { }
+            _viewModel.CurrentViewMode = ActiveViewMode.Auto;
+        }
+
+        private void NowPlayingTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.CurrentViewMode = ActiveViewMode.NowPlaying;
+        }
+
+        private void PomodoroTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (!_viewModel.TimerService.IsActive)
+            {
+                _viewModel.TimerService.StartCountdown(TimeSpan.FromMinutes(25));
+            }
+            _viewModel.CurrentViewMode = ActiveViewMode.Pomodoro;
+        }
+
+        private void SettingsTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            OpenSettings();
+            _viewModel.CurrentViewMode = ActiveViewMode.Auto;
         }
 
         private void IslandBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
