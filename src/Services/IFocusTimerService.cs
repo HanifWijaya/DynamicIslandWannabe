@@ -44,6 +44,7 @@ namespace DynamicIsland.Services
         void StartStopwatch();
         void TogglePlayPause();
         void AddMinutes(int minutes);
+        void AddSeconds(int seconds);
         void Reset();
         void Stop();
     }

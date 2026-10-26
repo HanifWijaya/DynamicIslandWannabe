@@ -1143,6 +1143,16 @@ namespace DynamicIsland
             e.Handled = true;
         }
 
+        private void GiantTimerText_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (_isTimesUpAnimating)
+            {
+                StopTimesUpAnimation();
+            }
+            _viewModel.ToggleCustomTimeEditorCommand.Execute(null);
+            e.Handled = true;
+        }
+
         private void HomeDockBar_MouseEnter(object sender, MouseEventArgs e)
         {
             _collapseTimer.Stop();

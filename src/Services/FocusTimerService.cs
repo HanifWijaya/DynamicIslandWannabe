@@ -118,7 +118,7 @@ namespace DynamicIsland.Services
         {
             if (duration <= TimeSpan.Zero)
             {
-                duration = TimeSpan.FromMinutes(1);
+                duration = TimeSpan.FromSeconds(5);
             }
 
             _mode = TimerMode.Countdown;
@@ -186,9 +186,9 @@ namespace DynamicIsland.Services
             {
                 // In Ready / Paused / Inactive state, adjusting minutes configures the target duration!
                 var newTime = _remaining + extra;
-                if (newTime < TimeSpan.FromMinutes(1)) newTime = TimeSpan.FromMinutes(1);
+                if (newTime < TimeSpan.FromSeconds(5)) newTime = TimeSpan.FromSeconds(5);
                 _remaining = newTime;
-                _configuredDuration = newTime; // Baseline matches adjusted time, so 1 min starts 100% full!
+                _configuredDuration = newTime; // Baseline matches adjusted time
                 _customDurationMinutes = (int)Math.Max(1, Math.Round(newTime.TotalMinutes));
                 _isFinished = false;
                 _isActive = true;
@@ -215,6 +215,75 @@ namespace DynamicIsland.Services
                     _isRunning = false;
                     _isFinished = true;
                     _timer.Stop();
+                    try
+                    {
+                        SystemSounds.Asterisk.Play();
+                    }
+                    catch { }
+                    NotifyStateChanged();
+                    NotifyTick();
+                    Finished?.Invoke(this, EventArgs.Empty);
+                }
+                else
+                {
+                    _isFinished = false;
+                }
+            }
+            else
+            {
+                _elapsed += extra;
+                if (_elapsed < TimeSpan.Zero) _elapsed = TimeSpan.Zero;
+            }
+
+            NotifyTick();
+            NotifyStateChanged();
+        }
+
+        public void AddSeconds(int seconds)
+        {
+            var extra = TimeSpan.FromSeconds(seconds);
+
+            if (!_isRunning)
+            {
+                // In Ready / Paused / Inactive state, adjusting seconds configures the target duration!
+                var newTime = _remaining + extra;
+                if (newTime < TimeSpan.FromSeconds(5)) newTime = TimeSpan.FromSeconds(5);
+                _remaining = newTime;
+                _configuredDuration = newTime; // Baseline matches adjusted time
+                _customDurationMinutes = (int)Math.Max(1, Math.Round(newTime.TotalMinutes));
+                _isFinished = false;
+                _isActive = true;
+                _lastTickTime = DateTime.UtcNow;
+                NotifyStateChanged();
+                NotifyTick();
+                return;
+            }
+
+            if (_mode == TimerMode.Countdown)
+            {
+                var newRemaining = _remaining + extra;
+                if (newRemaining < TimeSpan.Zero) newRemaining = TimeSpan.Zero;
+                _remaining = newRemaining;
+
+                if (_remaining > _configuredDuration)
+                {
+                    _configuredDuration = _remaining;
+                }
+
+                if (_remaining <= TimeSpan.Zero)
+                {
+                    _remaining = TimeSpan.Zero;
+                    _isRunning = false;
+                    _isFinished = true;
+                    _timer.Stop();
+                    try
+                    {
+                        SystemSounds.Asterisk.Play();
+                    }
+                    catch { }
+                    NotifyStateChanged();
+                    NotifyTick();
+                    Finished?.Invoke(this, EventArgs.Empty);
                 }
                 else
                 {

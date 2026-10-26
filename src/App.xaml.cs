@@ -143,7 +143,28 @@ namespace DynamicIsland
                     viewModel.SetCustomDurationCommand.Execute(1);
                     Assert(viewModel.TimerDisplayTime.Contains("01:00") || viewModel.TimerDisplayTime.Contains("1:00"), "TimerDisplayTime updated after 1m preset");
                     Assert(viewModel.TimerRemainingFraction >= 0.99, "1 minute starts at 100% full circle");
-                    Assert(viewModel.PomodoroCapsuleLabel == "Clock", "Capsule label is Clock before finish");
+                    Assert(viewModel.PomodoroCapsuleLabel == "Timer", "Capsule label is Timer before finish");
+
+                    // 2e. Seconds adjustment & custom editor tests
+                    viewModel.AddTimerSecondsCommand.Execute(15);
+                    Assert(viewModel.TimerDisplayTime.Contains("01:15") || viewModel.TimerDisplayTime.Contains("1:15"), "TimerDisplayTime updated after +15s");
+                    viewModel.AddTimerSecondsCommand.Execute(-15);
+                    Assert(viewModel.TimerDisplayTime.Contains("01:00") || viewModel.TimerDisplayTime.Contains("1:00"), "TimerDisplayTime updated after -15s");
+
+                    // 2f. 30s string preset test
+                    viewModel.SetCustomDurationCommand.Execute("30s");
+                    Assert(viewModel.TimerDisplayTime.Contains("00:30") || viewModel.TimerDisplayTime.Contains("0:30"), "TimerDisplayTime updated after 30s preset");
+                    Assert(viewModel.TimerRemainingFraction >= 0.99, "30s preset starts at 100% full circle");
+
+                    // 2g. Custom editor stepper test
+                    viewModel.ToggleCustomTimeEditorCommand.Execute(null);
+                    Assert(viewModel.IsCustomTimeEditorOpen, "IsCustomTimeEditorOpen is true");
+                    viewModel.CustomTimeMinutes = 2;
+                    viewModel.CustomTimeSeconds = 45;
+                    viewModel.ApplyCustomDurationCommand.Execute(null);
+                    Assert(!viewModel.IsCustomTimeEditorOpen, "IsCustomTimeEditorOpen closed after Apply");
+                    Assert(viewModel.TimerDisplayTime.Contains("02:45") || viewModel.TimerDisplayTime.Contains("2:45"), "Custom duration 02:45 applied");
+                    Assert(viewModel.TimerRemainingFraction >= 0.99, "02:45 custom starts at 100% full circle");
 
                     // 3. Play explicitly via Toggle
                     viewModel.ToggleTimerCommand.Execute(null);

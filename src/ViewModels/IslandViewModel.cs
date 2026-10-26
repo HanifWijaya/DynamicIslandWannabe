@@ -288,7 +288,12 @@ namespace DynamicIsland.ViewModels
         public ICommand ToggleTimerCommand { get; }
         public ICommand AddTimerMinuteCommand { get; }
         public ICommand AddTimerMinutesCommand { get; }
+        public ICommand AddTimerSecondsCommand { get; }
         public ICommand SetCustomDurationCommand { get; }
+        public ICommand ToggleCustomTimeEditorCommand { get; }
+        public ICommand StepCustomMinutesCommand { get; }
+        public ICommand StepCustomSecondsCommand { get; }
+        public ICommand ApplyCustomDurationCommand { get; }
         public ICommand ResetTimerCommand { get; }
         public ICommand DismissTimerCommand { get; }
 
@@ -301,12 +306,54 @@ namespace DynamicIsland.ViewModels
         public bool IsTimerActive => _timerService.IsActive;
         public bool IsTimerRunning => _timerService.IsRunning;
         public bool IsTimerFinished => _timerService.IsFinished;
-        public string TimerDisplayTime => _timerService.FormattedTime;
-        public string PomodoroCapsuleLabel => IsTimerFinished ? "Time's up!" : "Clock";
+        public string TimerDisplayTime => IsTimerFinished ? "Time's up!" : _timerService.FormattedTime;
+        public string PomodoroCapsuleLabel => IsTimerFinished ? "Time's up!" : "Timer";
         public double TimerProgress => _timerService.Progress;
         public double TimerRemainingFraction => _timerService.RemainingFraction;
         public Geometry TimerRingArcGeometry => GetProgressArcGeometry(_timerService.RemainingFraction, 20.0, 2.5);
         public IFocusTimerService TimerService => _timerService;
+
+        private int _customTimeMinutes = 25;
+        public int CustomTimeMinutes
+        {
+            get => _customTimeMinutes;
+            set
+            {
+                if (_customTimeMinutes != value)
+                {
+                    _customTimeMinutes = Math.Clamp(value, 0, 99);
+                    OnPropertyChanged(nameof(CustomTimeMinutes));
+                }
+            }
+        }
+
+        private int _customTimeSeconds = 0;
+        public int CustomTimeSeconds
+        {
+            get => _customTimeSeconds;
+            set
+            {
+                if (_customTimeSeconds != value)
+                {
+                    _customTimeSeconds = Math.Clamp(value, 0, 59);
+                    OnPropertyChanged(nameof(CustomTimeSeconds));
+                }
+            }
+        }
+
+        private bool _isCustomTimeEditorOpen;
+        public bool IsCustomTimeEditorOpen
+        {
+            get => _isCustomTimeEditorOpen;
+            set
+            {
+                if (_isCustomTimeEditorOpen != value)
+                {
+                    _isCustomTimeEditorOpen = value;
+                    OnPropertyChanged(nameof(IsCustomTimeEditorOpen));
+                }
+            }
+        }
 
         public static Geometry GetProgressArcGeometry(double fraction, double size = 20.0, double thickness = 2.4)
         {
@@ -565,10 +612,84 @@ namespace DynamicIsland.ViewModels
 
             SetCustomDurationCommand = new RelayCommand(param =>
             {
-                int mins = 25;
-                if (param is int i) mins = i;
-                else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
-                _timerService.SetDuration(TimeSpan.FromMinutes(mins));
+                if (param is int i)
+                {
+                    _timerService.SetDuration(TimeSpan.FromMinutes(i));
+                }
+                else if (param is string s)
+                {
+                    if (s.EndsWith("s", StringComparison.OrdinalIgnoreCase) && int.TryParse(s.TrimEnd('s', 'S'), out int secs))
+                    {
+                        _timerService.SetDuration(TimeSpan.FromSeconds(secs));
+                    }
+                    else if (int.TryParse(s, out int parsed))
+                    {
+                        _timerService.SetDuration(TimeSpan.FromMinutes(parsed));
+                    }
+                }
+            });
+
+            AddTimerSecondsCommand = new RelayCommand(param =>
+            {
+                int secs = 15;
+                if (param is int i) secs = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) secs = parsed;
+                _timerService.AddSeconds(secs);
+            });
+
+            ToggleCustomTimeEditorCommand = new RelayCommand(() =>
+            {
+                if (!IsCustomTimeEditorOpen)
+                {
+                    var cur = _timerService.Remaining;
+                    if (cur <= TimeSpan.Zero) cur = _timerService.TotalDuration;
+                    if (cur <= TimeSpan.Zero) cur = TimeSpan.FromMinutes(25);
+                    CustomTimeMinutes = (int)cur.TotalMinutes;
+                    CustomTimeSeconds = cur.Seconds;
+                }
+                IsCustomTimeEditorOpen = !IsCustomTimeEditorOpen;
+            });
+
+            StepCustomMinutesCommand = new RelayCommand(param =>
+            {
+                int delta = 1;
+                if (param is int i) delta = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) delta = parsed;
+                CustomTimeMinutes = Math.Clamp(CustomTimeMinutes + delta, 0, 99);
+            });
+
+            StepCustomSecondsCommand = new RelayCommand(param =>
+            {
+                int delta = 5;
+                if (param is int i) delta = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) delta = parsed;
+                int newSec = CustomTimeSeconds + delta;
+                if (newSec >= 60)
+                {
+                    newSec -= 60;
+                    CustomTimeMinutes = Math.Clamp(CustomTimeMinutes + 1, 0, 99);
+                }
+                else if (newSec < 0)
+                {
+                    if (CustomTimeMinutes > 0)
+                    {
+                        newSec += 60;
+                        CustomTimeMinutes = Math.Clamp(CustomTimeMinutes - 1, 0, 99);
+                    }
+                    else
+                    {
+                        newSec = 0;
+                    }
+                }
+                CustomTimeSeconds = newSec;
+            });
+
+            ApplyCustomDurationCommand = new RelayCommand(() =>
+            {
+                var duration = TimeSpan.FromMinutes(CustomTimeMinutes) + TimeSpan.FromSeconds(CustomTimeSeconds);
+                if (duration < TimeSpan.FromSeconds(5)) duration = TimeSpan.FromSeconds(5);
+                _timerService.SetDuration(duration);
+                IsCustomTimeEditorOpen = false;
             });
 
             StartStopwatchCommand = new RelayCommand(() => _timerService.StartStopwatch());
@@ -581,7 +702,11 @@ namespace DynamicIsland.ViewModels
                 else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
                 _timerService.AddMinutes(mins);
             });
-            ResetTimerCommand = new RelayCommand(() => _timerService.Reset());
+            ResetTimerCommand = new RelayCommand(() =>
+            {
+                _timerService.Reset();
+                IsCustomTimeEditorOpen = false;
+            });
             DismissTimerCommand = new RelayCommand(() =>
             {
                 _timerService.Stop();
