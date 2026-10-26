@@ -41,6 +41,7 @@ namespace DynamicIsland
         private bool _isSoundWaveAnimating;
         private bool _isShowingHud;
         private bool _isTimesUpAnimating;
+        private IslandState? _currentState;
         private string? _lastTrackTitle;
 
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
@@ -350,6 +351,7 @@ namespace DynamicIsland
         private void AnimateIdleHover(bool isHovered)
         {
             if (_viewModel.HasActiveTrack || _isExpanded) return;
+            _currentState = isHovered ? null : IslandState.Idle;
 
             bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
             double normalWidth = _viewModel.IsDualActive ? 165 : (is24H ? 88 : 96);
@@ -793,6 +795,15 @@ namespace DynamicIsland
                     targetRadius = 21;
                     break;
             }
+
+            // If the island is already in the target state and at the target dimensions, avoid re-triggering spring bounces/vibrations!
+            if (_currentState == targetState &&
+                Math.Abs(IslandBorder.ActualWidth - targetWidth) < 1.0 &&
+                Math.Abs(IslandBorder.ActualHeight - targetHeight) < 1.0)
+            {
+                return;
+            }
+            _currentState = targetState;
 
             // Floating Home Dock Bar: Visible during expand mode (Expanded, PomodoroExpanded, LauncherTray) or idle hover
             bool isExpandMode = targetState == IslandState.Expanded || 

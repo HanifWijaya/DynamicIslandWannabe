@@ -43,6 +43,8 @@ namespace DynamicIsland.ViewModels
         private string _idleTimeText = DateTime.Now.ToString("HH:mm");
         private string _idleDateTooltip = DateTime.Now.ToString("dddd, dd MMMM yyyy");
         private string _idleShortDateText = DateTime.Now.ToString("dd MMM").ToUpperInvariant();
+        private bool _lastDualActive;
+        private bool _lastPomodoroViewActive;
 
         public string IdleTimeText
         {
@@ -566,9 +568,21 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(TimerRemainingFraction));
                 OnPropertyChanged(nameof(TimerRingArcGeometry));
                 OnPropertyChanged(nameof(TimerStatusText));
-                OnPropertyChanged(nameof(IsDualActive));
-                OnPropertyChanged(nameof(IsPomodoroViewActive));
                 OnPropertyChanged(nameof(PomodoroCapsuleLabel));
+
+                bool dual = IsDualActive;
+                if (dual != _lastDualActive)
+                {
+                    _lastDualActive = dual;
+                    OnPropertyChanged(nameof(IsDualActive));
+                }
+
+                bool pomo = IsPomodoroViewActive;
+                if (pomo != _lastPomodoroViewActive)
+                {
+                    _lastPomodoroViewActive = pomo;
+                    OnPropertyChanged(nameof(IsPomodoroViewActive));
+                }
             });
 
             _timerService.Finished += (_, _) => RunOnUIThread(() =>
