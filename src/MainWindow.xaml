@@ -271,6 +271,10 @@
                     <MenuItem x:Name="LockPositionMenuItem" Header="🔒 Lock Position" IsCheckable="True" Click="LockPositionMenuItem_Click"/>
                     <MenuItem x:Name="StartupMenuItem" Header="Run on Windows Startup" IsCheckable="True" Click="StartupMenuItem_Click"/>
                     <Separator Background="#28FFFFFF" Margin="4,2"/>
+                    <MenuItem Header="⏱ Focus Timer (25m)" Command="{Binding StartFocusTimerCommand}" CommandParameter="25"/>
+                    <MenuItem Header="⏱ Short Timer (5m)" Command="{Binding StartFocusTimerCommand}" CommandParameter="5"/>
+                    <MenuItem Header="⏱ Stopwatch" Command="{Binding StartStopwatchCommand}"/>
+                    <Separator Background="#28FFFFFF" Margin="4,2"/>
                     <MenuItem Header="Exit Dynamic Island" Command="{Binding CloseAppCommand}"/>
                 </ContextMenu>
             </Border.ContextMenu>
@@ -393,18 +397,63 @@
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center">
 
-                    <!-- Default Idle State: Minimalist Digital Clock -->
+                    <!-- Default Idle State: Minimalist Digital Clock or Dual Clock | Timer -->
                     <Grid x:Name="IdleNormalView"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center"
                           ToolTip="{Binding IdleDateTooltip}">
+                        <!-- Single Clock (when NOT Dual Active) -->
                         <TextBlock Text="{Binding IdleTimeText}"
                                    Foreground="{DynamicResource IslandPrimaryTextBrush}"
                                    FontSize="13"
                                    FontWeight="Normal"
                                    VerticalAlignment="Center"
                                    HorizontalAlignment="Center"
-                                   TextAlignment="Center"/>
+                                   TextAlignment="Center"
+                                   Visibility="{Binding IsDualActive, Converter={StaticResource InverseBoolToVisConverter}}"/>
+
+                        <!-- Dual Clock + Pure Number Timer (when Dual Active, zero clock icon) -->
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsDualActive, Converter={StaticResource BoolToVisConverter}}">
+                            <!-- Current Time -->
+                            <TextBlock Text="{Binding IdleTimeText}"
+                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                       FontSize="12.5"
+                                       FontWeight="Normal"
+                                       VerticalAlignment="Center"/>
+
+                            <!-- Hairline Divider -->
+                            <Border Width="1"
+                                    Height="13"
+                                    Background="{DynamicResource IslandBorderBrush}"
+                                    Margin="8,0,8,0"
+                                    Opacity="0.8"
+                                    VerticalAlignment="Center"/>
+
+                            <!-- Pure Typographic Timer Numbers (Click to Pause/Resume, Right-Click for Options) -->
+                            <Border Background="Transparent"
+                                    Cursor="Hand"
+                                    ToolTip="Focus Timer (Klik untuk Jeda/Lanjut)"
+                                    MouseLeftButtonDown="TimerNumber_MouseLeftButtonDown">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="▶/⏸ Jeda / Lanjut" Command="{Binding ToggleTimerCommand}"/>
+                                        <MenuItem Header="+1 Menit" Command="{Binding AddTimerMinuteCommand}"/>
+                                        <MenuItem Header="↺ Reset Timer" Command="{Binding ResetTimerCommand}"/>
+                                        <Separator Background="#28FFFFFF" Margin="4,2"/>
+                                        <MenuItem Header="✕ Tutup Timer" Command="{Binding DismissTimerCommand}"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <TextBlock Text="{Binding TimerDisplayTime}"
+                                           Foreground="{DynamicResource IslandAccentBrush}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"
+                                           TextOptions.TextFormattingMode="Display"
+                                           TextOptions.TextRenderingMode="ClearType"/>
+                            </Border>
+                        </StackPanel>
                     </Grid>
 
                     <!-- Hovered Idle State: Interactive Quick Hub -->
@@ -453,6 +502,21 @@
                                           Stretch="Uniform"/>
                                 </Button>
 
+                                <!-- Quick Focus Timer Button -->
+                                <Button Width="22"
+                                        Height="22"
+                                        Margin="0,0,4,0"
+                                        Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        Command="{Binding StartFocusTimerCommand}"
+                                        CommandParameter="25"
+                                        ToolTip="Mulai Pomodoro Focus Timer (25 Menit)">
+                                    <Path Data="{StaticResource TimerIconGeometry}"
+                                          Fill="{DynamicResource IslandAccentBrush}"
+                                          Width="12"
+                                          Height="12"
+                                          Stretch="Uniform"/>
+                                </Button>
+
                                 <!-- Quick Settings Button -->
                                 <Button Width="22"
                                         Height="22"
@@ -478,6 +542,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
@@ -536,6 +601,43 @@
                         <Border x:Name="Bar2" Width="3" Height="12" Background="{DynamicResource IslandAccentBrush}" CornerRadius="1.5" Margin="1,0" VerticalAlignment="Center"/>
                         <Border x:Name="Bar3" Width="3" Height="8" Background="{DynamicResource IslandAccentBrush}" CornerRadius="1.5" Margin="1,0" VerticalAlignment="Center"/>
                         <Border x:Name="Bar4" Width="3" Height="14" Background="{DynamicResource IslandAccentBrush}" CornerRadius="1.5" Margin="1,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Column 3: Modern Hairline Divider & Pure Numbers Countdown (Visible when IsDualActive) -->
+                    <StackPanel Grid.Column="3"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding IsDualActive, Converter={StaticResource BoolToVisConverter}}">
+                        <!-- Hairline Divider -->
+                        <Border Width="1"
+                                Height="16"
+                                Background="{DynamicResource IslandBorderBrush}"
+                                Margin="8,0,8,0"
+                                Opacity="0.85"
+                                VerticalAlignment="Center"/>
+
+                        <!-- Pure Typographic Timer Numbers (Zero Clock Icon) -->
+                        <Border Background="Transparent"
+                                Cursor="Hand"
+                                ToolTip="Focus Timer (Klik untuk Jeda/Lanjut, Klik Kanan untuk Opsi)"
+                                MouseLeftButtonDown="TimerNumber_MouseLeftButtonDown">
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="▶/⏸ Jeda / Lanjut" Command="{Binding ToggleTimerCommand}"/>
+                                    <MenuItem Header="+1 Menit" Command="{Binding AddTimerMinuteCommand}"/>
+                                    <MenuItem Header="↺ Reset Timer" Command="{Binding ResetTimerCommand}"/>
+                                    <Separator Background="#28FFFFFF" Margin="4,2"/>
+                                    <MenuItem Header="✕ Tutup Timer" Command="{Binding DismissTimerCommand}"/>
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <TextBlock Text="{Binding TimerDisplayTime}"
+                                       Foreground="{DynamicResource IslandAccentBrush}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       TextOptions.TextFormattingMode="Display"
+                                       TextOptions.TextRenderingMode="ClearType"/>
+                        </Border>
                     </StackPanel>
                 </Grid>
 

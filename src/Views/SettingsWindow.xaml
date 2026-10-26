@@ -269,6 +269,22 @@
                         </StackPanel>
                     </CheckBox>
 
+                    <!-- Dual Activity Capsule Mode Checkbox -->
+                    <CheckBox IsChecked="{Binding IsDualActivityEnabled}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="⚡ Mode Dua Aktivitas (Dual Activity Capsule)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Tampilkan hitungan timer/stopwatch bersamaan di dalam kapsul terpadu dengan pemisah elegan"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
                     <!-- Section: Visual Themes (Fase 1.5) -->
                     <TextBlock Text="PILIHAN TEMA (VISUAL THEME)"
                                Foreground="#888892"

@@ -16,6 +16,7 @@ namespace DynamicIsland.ViewModels
         private bool _use24HourClock;
         private bool _isPositionLocked;
         private bool _isLowMemoryMode;
+        private bool _isDualActivityEnabled;
         private ThemePreset _selectedTheme;
         private string _searchText = string.Empty;
         private string _customProcessInput = string.Empty;
@@ -75,6 +76,12 @@ namespace DynamicIsland.ViewModels
         {
             get => _isLowMemoryMode;
             set => SetProperty(ref _isLowMemoryMode, value);
+        }
+
+        public bool IsDualActivityEnabled
+        {
+            get => _isDualActivityEnabled;
+            set => SetProperty(ref _isDualActivityEnabled, value);
         }
 
         public ThemePreset SelectedTheme
@@ -160,6 +167,7 @@ namespace DynamicIsland.ViewModels
             _use24HourClock = _settingsService.Settings.Use24HourClock;
             _isPositionLocked = _settingsService.Settings.IsPositionLocked;
             _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
+            _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
             _selectedTheme = _settingsService.Settings.Theme;
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
@@ -239,6 +247,7 @@ namespace DynamicIsland.ViewModels
                 Use24HourClock = Use24HourClock,
                 IsPositionLocked = IsPositionLocked,
                 IsLowMemoryMode = IsLowMemoryMode,
+                IsDualActivityEnabled = IsDualActivityEnabled,
                 Theme = SelectedTheme
             };
 

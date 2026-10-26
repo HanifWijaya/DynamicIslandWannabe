@@ -91,6 +91,77 @@ namespace DynamicIsland
                 return;
             }
 
+            if (Array.Exists(e.Args, a => a.Equals("--test-dual-capsule", StringComparison.OrdinalIgnoreCase)))
+            {
+                var testLog = new System.Text.StringBuilder();
+
+                void Assert(bool condition, string message)
+                {
+                    if (!condition)
+                    {
+                        testLog.AppendLine($"FAILED: {message}");
+                        throw new Exception($"Assertion failed: {message}");
+                    }
+                    testLog.AppendLine($"PASSED: {message}");
+                }
+
+                try
+                {
+                    Assert(!viewModel.IsDualActive, "Initial IsDualActive is false");
+                    Assert(!viewModel.IsTimerActive, "Initial IsTimerActive is false");
+
+                    // 1. Start Pomodoro
+                    viewModel.StartFocusTimerCommand.Execute(25);
+                    Assert(viewModel.IsTimerActive, "Timer active after StartFocusTimerCommand");
+                    Assert(viewModel.IsDualActive, "IsDualActive is true when timer is active");
+                    Assert(viewModel.TimerDisplayTime.Contains("25:00") || viewModel.TimerDisplayTime.Contains("24:59"), "TimerDisplayTime shows 25m");
+                    // Ensure pure numbers without emoji or clock prefix
+                    Assert(!viewModel.TimerDisplayTime.Contains("⏱"), "TimerDisplayTime has pure numbers without clock icon");
+
+                    await Task.Delay(80);
+
+                    // 2. Add 1 minute
+                    viewModel.AddTimerMinuteCommand.Execute(null);
+                    Assert(viewModel.TimerDisplayTime.Contains("26:00") || viewModel.TimerDisplayTime.Contains("25:59"), "TimerDisplayTime updated after +1m");
+
+                    // 3. Pause
+                    viewModel.ToggleTimerCommand.Execute(null);
+                    Assert(!viewModel.IsTimerRunning, "Timer paused after ToggleTimerCommand");
+
+                    // 4. Resume
+                    viewModel.ToggleTimerCommand.Execute(null);
+                    Assert(viewModel.IsTimerRunning, "Timer resumed after second ToggleTimerCommand");
+
+                    // 5. In-App Settings toggle
+                    settingsService.Settings.IsDualActivityEnabled = false;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(80);
+                    Assert(!viewModel.IsDualActive, "IsDualActive is false when disabled in Settings");
+
+                    settingsService.Settings.IsDualActivityEnabled = true;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(80);
+                    Assert(viewModel.IsDualActive, "IsDualActive restored when enabled in Settings");
+
+                    // 6. Dismiss
+                    viewModel.DismissTimerCommand.Execute(null);
+                    Assert(!viewModel.IsTimerActive, "Timer is inactive after Dismiss");
+                    Assert(!viewModel.IsDualActive, "IsDualActive is false after Dismiss");
+
+                    testLog.AppendLine("ALL_DUAL_CAPSULE_TESTS_SUCCESSFUL");
+                    File.WriteAllText("test_dual_result.txt", testLog.ToString());
+                    Shutdown(0);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    testLog.AppendLine($"EXCEPTION: {ex.Message}");
+                    File.WriteAllText("test_dual_result.txt", testLog.ToString());
+                    Shutdown(1);
+                    return;
+                }
+            }
+
             await viewModel.InitializeAsync();
 
             DynamicIsland.Helpers.MemoryHelper.TrimMemoryAsync(1000);

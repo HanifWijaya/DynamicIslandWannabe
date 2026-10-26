@@ -17,6 +17,7 @@ namespace DynamicIsland.ViewModels
         private readonly ISpotifyMediaService _mediaService;
         private readonly ILyricsService _lyricsService;
         private readonly ISettingsService _settingsService;
+        private readonly IFocusTimerService _timerService;
 
         private MediaTrackInfo? _currentTrack;
         private bool _isPlaying;
@@ -108,6 +109,7 @@ namespace DynamicIsland.ViewModels
                     {
                         CurrentState = IslandState.Compact;
                     }
+                    OnPropertyChanged(nameof(IsDualActive));
                 }
             }
         }
@@ -273,6 +275,20 @@ namespace DynamicIsland.ViewModels
         public ICommand CloseAppCommand { get; }
         public ICommand OpenActiveMediaAppCommand { get; }
 
+        public ICommand StartFocusTimerCommand { get; }
+        public ICommand StartStopwatchCommand { get; }
+        public ICommand ToggleTimerCommand { get; }
+        public ICommand AddTimerMinuteCommand { get; }
+        public ICommand ResetTimerCommand { get; }
+        public ICommand DismissTimerCommand { get; }
+
+        public bool IsDualActive => (_settingsService?.Settings?.IsDualActivityEnabled ?? true) && _timerService.IsActive;
+        public bool IsTimerActive => _timerService.IsActive;
+        public bool IsTimerRunning => _timerService.IsRunning;
+        public bool IsTimerFinished => _timerService.IsFinished;
+        public string TimerDisplayTime => _timerService.FormattedTime;
+        public IFocusTimerService TimerService => _timerService;
+
         private static readonly SolidColorBrush SpotifyGreenBrush = new(Color.FromRgb(0x1D, 0xB9, 0x54));
         private static readonly SolidColorBrush AppleMusicPinkBrush = new(Color.FromRgb(0xFA, 0x2D, 0x48));
         private static readonly SolidColorBrush YouTubeRedBrush = new(Color.FromRgb(0xFF, 0x00, 0x00));
@@ -363,12 +379,43 @@ namespace DynamicIsland.ViewModels
             }
         }
 
-        public IslandViewModel(ISpotifyMediaService mediaService, ILyricsService? lyricsService = null, ISettingsService? settingsService = null)
+        public IslandViewModel(
+            ISpotifyMediaService mediaService, 
+            ILyricsService? lyricsService = null, 
+            ISettingsService? settingsService = null,
+            IFocusTimerService? timerService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
             _settingsService = settingsService ?? new SettingsService();
-            _settingsService.SettingsChanged += (_, _) => RunOnUIThread(UpdateIdleClock);
+            _timerService = timerService ?? new FocusTimerService();
+
+            _settingsService.SettingsChanged += (_, _) => RunOnUIThread(() =>
+            {
+                UpdateIdleClock();
+                OnPropertyChanged(nameof(IsDualActive));
+            });
+
+            _timerService.Tick += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(TimerDisplayTime));
+            });
+
+            _timerService.StateChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IsTimerActive));
+                OnPropertyChanged(nameof(IsTimerRunning));
+                OnPropertyChanged(nameof(IsTimerFinished));
+                OnPropertyChanged(nameof(TimerDisplayTime));
+                OnPropertyChanged(nameof(IsDualActive));
+            });
+
+            _timerService.Finished += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IsTimerFinished));
+                OnPropertyChanged(nameof(IsTimerRunning));
+            });
+
             ThemeService.ThemeChanged += (_, _) => RunOnUIThread(() =>
             {
                 OnPropertyChanged(nameof(ShuffleIconBrush));
@@ -387,6 +434,20 @@ namespace DynamicIsland.ViewModels
             });
 
             OpenActiveMediaAppCommand = new RelayCommand(async () => await _mediaService.OpenActiveMediaAppAsync());
+
+            StartFocusTimerCommand = new RelayCommand(param =>
+            {
+                int mins = 25;
+                if (param is int i) mins = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
+                _timerService.StartCountdown(TimeSpan.FromMinutes(mins));
+            });
+
+            StartStopwatchCommand = new RelayCommand(() => _timerService.StartStopwatch());
+            ToggleTimerCommand = new RelayCommand(() => _timerService.TogglePlayPause());
+            AddTimerMinuteCommand = new RelayCommand(() => _timerService.AddMinutes(1));
+            ResetTimerCommand = new RelayCommand(() => _timerService.Reset());
+            DismissTimerCommand = new RelayCommand(() => _timerService.Stop());
 
             ExpandCommand = new RelayCommand(() =>
             {

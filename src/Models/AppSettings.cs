@@ -34,6 +34,8 @@ namespace DynamicIsland.Models
 
         public bool IsLowMemoryMode { get; set; } = false;
 
+        public bool IsDualActivityEnabled { get; set; } = true;
+
         public ThemePreset Theme { get; set; } = ThemePreset.DarkObsidian;
     }
 }

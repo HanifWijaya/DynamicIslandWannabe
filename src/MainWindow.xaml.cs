@@ -203,7 +203,8 @@ namespace DynamicIsland
             if (e.PropertyName == nameof(IslandViewModel.CurrentState) ||
                 e.PropertyName == nameof(IslandViewModel.HasActiveTrack) ||
                 e.PropertyName == nameof(IslandViewModel.IsLyricsModeActive) ||
-                e.PropertyName == nameof(IslandViewModel.IsLyricsExpanded))
+                e.PropertyName == nameof(IslandViewModel.IsLyricsExpanded) ||
+                e.PropertyName == nameof(IslandViewModel.IsDualActive))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
@@ -333,10 +334,10 @@ namespace DynamicIsland
             if (_viewModel.HasActiveTrack || _isExpanded) return;
 
             bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
-            double normalWidth = is24H ? 88 : 96;
-            double targetWidth = isHovered ? 208 : normalWidth;
-            double targetHeight = isHovered ? 34 : 28;
-            double targetRadius = isHovered ? 17 : 14;
+            double normalWidth = _viewModel.IsDualActive ? 165 : (is24H ? 88 : 96);
+            double targetWidth = isHovered ? 228 : normalWidth;
+            double targetHeight = isHovered ? 34 : (_viewModel.IsDualActive ? 32 : 28);
+            double targetRadius = isHovered ? 17 : (_viewModel.IsDualActive ? 16 : 14);
 
             bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
             if (isLowMemory)
@@ -601,9 +602,9 @@ namespace DynamicIsland
             switch (targetState)
             {
                 case IslandState.Idle:
-                    targetWidth = 110;
-                    targetHeight = 30;
-                    targetRadius = 15;
+                    targetWidth = _viewModel.IsDualActive ? 165 : 110;
+                    targetHeight = _viewModel.IsDualActive ? 32 : 30;
+                    targetRadius = _viewModel.IsDualActive ? 16 : 15;
                     break;
 
                 case IslandState.Expanded:
@@ -623,7 +624,7 @@ namespace DynamicIsland
 
                 case IslandState.Compact:
                 default:
-                    targetWidth = 270;
+                    targetWidth = _viewModel.IsDualActive ? 338 : 270;
                     targetHeight = 42;
                     targetRadius = 21;
                     break;
@@ -857,6 +858,12 @@ namespace DynamicIsland
                 element = VisualTreeHelper.GetParent(element);
             }
             return false;
+        }
+
+        private void TimerNumber_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.ToggleTimerCommand.Execute(null);
+            e.Handled = true;
         }
 
         private void IslandBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
