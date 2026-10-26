@@ -4,7 +4,7 @@ using DynamicIsland.Models;
 
 namespace DynamicIsland.Services
 {
-    public interface ISpotifyMediaService
+    public interface IMediaService
     {
         event EventHandler<MediaTrackInfo>? TrackChanged;
         event EventHandler<bool>? PlaybackStateChanged;
@@ -22,5 +22,13 @@ namespace DynamicIsland.Services
         Task SeekAsync(TimeSpan position);
         Task CycleShuffleModeAsync();
         Task SetShuffleModeAsync(ShuffleMode mode);
+        Task OpenActiveMediaAppAsync();
+    }
+
+    /// <summary>
+    /// Backward-compatibility interface for existing Spotify-specific references
+    /// </summary>
+    public interface ISpotifyMediaService : IMediaService
+    {
     }
 }

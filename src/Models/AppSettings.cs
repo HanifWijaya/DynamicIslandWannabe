@@ -32,6 +32,8 @@ namespace DynamicIsland.Models
 
         public bool IsPositionLocked { get; set; } = false;
 
+        public bool IsLowMemoryMode { get; set; } = false;
+
         public ThemePreset Theme { get; set; } = ThemePreset.DarkObsidian;
     }
 }

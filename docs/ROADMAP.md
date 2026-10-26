@@ -28,6 +28,17 @@ Dokumen ini mendokumentasikan peta jalan pengembangan fitur **Dynamic Island Win
 
 ---
 
+## 🔥 TOP PRIORITY: Smart Direct-Target Lyrics Animation & Eco Mode *(Active Sprint)*
+
+Fokus: Menghadirkan kembali animasi halus lirik (*scale zoom* & *cross-fade* ala iOS Dynamic Island / Apple Music) dengan konsumsi memori terkendali (< 20 MB), dilengkapi switch **"Low Memory / Eco Mode"** di menu Settings untuk opsi konsumsi ultra-rendah (< 5 MB).
+
+| Fitur | Deskripsi | Prioritas | Status |
+| :--- | :--- | :--- | :--- |
+| **Smart Direct-Target Lyrics Animation** | Animasi scale (`1.0x -> 1.05x`) dan cross-fade opacity (`0.38 -> 1.0`) yang hanya menargetkan 2 baris aktif secara cerdas di code-behind tanpa membebani 100+ baris lirik lainnya. | P0 (Kritis) | ✅ Selesai |
+| **Low Memory / Eco Mode Toggle** | Opsi switch di Control Panel / Settings untuk mematikan sampling blur backdrop dan animasi lirik bagi pengguna yang menginginkan RAM seminimal mungkin (~3 MB). | P0 (Kritis) | ✅ Selesai |
+
+---
+
 ## 🚀 Fase 1: System HUD & Hardware Feedback *(Selesai)*
 
 Fokus: Mengintegrasikan pulau dengan respon perangkat keras dan kontrol sistem Windows.
@@ -61,7 +72,7 @@ Fokus: Memperluas ke seluruh pemutar audio Windows serta menambahkan utilitas pr
 
 | Fitur | Deskripsi | Status |
 | :--- | :--- | :--- |
-| **Universal Media Provider** | Otomatis membaca media apa pun yang diputar di Windows (YouTube di Chrome/Edge, Apple Music, VLC, Netflix, Tidal). | 📦 Backlog (Opsi 2) |
+| **Universal Media Provider** | Otomatis membaca media apa pun yang diputar di Windows (YouTube di Chrome/Edge, Apple Music, VLC, Netflix, Tidal) dengan badge ikon adaptif, pembersih judul/artis, dan lirik otomatis. | ✅ Selesai |
 | **Pomodoro Focus Timer** | Fitur timer kerja 25 menit / istirahat 5 menit dengan hitungan mundur langsung di kapsul. | 📦 Backlog (Opsi 2) |
 | **Mini Stopwatch & Lap Timer** | Stopwatch presisi yang bisa diakses cepat lewat klik di mode idle. | 📦 Backlog (Opsi 2) |
 | **Download Progress Tracker** | Menampilkan persentase unduhan file dari browser langsung di pulau atas. | 📦 Backlog (Opsi 2) |
@@ -77,3 +88,14 @@ Fokus: Visual tingkat lanjut dengan kapsul terbelah dan sistem antrean notifikas
 | **Split-Island Architecture** | Kapsul membelah menjadi dua pulau (`[ Kapsul Musik ]` + `[ Lingkaran Status / Timer ]`) saat ada 2 aktivitas berjalan bersamaan. | 📦 Backlog (Opsi 3) |
 | **Windows Notification Banner** | Menangkap notifikasi pesan penting (Discord, WhatsApp, Telegram, Calendar) dan menampilkannya sebagai banner halus dari atas layar. | 📦 Backlog (Opsi 3) |
 | **Custom Idle Widget Selector** | Pengguna dapat memilih widget idle di Settings: Jam Digital, Pemantau Suhu & CPU/RAM, atau Widget Cuaca. | 📦 Backlog (Opsi 3) |
+
+---
+
+## 📦 Fase 4: Binary Size Optimization & Distribution Footprint *(Tampungan Opsi)*
+
+Fokus: Mengurangi ukuran file binary executable `.exe` agar lebih ringan dan cepat didistribusikan tanpa mengorbankan performa maupun kompatibilitas runtime.
+
+| Fitur | Deskripsi | Target Ukuran | Status |
+| :--- | :--- | :---: | :--- |
+| **Self-Contained BCL Trimming (Uji Coba / Opsi 2)** | Menguji coba pemangkasan assembly Base Class Library (BCL) yang tidak terpakai menggunakan *safe partial trimming* pada mode *self-contained*, memangkas ukuran binary mandiri dari ~74 MB tanpa butuh instalasi runtime eksternal. | **~42 MB – 48 MB** | 📦 Backlog (Tahap Uji Coba) |
+| **Framework-Dependent Single-File (Masa Mendatang / Opsi 1)** | Menghadirkan varian rilis ultra-ringan yang memanfaatkan .NET 8 Desktop Runtime bawaan Windows pengguna, menghasilkan file executable portabel super kecil. | **~2 MB – 3.5 MB** | 📦 Backlog (Masa Mendatang) |

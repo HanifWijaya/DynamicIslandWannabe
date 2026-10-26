@@ -257,9 +257,13 @@
             <!-- Right-Click Context Menu -->
             <Border.ContextMenu>
                 <ContextMenu Opened="ContextMenu_Opened">
-                    <MenuItem Header="Open Spotify" Click="OpenSpotify_Click">
+                    <MenuItem Header="{Binding OpenActiveAppText, FallbackValue='Open Spotify'}" Click="OpenSpotify_Click">
                         <MenuItem.Icon>
-                            <Path Data="{StaticResource SpotifyIconGeometry}" Fill="#1DB954" Width="14" Height="14" Stretch="Uniform"/>
+                            <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource SpotifyIconGeometry}}"
+                                  Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"/>
                         </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="Settings / Control Panel" Click="SettingsMenuItem_Click"/>
@@ -435,15 +439,15 @@
 
                             <!-- Right: Quick Interactive Action Buttons -->
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Quick Spotify Button -->
+                                <!-- Quick Media App Button -->
                                 <Button Width="22"
                                         Height="22"
                                         Margin="0,0,4,0"
                                         Style="{StaticResource IslandFlatIconButtonStyle}"
                                         Click="OpenSpotify_Click"
-                                        ToolTip="Open Spotify / Play Music">
-                                    <Path Data="{StaticResource SpotifyIconGeometry}"
-                                          Fill="#1DB954"
+                                        ToolTip="{Binding OpenActiveAppToolTip, FallbackValue='Open Spotify / Play Music'}">
+                                    <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource SpotifyIconGeometry}}"
+                                          Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
                                           Width="13"
                                           Height="13"
                                           Stretch="Uniform"/>
@@ -496,10 +500,10 @@
                         <Border Width="26"
                                 Height="26"
                                 CornerRadius="8"
-                                Background="#181818"
+                                Background="{Binding SourceAppBadgeBackground, FallbackValue='#181818'}"
                                 Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NullToVisConverter}}">
-                            <Path Data="{StaticResource SpotifyIconGeometry}"
-                                  Fill="#1DB954"
+                            <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource GenericMusicIconGeometry}}"
+                                  Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
                                   Width="15"
                                   Height="15"
                                   Stretch="Uniform"
@@ -584,14 +588,14 @@
                                     </Rectangle.Effect>
                                 </Rectangle>
 
-                                <!-- Fallback Rounded Container with Spotify Logo -->
+                                <!-- Fallback Rounded Container with Media Logo -->
                                 <Border Width="54"
                                         Height="54"
                                         CornerRadius="14"
-                                        Background="#181818"
+                                        Background="{Binding SourceAppBadgeBackground, FallbackValue='#181818'}"
                                         Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NullToVisConverter}}">
-                                    <Path Data="{StaticResource SpotifyIconGeometry}"
-                                          Fill="#1DB954"
+                                    <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource GenericMusicIconGeometry}}"
+                                          Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
                                           Width="28"
                                           Height="28"
                                           Stretch="Uniform"
@@ -609,22 +613,23 @@
                                            FontSize="14"
                                            FontWeight="Bold"
                                            TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding CurrentTrack.Artist, FallbackValue='Spotify'}"
+                                <TextBlock Text="{Binding CurrentTrack.Artist, FallbackValue='Unknown Artist'}"
                                            Foreground="{DynamicResource IslandSecondaryTextBrush}"
                                            FontSize="11.5"
                                            Margin="0,3,0,0"
                                            TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
 
-                            <!-- Spotify Logo Badge -->
+                            <!-- Media App Logo Badge -->
                             <Border Grid.Column="2"
                                     Width="26"
                                     Height="26"
-                                    Background="#1A1DB954"
+                                    Background="{Binding SourceAppBadgeBackground, FallbackValue='#1A1DB954'}"
                                     CornerRadius="13"
-                                    VerticalAlignment="Top">
-                                <Path Data="{StaticResource SpotifyIconGeometry}"
-                                      Fill="#1DB954"
+                                    VerticalAlignment="Top"
+                                    ToolTip="{Binding SourceAppName, FallbackValue='Media Player'}">
+                                <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource SpotifyIconGeometry}}"
+                                      Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
                                       Width="14"
                                       Height="14"
                                       Stretch="Uniform"
@@ -828,7 +833,11 @@
                                                 Margin="0,2"
                                                 Background="Transparent"
                                                 Cursor="Hand"
+                                                RenderTransformOrigin="0,0.5"
                                                 MouseLeftButtonDown="LyricLine_MouseLeftButtonDown">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform x:Name="LineScale" ScaleX="1.0" ScaleY="1.0"/>
+                                            </Border.RenderTransform>
                                             <TextBlock x:Name="LyricText"
                                                        FontFamily="{StaticResource AppFontFamily}"
                                                        Text="{Binding Text}"
@@ -846,7 +855,6 @@
                                                 <Setter TargetName="LyricText" Property="FontWeight" Value="SemiBold"/>
                                                 <Setter TargetName="LyricText" Property="FontSize" Value="15"/>
                                                 <Setter TargetName="LyricText" Property="Foreground" Value="{DynamicResource IslandPrimaryTextBrush}"/>
-                                                <Setter TargetName="LineBorder" Property="Background" Value="{DynamicResource IslandProgressTrackBrush}"/>
                                             </DataTrigger>
                                             <MultiDataTrigger>
                                                 <MultiDataTrigger.Conditions>

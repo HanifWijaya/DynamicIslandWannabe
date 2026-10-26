@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Timers;
 using System.Windows;
@@ -11,7 +15,7 @@ using DynamicIsland.Models;
 
 namespace DynamicIsland.Services
 {
-    public class SpotifyMediaService : ISpotifyMediaService
+    public class SpotifyMediaService : ISpotifyMediaService, IMediaService
     {
         private GlobalSystemMediaTransportControlsSessionManager? _sessionManager;
         private GlobalSystemMediaTransportControlsSession? _activeSession;
@@ -28,18 +32,27 @@ namespace DynamicIsland.Services
         public bool IsPlaying { get; private set; }
         public ShuffleMode CurrentShuffleMode => _currentShuffleMode;
 
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        private const int SW_RESTORE = 9;
+
         public SpotifyMediaService()
         {
             _timelineTimer = new System.Timers.Timer(500);
             _timelineTimer.Elapsed += TimelineTimer_Elapsed;
             _timelineTimer.AutoReset = true;
 
-            _reconnectTimer = new System.Timers.Timer(4000);
+            // Universal session scanner: detects switches between Spotify, YouTube/Browser, Apple Music, VLC, etc.
+            _reconnectTimer = new System.Timers.Timer(2000);
             _reconnectTimer.Elapsed += async (_, _) =>
             {
-                if (_activeSession == null && _sessionManager != null)
+                if (_sessionManager != null)
                 {
-                    await UpdateActiveSessionAsync();
+                    await CheckForActivePlayingSessionAsync();
                 }
             };
             _reconnectTimer.AutoReset = true;
@@ -60,7 +73,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Init Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Init Error: {ex.Message}");
             }
         }
 
@@ -95,7 +108,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] TimelineTimer Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] TimelineTimer Error: {ex.Message}");
             }
         }
 
@@ -109,6 +122,88 @@ namespace DynamicIsland.Services
             await UpdateActiveSessionAsync();
         }
 
+        private async Task CheckForActivePlayingSessionAsync()
+        {
+            if (_sessionManager == null) return;
+
+            try
+            {
+                var sessions = _sessionManager.GetSessions();
+                var best = PickBestSession(sessions);
+                if (best != _activeSession)
+                {
+                    await UpdateActiveSessionAsync();
+                }
+            }
+            catch { }
+        }
+
+        private GlobalSystemMediaTransportControlsSession? PickBestSession(IReadOnlyList<GlobalSystemMediaTransportControlsSession>? sessions)
+        {
+            if (sessions == null || sessions.Count == 0) return null;
+
+            // 1. If currently attached session is still actively playing, stick with it
+            if (_activeSession != null && sessions.Contains(_activeSession))
+            {
+                try
+                {
+                    var pb = _activeSession.GetPlaybackInfo();
+                    if (pb?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    {
+                        return _activeSession;
+                    }
+                }
+                catch { }
+            }
+
+            // 2. Check if Windows' system CurrentSession is Playing
+            try
+            {
+                var current = _sessionManager?.GetCurrentSession();
+                if (current != null)
+                {
+                    var curPb = current.GetPlaybackInfo();
+                    if (curPb?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    {
+                        return current;
+                    }
+                }
+            }
+            catch { }
+
+            // 3. Find any other session across Windows that is actively Playing (e.g. YouTube in Chrome/Edge, Apple Music, VLC)
+            foreach (var session in sessions)
+            {
+                try
+                {
+                    var pb = session.GetPlaybackInfo();
+                    if (pb?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    {
+                        return session;
+                    }
+                }
+                catch { }
+            }
+
+            // 4. If no session is currently playing:
+            // Keep the current attached session alive so paused playback info stays visible
+            if (_activeSession != null && sessions.Contains(_activeSession))
+            {
+                return _activeSession;
+            }
+
+            // 5. Fallback to Windows' current session
+            try
+            {
+                var current = _sessionManager?.GetCurrentSession();
+                if (current != null) return current;
+            }
+            catch { }
+
+            // 6. Fallback to first session
+            return sessions.FirstOrDefault();
+        }
+
         private async Task UpdateActiveSessionAsync()
         {
             if (_sessionManager == null) return;
@@ -116,12 +211,7 @@ namespace DynamicIsland.Services
             try
             {
                 var sessions = _sessionManager.GetSessions();
-                
-                // Prioritize Spotify session if available, else use current active session
-                var spotifySession = sessions.FirstOrDefault(s =>
-                    s.SourceAppUserModelId.IndexOf("Spotify", StringComparison.OrdinalIgnoreCase) >= 0);
-
-                var targetSession = spotifySession ?? _sessionManager.GetCurrentSession();
+                var targetSession = PickBestSession(sessions);
 
                 if (_activeSession != targetSession)
                 {
@@ -134,7 +224,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Update Session Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Update Session Error: {ex.Message}");
             }
         }
 
@@ -150,7 +240,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Attach Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Attach Error: {ex.Message}");
             }
         }
 
@@ -166,7 +256,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Detach Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Detach Error: {ex.Message}");
             }
             finally
             {
@@ -208,8 +298,13 @@ namespace DynamicIsland.Services
                 var timeline = _activeSession.GetTimelineProperties();
 
                 bool isPlaying = playbackInfo?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                string newTitle = mediaProps?.Title ?? string.Empty;
-                bool isNewTrack = CurrentTrack != null && !string.Equals(CurrentTrack.Title, newTitle, StringComparison.OrdinalIgnoreCase);
+                string rawTitle = mediaProps?.Title ?? string.Empty;
+                string rawArtist = mediaProps?.Artist ?? string.Empty;
+                string sourceApp = _activeSession.SourceAppUserModelId ?? string.Empty;
+
+                var (sourceType, appDisplayName, cleanTitle, cleanArtist) = ParseMediaMetadata(sourceApp, rawTitle, rawArtist);
+
+                bool isNewTrack = CurrentTrack != null && !string.Equals(CurrentTrack.Title, cleanTitle, StringComparison.OrdinalIgnoreCase);
 
                 var pos = isNewTrack ? TimeSpan.Zero : (timeline?.Position ?? TimeSpan.Zero);
                 if (!isNewTrack && isPlaying && timeline != null && timeline.LastUpdatedTime != default)
@@ -221,10 +316,12 @@ namespace DynamicIsland.Services
 
                 var trackInfo = new MediaTrackInfo
                 {
-                    Title = newTitle,
-                    Artist = mediaProps?.Artist ?? string.Empty,
+                    Title = cleanTitle,
+                    Artist = cleanArtist,
                     AlbumTitle = mediaProps?.AlbumTitle ?? string.Empty,
-                    SourceApp = _activeSession.SourceAppUserModelId,
+                    SourceApp = sourceApp,
+                    SourceType = sourceType,
+                    AppDisplayName = appDisplayName,
                     Duration = timeline?.EndTime ?? TimeSpan.Zero,
                     Position = pos,
                     IsPlaying = isPlaying
@@ -248,8 +345,113 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Refresh Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Refresh Error: {ex.Message}");
             }
+        }
+
+        private static (MediaSourceType sourceType, string appDisplayName, string cleanTitle, string cleanArtist)
+            ParseMediaMetadata(string sourceApp, string rawTitle, string rawArtist)
+        {
+            string lowerApp = (sourceApp ?? "").ToLowerInvariant();
+            MediaSourceType sourceType = MediaSourceType.Unknown;
+            string appDisplayName = "Media Player";
+
+            if (lowerApp.Contains("spotify"))
+            {
+                sourceType = MediaSourceType.Spotify;
+                appDisplayName = "Spotify";
+            }
+            else if (lowerApp.Contains("applemusic") || lowerApp.Contains("apple music") || lowerApp.Contains("appleinc.applemusic"))
+            {
+                sourceType = MediaSourceType.AppleMusic;
+                appDisplayName = "Apple Music";
+            }
+            else if (lowerApp.Contains("chrome"))
+            {
+                sourceType = MediaSourceType.Browser;
+                appDisplayName = "Google Chrome";
+            }
+            else if (lowerApp.Contains("msedge") || lowerApp.Contains("edge"))
+            {
+                sourceType = MediaSourceType.Browser;
+                appDisplayName = "Microsoft Edge";
+            }
+            else if (lowerApp.Contains("firefox"))
+            {
+                sourceType = MediaSourceType.Browser;
+                appDisplayName = "Mozilla Firefox";
+            }
+            else if (lowerApp.Contains("brave"))
+            {
+                sourceType = MediaSourceType.Browser;
+                appDisplayName = "Brave";
+            }
+            else if (lowerApp.Contains("vlc"))
+            {
+                sourceType = MediaSourceType.Vlc;
+                appDisplayName = "VLC Media Player";
+            }
+            else if (lowerApp.Contains("tidal"))
+            {
+                sourceType = MediaSourceType.Spotify;
+                appDisplayName = "TIDAL";
+            }
+            else if (lowerApp.Contains("zunemusic") || lowerApp.Contains("windows.media.player") || lowerApp.Contains("mediaplayer"))
+            {
+                sourceType = MediaSourceType.MediaPlayer;
+                appDisplayName = "Windows Media Player";
+            }
+            else if (!string.IsNullOrWhiteSpace(sourceApp))
+            {
+                try
+                {
+                    appDisplayName = Path.GetFileNameWithoutExtension(sourceApp);
+                }
+                catch
+                {
+                    appDisplayName = sourceApp;
+                }
+            }
+
+            string title = rawTitle.Trim();
+            string artist = rawArtist.Trim();
+
+            // Detect YouTube in browsers
+            bool isBrowser = sourceType == MediaSourceType.Browser;
+            bool isYouTube = isBrowser && (artist.Equals("YouTube", StringComparison.OrdinalIgnoreCase) ||
+                                          title.EndsWith("- YouTube", StringComparison.OrdinalIgnoreCase) ||
+                                          title.EndsWith(" - YouTube", StringComparison.OrdinalIgnoreCase) ||
+                                          title.EndsWith(" | YouTube", StringComparison.OrdinalIgnoreCase));
+
+            if (isYouTube)
+            {
+                sourceType = MediaSourceType.YouTube;
+                appDisplayName = "YouTube";
+
+                // Clean trailing " - YouTube" or " | YouTube"
+                if (title.EndsWith(" - YouTube", StringComparison.OrdinalIgnoreCase))
+                    title = title[..^10].Trim();
+                else if (title.EndsWith("- YouTube", StringComparison.OrdinalIgnoreCase))
+                    title = title[..^9].Trim();
+                else if (title.EndsWith(" | YouTube", StringComparison.OrdinalIgnoreCase))
+                    title = title[..^10].Trim();
+
+                // If artist is "YouTube" or empty, try extracting "Artist - Title" from video title
+                if ((string.IsNullOrWhiteSpace(artist) || artist.Equals("YouTube", StringComparison.OrdinalIgnoreCase)) && title.Contains(" - "))
+                {
+                    var parts = title.Split(new[] { " - " }, 2, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 2)
+                    {
+                        artist = parts[0].Trim();
+                        title = parts[1].Trim();
+                    }
+                }
+            }
+
+            // Clean noise like "(Official Music Video)", "[Official Video]", etc.
+            title = Regex.Replace(title, @"\s*[\(\[](Official\s*(Music)?\s*Video|Lyric\s*Video|Official\s*Audio|Audio|Video)[\)\]]", "", RegexOptions.IgnoreCase).Trim();
+
+            return (sourceType, appDisplayName, title, artist);
         }
 
         private void UpdatePlaybackState()
@@ -285,18 +487,18 @@ namespace DynamicIsland.Services
                             if (pos < TimeSpan.Zero) pos = TimeSpan.Zero;
 
                             CurrentTrack.Position = pos;
+                            CurrentTrack.Duration = timeline.EndTime;
                             PositionChanged?.Invoke(this, pos);
                         }
                     }
 
                     UpdateShuffleStateFromPlaybackInfo(playbackInfo);
-
                     PlaybackStateChanged?.Invoke(this, IsPlaying);
                 }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Playback Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Playback Error: {ex.Message}");
             }
         }
 
@@ -304,7 +506,6 @@ namespace DynamicIsland.Services
         {
             if (playbackInfo?.IsShuffleActive == true)
             {
-                // If GSMTC reports shuffle active and we are currently Off, sync to Random
                 if (_currentShuffleMode == ShuffleMode.Off)
                 {
                     _currentShuffleMode = ShuffleMode.Random;
@@ -313,7 +514,6 @@ namespace DynamicIsland.Services
             }
             else if (playbackInfo?.IsShuffleActive == false)
             {
-                // If GSMTC reports shuffle inactive, sync to Off
                 if (_currentShuffleMode != ShuffleMode.Off)
                 {
                     _currentShuffleMode = ShuffleMode.Off;
@@ -347,7 +547,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Timeline Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Timeline Error: {ex.Message}");
             }
         }
 
@@ -394,7 +594,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Thumbnail Load Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Thumbnail Load Error: {ex.Message}");
                 return null;
             }
         }
@@ -409,7 +609,7 @@ namespace DynamicIsland.Services
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Toggle Error: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Toggle Error: {ex.Message}");
                 }
             }
         }
@@ -424,7 +624,7 @@ namespace DynamicIsland.Services
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] SkipNext Error: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] SkipNext Error: {ex.Message}");
                 }
             }
         }
@@ -439,7 +639,7 @@ namespace DynamicIsland.Services
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] SkipPrev Error: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] SkipPrev Error: {ex.Message}");
                 }
             }
         }
@@ -459,7 +659,7 @@ namespace DynamicIsland.Services
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] Seek Error: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] Seek Error: {ex.Message}");
                 }
             }
         }
@@ -491,9 +691,67 @@ namespace DynamicIsland.Services
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"[SpotifyMediaService] SetShuffle Error: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[UniversalMediaService] SetShuffle Error: {ex.Message}");
                 }
             }
+        }
+
+        public async Task OpenActiveMediaAppAsync()
+        {
+            await Task.Run(() =>
+            {
+                try
+                {
+                    if (_activeSession != null && !string.IsNullOrWhiteSpace(_activeSession.SourceAppUserModelId))
+                    {
+                        string sourceApp = _activeSession.SourceAppUserModelId;
+                        string lower = sourceApp.ToLowerInvariant();
+
+                        if (lower.Contains("spotify"))
+                        {
+                            Process.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true });
+                            return;
+                        }
+                        if (lower.Contains("applemusic") || lower.Contains("apple music"))
+                        {
+                            Process.Start(new ProcessStartInfo("applemusic:") { UseShellExecute = true });
+                            return;
+                        }
+
+                        string procName = "";
+                        if (lower.Contains("chrome")) procName = "chrome";
+                        else if (lower.Contains("msedge") || lower.Contains("edge")) procName = "msedge";
+                        else if (lower.Contains("firefox")) procName = "firefox";
+                        else if (lower.Contains("brave")) procName = "brave";
+                        else if (lower.Contains("vlc")) procName = "vlc";
+                        else
+                        {
+                            try { procName = Path.GetFileNameWithoutExtension(sourceApp); } catch { }
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(procName))
+                        {
+                            var processes = Process.GetProcessesByName(procName);
+                            foreach (var p in processes)
+                            {
+                                if (p.MainWindowHandle != IntPtr.Zero)
+                                {
+                                    ShowWindow(p.MainWindowHandle, SW_RESTORE);
+                                    SetForegroundWindow(p.MainWindowHandle);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+
+                    // Fallback to spotify: protocol or default media
+                    Process.Start(new ProcessStartInfo("spotify:") { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[UniversalMediaService] Open app error: {ex.Message}");
+                }
+            });
         }
     }
 }

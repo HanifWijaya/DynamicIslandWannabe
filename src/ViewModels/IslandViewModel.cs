@@ -271,6 +271,97 @@ namespace DynamicIsland.ViewModels
         public ICommand ExpandCommand { get; }
         public ICommand CollapseCommand { get; }
         public ICommand CloseAppCommand { get; }
+        public ICommand OpenActiveMediaAppCommand { get; }
+
+        private static readonly SolidColorBrush SpotifyGreenBrush = new(Color.FromRgb(0x1D, 0xB9, 0x54));
+        private static readonly SolidColorBrush AppleMusicPinkBrush = new(Color.FromRgb(0xFA, 0x2D, 0x48));
+        private static readonly SolidColorBrush YouTubeRedBrush = new(Color.FromRgb(0xFF, 0x00, 0x00));
+        private static readonly SolidColorBrush BrowserBlueBrush = new(Color.FromRgb(0x42, 0x85, 0xF4));
+        private static readonly SolidColorBrush VlcOrangeBrush = new(Color.FromRgb(0xFF, 0x88, 0x00));
+
+        private static readonly SolidColorBrush SpotifyBgBrush = new(Color.FromArgb(0x28, 0x1D, 0xB9, 0x54));
+        private static readonly SolidColorBrush AppleMusicBgBrush = new(Color.FromArgb(0x28, 0xFA, 0x2D, 0x48));
+        private static readonly SolidColorBrush YouTubeBgBrush = new(Color.FromArgb(0x28, 0xFF, 0x00, 0x00));
+        private static readonly SolidColorBrush BrowserBgBrush = new(Color.FromArgb(0x28, 0x42, 0x85, 0xF4));
+        private static readonly SolidColorBrush VlcBgBrush = new(Color.FromArgb(0x28, 0xFF, 0x88, 0x00));
+        private static readonly SolidColorBrush DefaultAppBgBrush = new(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+
+        static IslandViewModel()
+        {
+            SpotifyGreenBrush.Freeze();
+            AppleMusicPinkBrush.Freeze();
+            YouTubeRedBrush.Freeze();
+            BrowserBlueBrush.Freeze();
+            VlcOrangeBrush.Freeze();
+
+            SpotifyBgBrush.Freeze();
+            AppleMusicBgBrush.Freeze();
+            YouTubeBgBrush.Freeze();
+            BrowserBgBrush.Freeze();
+            VlcBgBrush.Freeze();
+            DefaultAppBgBrush.Freeze();
+        }
+
+        public string SourceAppName => !string.IsNullOrWhiteSpace(CurrentTrack?.AppDisplayName)
+            ? CurrentTrack.AppDisplayName
+            : "Spotify";
+
+        public string OpenActiveAppText => $"Open {SourceAppName}";
+
+        public string OpenActiveAppToolTip => $"Open {SourceAppName} / Controls";
+
+        public Geometry SourceAppBadgeGeometry
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Geometry.Empty;
+
+                var type = CurrentTrack?.SourceType ?? MediaSourceType.Spotify;
+                return type switch
+                {
+                    MediaSourceType.Spotify => (Geometry)app.Resources["SpotifyIconGeometry"],
+                    MediaSourceType.AppleMusic => (Geometry)app.Resources["AppleMusicIconGeometry"],
+                    MediaSourceType.YouTube => (Geometry)app.Resources["YouTubeIconGeometry"],
+                    MediaSourceType.Browser => (Geometry)app.Resources["GlobeBrowserIconGeometry"],
+                    MediaSourceType.Vlc or MediaSourceType.MediaPlayer or _ => (Geometry)app.Resources["GenericMusicIconGeometry"]
+                };
+            }
+        }
+
+        public Brush SourceAppBadgeBrush
+        {
+            get
+            {
+                var type = CurrentTrack?.SourceType ?? MediaSourceType.Spotify;
+                return type switch
+                {
+                    MediaSourceType.Spotify => SpotifyGreenBrush,
+                    MediaSourceType.AppleMusic => AppleMusicPinkBrush,
+                    MediaSourceType.YouTube => YouTubeRedBrush,
+                    MediaSourceType.Browser => BrowserBlueBrush,
+                    MediaSourceType.Vlc => VlcOrangeBrush,
+                    _ => (Brush)(Application.Current?.Resources["IslandAccentBrush"] ?? Brushes.White)
+                };
+            }
+        }
+
+        public Brush SourceAppBadgeBackground
+        {
+            get
+            {
+                var type = CurrentTrack?.SourceType ?? MediaSourceType.Spotify;
+                return type switch
+                {
+                    MediaSourceType.Spotify => SpotifyBgBrush,
+                    MediaSourceType.AppleMusic => AppleMusicBgBrush,
+                    MediaSourceType.YouTube => YouTubeBgBrush,
+                    MediaSourceType.Browser => BrowserBgBrush,
+                    MediaSourceType.Vlc => VlcBgBrush,
+                    _ => DefaultAppBgBrush
+                };
+            }
+        }
 
         public IslandViewModel(ISpotifyMediaService mediaService, ILyricsService? lyricsService = null, ISettingsService? settingsService = null)
         {
@@ -282,6 +373,8 @@ namespace DynamicIsland.ViewModels
             {
                 OnPropertyChanged(nameof(ShuffleIconBrush));
                 OnPropertyChanged(nameof(LyricsIconBrush));
+                OnPropertyChanged(nameof(SourceAppBadgeBrush));
+                OnPropertyChanged(nameof(SourceAppBadgeBackground));
             });
 
             TogglePlayPauseCommand = new RelayCommand(async () => await _mediaService.TogglePlayPauseAsync());
@@ -292,6 +385,8 @@ namespace DynamicIsland.ViewModels
             {
                 IsLyricsModeActive = !IsLyricsModeActive;
             });
+
+            OpenActiveMediaAppCommand = new RelayCommand(async () => await _mediaService.OpenActiveMediaAppAsync());
 
             ExpandCommand = new RelayCommand(() =>
             {
@@ -417,6 +512,12 @@ namespace DynamicIsland.ViewModels
                 IsPlaying = track.IsPlaying;
                 OnPropertyChanged(nameof(FormattedPosition));
                 OnPropertyChanged(nameof(FormattedDuration));
+                OnPropertyChanged(nameof(SourceAppName));
+                OnPropertyChanged(nameof(OpenActiveAppText));
+                OnPropertyChanged(nameof(OpenActiveAppToolTip));
+                OnPropertyChanged(nameof(SourceAppBadgeGeometry));
+                OnPropertyChanged(nameof(SourceAppBadgeBrush));
+                OnPropertyChanged(nameof(SourceAppBadgeBackground));
                 if (!_isSeeking)
                 {
                     OnPropertyChanged(nameof(ProgressPercentage));
