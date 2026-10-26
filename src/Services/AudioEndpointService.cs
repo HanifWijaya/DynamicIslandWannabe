@@ -114,6 +114,8 @@ namespace DynamicIsland.Services
         private IAudioEndpointVolume? _endpointVolume;
         private AudioVolumeCallback? _callback;
         private bool _disposed;
+        private int _fallbackVolume = 50;
+        private bool _fallbackMuted;
 
         public event EventHandler<VolumeChangedEventArgs>? VolumeChanged;
 
@@ -151,6 +153,8 @@ namespace DynamicIsland.Services
 
         private void OnVolumeChanged(int volumePercent, bool isMuted)
         {
+            _fallbackVolume = volumePercent;
+            _fallbackMuted = isMuted;
             VolumeChanged?.Invoke(this, new VolumeChangedEventArgs(volumePercent, isMuted));
         }
 
@@ -163,11 +167,13 @@ namespace DynamicIsland.Services
                     _endpointVolume.GetMasterVolumeLevelScalar(out float scalar);
                     _endpointVolume.GetMute(out bool isMuted);
                     int percent = (int)Math.Round(scalar * 100f);
-                    return (Math.Clamp(percent, 0, 100), isMuted);
+                    _fallbackVolume = Math.Clamp(percent, 0, 100);
+                    _fallbackMuted = isMuted;
+                    return (_fallbackVolume, _fallbackMuted);
                 }
             }
             catch { }
-            return (50, false);
+            return (_fallbackVolume, _fallbackMuted);
         }
 
         public void StepUp()
@@ -178,9 +184,11 @@ namespace DynamicIsland.Services
                 {
                     Guid empty = Guid.Empty;
                     _endpointVolume.VolumeStepUp(ref empty);
+                    return;
                 }
             }
             catch { }
+            SetVolume(Math.Min(100, _fallbackVolume + 2));
         }
 
         public void StepDown()
@@ -191,28 +199,34 @@ namespace DynamicIsland.Services
                 {
                     Guid empty = Guid.Empty;
                     _endpointVolume.VolumeStepDown(ref empty);
+                    return;
                 }
             }
             catch { }
+            SetVolume(Math.Max(0, _fallbackVolume - 2));
         }
 
         public void SetVolume(int percent)
         {
+            percent = Math.Clamp(percent, 0, 100);
+            _fallbackVolume = percent;
             try
             {
                 if (_endpointVolume != null)
                 {
-                    percent = Math.Clamp(percent, 0, 100);
                     float scalar = percent / 100f;
                     Guid empty = Guid.Empty;
                     _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref empty);
+                    return;
                 }
             }
             catch { }
+            OnVolumeChanged(_fallbackVolume, _fallbackMuted);
         }
 
         public void ToggleMute()
         {
+            _fallbackMuted = !_fallbackMuted;
             try
             {
                 if (_endpointVolume != null)
@@ -220,9 +234,28 @@ namespace DynamicIsland.Services
                     _endpointVolume.GetMute(out bool isMuted);
                     Guid empty = Guid.Empty;
                     _endpointVolume.SetMute(!isMuted, ref empty);
+                    _fallbackMuted = !isMuted;
+                    return;
                 }
             }
             catch { }
+            OnVolumeChanged(_fallbackVolume, _fallbackMuted);
+        }
+
+        public void SetMute(bool mute)
+        {
+            _fallbackMuted = mute;
+            try
+            {
+                if (_endpointVolume != null)
+                {
+                    Guid empty = Guid.Empty;
+                    _endpointVolume.SetMute(mute, ref empty);
+                    return;
+                }
+            }
+            catch { }
+            OnVolumeChanged(_fallbackVolume, _fallbackMuted);
         }
 
         public void Dispose()

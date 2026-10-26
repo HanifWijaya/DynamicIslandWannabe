@@ -53,7 +53,7 @@ namespace DynamicIsland
             _settingsService = settingsService ?? new SettingsService();
             DataContext = _viewModel;
 
-            _systemHudService = new SystemHudService();
+            _systemHudService = new SystemHudService(_viewModel.AudioService);
             _systemHudService.HudNotificationRequested += (_, e) => Dispatcher.InvokeAsync(() => ShowHud(e));
 
             _hudTimer = new DispatcherTimer
@@ -858,7 +858,7 @@ namespace DynamicIsland
                     else
                     {
                         targetWidth = 380;
-                        targetHeight = 180;
+                        targetHeight = 210;
                         targetRadius = 28;
                     }
                     break;
@@ -1361,6 +1361,13 @@ namespace DynamicIsland
 
         private void ShowHud(HudNotificationEventArgs e)
         {
+            if (_isExpanded && e.Type == HudType.Volume)
+            {
+                // The user is in Expanded player mode with a dedicated volume slider.
+                // Suppress small HUD pill morphing so the expanded player remains intact.
+                return;
+            }
+
             _isShowingHud = true;
 
             // Configure HUD visuals based on notification type
@@ -1655,6 +1662,53 @@ namespace DynamicIsland
             {
                 _ = CommitSeekAsync(TrackSlider.Value);
             }
+        }
+
+        private void VolumeSlider_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) return;
+            _viewModel.IsDraggingVolume = true;
+            _collapseTimer.Stop();
+            if (VolumeSlider.ActualWidth > 0)
+            {
+                Point pt = e.GetPosition(VolumeSlider);
+                double ratio = Math.Clamp(pt.X / VolumeSlider.ActualWidth, 0.0, 1.0);
+                int val = (int)Math.Round(VolumeSlider.Minimum + ratio * (VolumeSlider.Maximum - VolumeSlider.Minimum));
+                VolumeSlider.Value = val;
+                _viewModel.SetVolume(val);
+            }
+            VolumeSlider.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void VolumeSlider_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (VolumeSlider.IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed && _viewModel.IsDraggingVolume && VolumeSlider.ActualWidth > 0)
+            {
+                Point pt = e.GetPosition(VolumeSlider);
+                double ratio = Math.Clamp(pt.X / VolumeSlider.ActualWidth, 0.0, 1.0);
+                int val = (int)Math.Round(VolumeSlider.Minimum + ratio * (VolumeSlider.Maximum - VolumeSlider.Minimum));
+                VolumeSlider.Value = val;
+                _viewModel.SetVolume(val);
+                e.Handled = true;
+            }
+        }
+
+        private void VolumeSlider_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (VolumeSlider.IsMouseCaptured)
+            {
+                VolumeSlider.ReleaseMouseCapture();
+            }
+            _viewModel.IsDraggingVolume = false;
+            int val = (int)Math.Round(VolumeSlider.Value);
+            _viewModel.SetVolume(val);
+            e.Handled = true;
+        }
+
+        private void VolumeSlider_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            _viewModel.IsDraggingVolume = false;
         }
 
         private void OpenSpotify_Click(object sender, RoutedEventArgs e)

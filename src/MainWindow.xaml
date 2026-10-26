@@ -896,6 +896,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <!-- Row 0: Album Art + Titles + Spotify Badge -->
@@ -1106,6 +1107,55 @@
                                           Stretch="Uniform"/>
                                 </Button>
                             </StackPanel>
+                        </Grid>
+
+                        <!-- Row 3: Media Volume Row (iOS Control Center / Apple Music style) -->
+                        <Grid Grid.Row="3" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Mute / Volume Speaker Button (Left) -->
+                            <Button Grid.Column="0"
+                                    Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    Command="{Binding ToggleMuteCommand}"
+                                    Width="24"
+                                    Height="24"
+                                    Margin="0,0,8,0"
+                                    ToolTip="{Binding VolumeTooltip}">
+                                <Path Data="{Binding VolumeIconGeometry}"
+                                      Fill="{DynamicResource IslandSecondaryTextBrush}"
+                                      Width="13"
+                                      Height="13"
+                                      Stretch="Uniform"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
+                            </Button>
+
+                            <!-- Interactive Volume Slider (Center) -->
+                            <Slider x:Name="VolumeSlider"
+                                    Grid.Column="1"
+                                    Style="{StaticResource ModernTrackSliderStyle}"
+                                    Value="{Binding VolumePercent, Mode=TwoWay}"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    ToolTip="{Binding VolumeTooltip}"
+                                    PreviewMouseDown="VolumeSlider_PreviewMouseDown"
+                                    PreviewMouseMove="VolumeSlider_PreviewMouseMove"
+                                    PreviewMouseUp="VolumeSlider_PreviewMouseUp"
+                                    LostMouseCapture="VolumeSlider_LostMouseCapture"/>
+
+                            <!-- High Volume Indicator Icon (Right) -->
+                            <Path Grid.Column="2"
+                                  Data="{StaticResource SpeakerHighIconGeometry}"
+                                  Fill="{DynamicResource IslandSecondaryTextBrush}"
+                                  Width="13"
+                                  Height="13"
+                                  Margin="8,0,0,0"
+                                  Stretch="Uniform"
+                                  VerticalAlignment="Center"/>
                         </Grid>
                     </Grid>
 

@@ -263,6 +263,26 @@ namespace DynamicIsland
                     viewModel.TestNotificationCommand.Execute(null);
                     Assert(!viewModel.IsNotificationActive, "Notification banner suppressed when disabled in settings");
 
+                    // 11. Test Media Volume Slider & Mute Toggle
+                    int savedVol = viewModel.VolumePercent;
+                    bool savedMuted = viewModel.IsMuted;
+
+                    viewModel.SetVolume(72);
+                    Assert(viewModel.VolumePercent == 72, "VolumePercent updated to 72");
+                    Assert(viewModel.VolumeTooltip.Contains("72%"), "VolumeTooltip reflects 72%");
+                    Assert(viewModel.VolumeIconGeometry != null, "VolumeIconGeometry is present");
+
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(viewModel.IsMuted, "IsMuted is true after ToggleMuteCommand");
+                    Assert(viewModel.VolumeTooltip.Contains("Muted"), "VolumeTooltip reflects Muted state");
+
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(!viewModel.IsMuted, "IsMuted is false after second ToggleMuteCommand");
+
+                    // Restore initial volume
+                    viewModel.SetVolume(savedVol);
+                    if (savedMuted) viewModel.ToggleMuteCommand.Execute(null);
+
                     // Reset back to enabled & digital clock
                     settingsService.Settings.IsNotificationBannerEnabled = true;
                     settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.DigitalClock;

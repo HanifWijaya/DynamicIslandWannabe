@@ -30,6 +30,11 @@ namespace DynamicIsland.ViewModels
         private readonly ISystemMonitorService _systemMonitorService;
         private readonly IWeatherService _weatherService;
         private readonly IWindowsNotificationService _notificationService;
+        private readonly AudioEndpointService _audioService;
+
+        private int _volumePercent = 50;
+        private bool _isMuted;
+        private bool _isDraggingVolume;
 
         private WindowsNotification? _activeNotification;
 
@@ -312,6 +317,75 @@ namespace DynamicIsland.ViewModels
         public ICommand SwitchToLauncherTrayCommand { get; }
         public ICommand ToggleLauncherTrayCommand { get; }
         public ICommand SwitchToIdleCommand { get; }
+        public ICommand ToggleMuteCommand { get; }
+
+        public AudioEndpointService AudioService => _audioService;
+
+        public int VolumePercent
+        {
+            get => _volumePercent;
+            set
+            {
+                int clamped = Math.Clamp(value, 0, 100);
+                if (SetProperty(ref _volumePercent, clamped))
+                {
+                    _audioService.SetVolume(clamped);
+                    if (_isMuted && clamped > 0)
+                    {
+                        _isMuted = false;
+                        _audioService.SetMute(false);
+                        OnPropertyChanged(nameof(IsMuted));
+                    }
+                    OnPropertyChanged(nameof(VolumeTooltip));
+                    OnPropertyChanged(nameof(VolumeIconGeometry));
+                }
+            }
+        }
+
+        public bool IsMuted
+        {
+            get => _isMuted;
+            private set
+            {
+                if (SetProperty(ref _isMuted, value))
+                {
+                    OnPropertyChanged(nameof(VolumeTooltip));
+                    OnPropertyChanged(nameof(VolumeIconGeometry));
+                }
+            }
+        }
+
+        public bool IsDraggingVolume
+        {
+            get => _isDraggingVolume;
+            set => _isDraggingVolume = value;
+        }
+
+        public string VolumeTooltip => IsMuted ? $"Volume: Muted ({VolumePercent}%)" : $"Volume: {VolumePercent}%";
+
+        public Geometry VolumeIconGeometry
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Geometry.Empty;
+
+                string key = (IsMuted || VolumePercent == 0)
+                    ? "SpeakerMuteIconGeometry"
+                    : VolumePercent <= 33
+                        ? "SpeakerLowIconGeometry"
+                        : VolumePercent <= 66
+                            ? "SpeakerMediumIconGeometry"
+                            : "SpeakerHighIconGeometry";
+
+                return app.Resources.Contains(key) ? (Geometry)app.Resources[key] : Geometry.Empty;
+            }
+        }
+
+        public void SetVolume(int percent)
+        {
+            VolumePercent = percent;
+        }
 
         public ISystemMonitorService SystemMonitorService => _systemMonitorService;
         public IWeatherService WeatherService => _weatherService;
@@ -587,7 +661,8 @@ namespace DynamicIsland.ViewModels
             IFocusTimerService? timerService = null,
             ISystemMonitorService? systemMonitorService = null,
             IWeatherService? weatherService = null,
-            IWindowsNotificationService? notificationService = null)
+            IWindowsNotificationService? notificationService = null,
+            AudioEndpointService? audioService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
@@ -596,6 +671,30 @@ namespace DynamicIsland.ViewModels
             _systemMonitorService = systemMonitorService ?? new SystemMonitorService();
             _weatherService = weatherService ?? new WeatherService();
             _notificationService = notificationService ?? new WindowsNotificationService();
+            _audioService = audioService ?? new AudioEndpointService();
+
+            var (initVol, initMuted) = _audioService.GetCurrentVolume();
+            _volumePercent = initVol;
+            _isMuted = initMuted;
+
+            _audioService.VolumeChanged += (_, e) => RunOnUIThread(() =>
+            {
+                if (!_isDraggingVolume)
+                {
+                    bool volChanged = _volumePercent != e.VolumePercent;
+                    bool muteChanged = _isMuted != e.IsMuted;
+
+                    if (volChanged || muteChanged)
+                    {
+                        _volumePercent = e.VolumePercent;
+                        _isMuted = e.IsMuted;
+                        if (volChanged) OnPropertyChanged(nameof(VolumePercent));
+                        if (muteChanged) OnPropertyChanged(nameof(IsMuted));
+                        OnPropertyChanged(nameof(VolumeTooltip));
+                        OnPropertyChanged(nameof(VolumeIconGeometry));
+                    }
+                }
+            });
 
             _settingsService.SettingsChanged += (_, _) => RunOnUIThread(() =>
             {
@@ -849,6 +948,18 @@ namespace DynamicIsland.ViewModels
             SwitchToIdleCommand = new RelayCommand(() =>
             {
                 CurrentViewMode = ActiveViewMode.Idle;
+            });
+
+            ToggleMuteCommand = new RelayCommand(() =>
+            {
+                _audioService.ToggleMute();
+                var (v, m) = _audioService.GetCurrentVolume();
+                _volumePercent = v;
+                _isMuted = m;
+                OnPropertyChanged(nameof(VolumePercent));
+                OnPropertyChanged(nameof(IsMuted));
+                OnPropertyChanged(nameof(VolumeTooltip));
+                OnPropertyChanged(nameof(VolumeIconGeometry));
             });
 
             ToggleLauncherTrayCommand = new RelayCommand(() =>
