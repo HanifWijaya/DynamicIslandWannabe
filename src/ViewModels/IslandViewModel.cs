@@ -6,16 +6,26 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using DynamicIsland.Helpers;
 using DynamicIsland.Models;
 using DynamicIsland.Services;
 
 namespace DynamicIsland.ViewModels
 {
+    public enum ActiveViewMode
+    {
+        Auto = 0,
+        NowPlaying = 1,
+        Pomodoro = 2,
+        LauncherTray = 3
+    }
+
     public class IslandViewModel : ViewModelBase
     {
         private readonly ISpotifyMediaService _mediaService;
         private readonly ILyricsService _lyricsService;
         private readonly ISettingsService _settingsService;
+        private readonly IFocusTimerService _timerService;
 
         private MediaTrackInfo? _currentTrack;
         private bool _isPlaying;
@@ -33,6 +43,8 @@ namespace DynamicIsland.ViewModels
         private string _idleTimeText = DateTime.Now.ToString("HH:mm");
         private string _idleDateTooltip = DateTime.Now.ToString("dddd, dd MMMM yyyy");
         private string _idleShortDateText = DateTime.Now.ToString("dd MMM").ToUpperInvariant();
+        private bool _lastDualActive;
+        private bool _lastPomodoroViewActive;
 
         public string IdleTimeText
         {
@@ -55,7 +67,7 @@ namespace DynamicIsland.ViewModels
         public MediaTrackInfo? CurrentTrack
         {
             get => _currentTrack;
-            private set
+            internal set
             {
                 if (SetProperty(ref _currentTrack, value))
                 {
@@ -107,6 +119,7 @@ namespace DynamicIsland.ViewModels
                     {
                         CurrentState = IslandState.Compact;
                     }
+                    OnPropertyChanged(nameof(IsDualActive));
                 }
             }
         }
@@ -136,7 +149,7 @@ namespace DynamicIsland.ViewModels
         public SongLyrics? CurrentLyrics
         {
             get => _currentLyrics;
-            private set => SetProperty(ref _currentLyrics, value);
+            internal set => SetProperty(ref _currentLyrics, value);
         }
 
         public int ActiveLyricIndex
@@ -194,6 +207,10 @@ namespace DynamicIsland.ViewModels
             get => _isSeeking;
             set
             {
+                if (value && !_isSeeking)
+                {
+                    _seekProgress = ProgressPercentage;
+                }
                 if (SetProperty(ref _isSeeking, value))
                 {
                     if (!_isSeeking)
@@ -203,22 +220,6 @@ namespace DynamicIsland.ViewModels
                     }
                 }
             }
-        }
-
-        private static readonly SolidColorBrush BrushShuffleOff;
-        private static readonly SolidColorBrush BrushShuffleRandom;
-        private static readonly SolidColorBrush BrushShuffleSmart;
-
-        static IslandViewModel()
-        {
-            BrushShuffleOff = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
-            BrushShuffleOff.Freeze();
-
-            BrushShuffleRandom = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            BrushShuffleRandom.Freeze();
-
-            BrushShuffleSmart = new SolidColorBrush(Color.FromRgb(0x1E, 0xD7, 0x60));
-            BrushShuffleSmart.Freeze();
         }
 
         public ShuffleMode CurrentShuffleMode
@@ -245,14 +246,34 @@ namespace DynamicIsland.ViewModels
             _ => "Shuffle: Off"
         };
 
-        public SolidColorBrush ShuffleIconBrush => CurrentShuffleMode switch
+        public Brush ShuffleIconBrush
         {
-            ShuffleMode.Random => BrushShuffleRandom,
-            ShuffleMode.Smart => BrushShuffleSmart,
-            _ => BrushShuffleOff
-        };
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Brushes.White;
 
-        public SolidColorBrush LyricsIconBrush => IsLyricsModeActive ? BrushShuffleSmart : BrushShuffleOff;
+                return CurrentShuffleMode switch
+                {
+                    ShuffleMode.Random => (Brush)app.Resources["IslandAccentBrush"],
+                    ShuffleMode.Smart => (Brush)app.Resources["IslandAccentBrush"],
+                    _ => (Brush)app.Resources["IslandMutedTextBrush"]
+                };
+            }
+        }
+
+        public Brush LyricsIconBrush
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Brushes.White;
+
+                return IsLyricsModeActive
+                    ? (Brush)app.Resources["IslandAccentBrush"]
+                    : (Brush)app.Resources["IslandMutedTextBrush"];
+            }
+        }
 
         public ICommand TogglePlayPauseCommand { get; }
         public ICommand NextCommand { get; }
@@ -262,13 +283,327 @@ namespace DynamicIsland.ViewModels
         public ICommand ExpandCommand { get; }
         public ICommand CollapseCommand { get; }
         public ICommand CloseAppCommand { get; }
+        public ICommand OpenActiveMediaAppCommand { get; }
 
-        public IslandViewModel(ISpotifyMediaService mediaService, ILyricsService? lyricsService = null, ISettingsService? settingsService = null)
+        public ICommand StartFocusTimerCommand { get; }
+        public ICommand StartStopwatchCommand { get; }
+        public ICommand ToggleTimerCommand { get; }
+        public ICommand AddTimerMinuteCommand { get; }
+        public ICommand AddTimerMinutesCommand { get; }
+        public ICommand AddTimerSecondsCommand { get; }
+        public ICommand SetCustomDurationCommand { get; }
+        public ICommand ToggleCustomTimeEditorCommand { get; }
+        public ICommand StepCustomMinutesCommand { get; }
+        public ICommand StepCustomSecondsCommand { get; }
+        public ICommand ApplyCustomDurationCommand { get; }
+        public ICommand ResetTimerCommand { get; }
+        public ICommand DismissTimerCommand { get; }
+
+        public ICommand SwitchToNowPlayingCommand { get; }
+        public ICommand SwitchToPomodoroCommand { get; }
+        public ICommand SwitchToLauncherTrayCommand { get; }
+        public ICommand ToggleLauncherTrayCommand { get; }
+
+        public bool IsDualActive => (_settingsService?.Settings?.IsDualActivityEnabled ?? true) && _timerService.IsActive;
+        public bool IsTimerActive => _timerService.IsActive;
+        public bool IsTimerRunning => _timerService.IsRunning;
+        public bool IsTimerFinished => _timerService.IsFinished;
+        public string TimerDisplayTime => IsTimerFinished ? "Time's up!" : _timerService.FormattedTime;
+        public string PomodoroCapsuleLabel => IsTimerFinished ? "Time's up!" : "Timer";
+        public double TimerProgress => _timerService.Progress;
+        public double TimerRemainingFraction => _timerService.RemainingFraction;
+        public Geometry TimerRingArcGeometry => GetProgressArcGeometry(_timerService.RemainingFraction, 20.0, 2.5);
+        public IFocusTimerService TimerService => _timerService;
+
+        private int _customTimeMinutes = 25;
+        public int CustomTimeMinutes
+        {
+            get => _customTimeMinutes;
+            set
+            {
+                if (_customTimeMinutes != value)
+                {
+                    _customTimeMinutes = Math.Clamp(value, 0, 99);
+                    OnPropertyChanged(nameof(CustomTimeMinutes));
+                }
+            }
+        }
+
+        private int _customTimeSeconds = 0;
+        public int CustomTimeSeconds
+        {
+            get => _customTimeSeconds;
+            set
+            {
+                if (_customTimeSeconds != value)
+                {
+                    _customTimeSeconds = Math.Clamp(value, 0, 59);
+                    OnPropertyChanged(nameof(CustomTimeSeconds));
+                }
+            }
+        }
+
+        private bool _isCustomTimeEditorOpen;
+        public bool IsCustomTimeEditorOpen
+        {
+            get => _isCustomTimeEditorOpen;
+            set
+            {
+                if (_isCustomTimeEditorOpen != value)
+                {
+                    _isCustomTimeEditorOpen = value;
+                    OnPropertyChanged(nameof(IsCustomTimeEditorOpen));
+                }
+            }
+        }
+
+        public static Geometry GetProgressArcGeometry(double fraction, double size = 20.0, double thickness = 2.4)
+        {
+            if (fraction <= 0.005)
+            {
+                return Geometry.Empty;
+            }
+
+            double cx = size / 2.0;
+            double cy = size / 2.0;
+            double r = (size - thickness) / 2.0;
+
+            if (fraction >= 0.999)
+            {
+                var full = new EllipseGeometry(new Point(cx, cy), r, r);
+                full.Freeze();
+                return full;
+            }
+
+            double angleDeg = Math.Clamp(fraction * 360.0, 0.5, 359.5);
+            double startAngleRad = -Math.PI / 2.0; // 12 o'clock (-90 degrees)
+            double endAngleRad = startAngleRad + (angleDeg * Math.PI / 180.0);
+
+            Point startPoint = new Point(cx + r * Math.Cos(startAngleRad), cy + r * Math.Sin(startAngleRad));
+            Point endPoint = new Point(cx + r * Math.Cos(endAngleRad), cy + r * Math.Sin(endAngleRad));
+
+            bool isLargeArc = angleDeg > 180.0;
+
+            var figure = new PathFigure
+            {
+                StartPoint = startPoint,
+                IsClosed = false
+            };
+            figure.Segments.Add(new ArcSegment(endPoint, new Size(r, r), 0, isLargeArc, SweepDirection.Clockwise, true));
+
+            var geometry = new PathGeometry();
+            geometry.Figures.Add(figure);
+            geometry.Freeze();
+            return geometry;
+        }
+
+        public int CustomTimerMinutes
+        {
+            get => _timerService.CustomDurationMinutes;
+            set
+            {
+                _timerService.CustomDurationMinutes = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public string TimerStatusText
+        {
+            get
+            {
+                if (_timerService.IsFinished) return "Time's Up!";
+                if (_timerService.IsRunning) return "Focusing";
+                if (_timerService.IsActive)
+                {
+                    return _timerService.Remaining < _timerService.TotalDuration ? "Paused" : "Ready";
+                }
+                return "Ready";
+            }
+        }
+
+        private ActiveViewMode _currentViewMode = ActiveViewMode.Auto;
+        public ActiveViewMode CurrentViewMode
+        {
+            get => _currentViewMode;
+            set
+            {
+                if (SetProperty(ref _currentViewMode, value))
+                {
+                    OnPropertyChanged(nameof(IsLauncherTrayActive));
+                    OnPropertyChanged(nameof(IsPomodoroViewActive));
+                    OnPropertyChanged(nameof(IsNowPlayingViewActive));
+                }
+            }
+        }
+
+        public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray;
+        public bool IsPomodoroViewActive => _currentViewMode == ActiveViewMode.Pomodoro ||
+                                            (_currentViewMode == ActiveViewMode.Auto && _timerService.IsActive && !HasActiveTrack);
+        public bool IsNowPlayingViewActive => (_currentViewMode == ActiveViewMode.NowPlaying && HasActiveTrack) ||
+                                              (_currentViewMode == ActiveViewMode.Auto && HasActiveTrack);
+
+        private static readonly SolidColorBrush SpotifyGreenBrush = new(Color.FromRgb(0x1D, 0xB9, 0x54));
+        private static readonly SolidColorBrush AppleMusicPinkBrush = new(Color.FromRgb(0xFA, 0x2D, 0x48));
+        private static readonly SolidColorBrush YouTubeRedBrush = new(Color.FromRgb(0xFF, 0x00, 0x00));
+        private static readonly SolidColorBrush BrowserBlueBrush = new(Color.FromRgb(0x42, 0x85, 0xF4));
+        private static readonly SolidColorBrush VlcOrangeBrush = new(Color.FromRgb(0xFF, 0x88, 0x00));
+
+        private static readonly SolidColorBrush SpotifyBgBrush = new(Color.FromArgb(0x28, 0x1D, 0xB9, 0x54));
+        private static readonly SolidColorBrush AppleMusicBgBrush = new(Color.FromArgb(0x28, 0xFA, 0x2D, 0x48));
+        private static readonly SolidColorBrush YouTubeBgBrush = new(Color.FromArgb(0x28, 0xFF, 0x00, 0x00));
+        private static readonly SolidColorBrush BrowserBgBrush = new(Color.FromArgb(0x28, 0x42, 0x85, 0xF4));
+        private static readonly SolidColorBrush VlcBgBrush = new(Color.FromArgb(0x28, 0xFF, 0x88, 0x00));
+        private static readonly SolidColorBrush DefaultAppBgBrush = new(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+
+        static IslandViewModel()
+        {
+            SpotifyGreenBrush.Freeze();
+            AppleMusicPinkBrush.Freeze();
+            YouTubeRedBrush.Freeze();
+            BrowserBlueBrush.Freeze();
+            VlcOrangeBrush.Freeze();
+
+            SpotifyBgBrush.Freeze();
+            AppleMusicBgBrush.Freeze();
+            YouTubeBgBrush.Freeze();
+            BrowserBgBrush.Freeze();
+            VlcBgBrush.Freeze();
+            DefaultAppBgBrush.Freeze();
+        }
+
+        public string SourceAppName => !string.IsNullOrWhiteSpace(CurrentTrack?.AppDisplayName)
+            ? CurrentTrack.AppDisplayName
+            : "Spotify";
+
+        public string OpenActiveAppText => $"Open {SourceAppName}";
+
+        public string OpenActiveAppToolTip => $"Open {SourceAppName} / Controls";
+
+        public Geometry SourceAppBadgeGeometry
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Geometry.Empty;
+
+                var type = CurrentTrack?.SourceType ?? MediaSourceType.Spotify;
+                return type switch
+                {
+                    MediaSourceType.Spotify => (Geometry)app.Resources["SpotifyIconGeometry"],
+                    MediaSourceType.AppleMusic => (Geometry)app.Resources["AppleMusicIconGeometry"],
+                    MediaSourceType.YouTube => (Geometry)app.Resources["YouTubeIconGeometry"],
+                    MediaSourceType.Browser => (Geometry)app.Resources["GlobeBrowserIconGeometry"],
+                    MediaSourceType.Vlc or MediaSourceType.MediaPlayer or _ => (Geometry)app.Resources["GenericMusicIconGeometry"]
+                };
+            }
+        }
+
+        public Brush SourceAppBadgeBrush
+        {
+            get
+            {
+                var type = CurrentTrack?.SourceType ?? MediaSourceType.Spotify;
+                return type switch
+                {
+                    MediaSourceType.Spotify => SpotifyGreenBrush,
+                    MediaSourceType.AppleMusic => AppleMusicPinkBrush,
+                    MediaSourceType.YouTube => YouTubeRedBrush,
+                    MediaSourceType.Browser => BrowserBlueBrush,
+                    MediaSourceType.Vlc => VlcOrangeBrush,
+                    _ => (Brush)(Application.Current?.Resources["IslandAccentBrush"] ?? Brushes.White)
+                };
+            }
+        }
+
+        public Brush SourceAppBadgeBackground
+        {
+            get
+            {
+                var type = CurrentTrack?.SourceType ?? MediaSourceType.Spotify;
+                return type switch
+                {
+                    MediaSourceType.Spotify => SpotifyBgBrush,
+                    MediaSourceType.AppleMusic => AppleMusicBgBrush,
+                    MediaSourceType.YouTube => YouTubeBgBrush,
+                    MediaSourceType.Browser => BrowserBgBrush,
+                    MediaSourceType.Vlc => VlcBgBrush,
+                    _ => DefaultAppBgBrush
+                };
+            }
+        }
+
+        public IslandViewModel(
+            ISpotifyMediaService mediaService, 
+            ILyricsService? lyricsService = null, 
+            ISettingsService? settingsService = null,
+            IFocusTimerService? timerService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
             _settingsService = settingsService ?? new SettingsService();
-            _settingsService.SettingsChanged += (_, _) => RunOnUIThread(UpdateIdleClock);
+            _timerService = timerService ?? new FocusTimerService();
+
+            _settingsService.SettingsChanged += (_, _) => RunOnUIThread(() =>
+            {
+                UpdateIdleClock();
+                OnPropertyChanged(nameof(IsDualActive));
+            });
+
+            _timerService.Tick += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(TimerDisplayTime));
+                OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerRemainingFraction));
+                OnPropertyChanged(nameof(TimerRingArcGeometry));
+                OnPropertyChanged(nameof(TimerStatusText));
+            });
+
+            _timerService.StateChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IsTimerActive));
+                OnPropertyChanged(nameof(IsTimerRunning));
+                OnPropertyChanged(nameof(IsTimerFinished));
+                OnPropertyChanged(nameof(TimerDisplayTime));
+                OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerRemainingFraction));
+                OnPropertyChanged(nameof(TimerRingArcGeometry));
+                OnPropertyChanged(nameof(TimerStatusText));
+                OnPropertyChanged(nameof(PomodoroCapsuleLabel));
+
+                bool dual = IsDualActive;
+                if (dual != _lastDualActive)
+                {
+                    _lastDualActive = dual;
+                    OnPropertyChanged(nameof(IsDualActive));
+                }
+
+                bool pomo = IsPomodoroViewActive;
+                if (pomo != _lastPomodoroViewActive)
+                {
+                    _lastPomodoroViewActive = pomo;
+                    OnPropertyChanged(nameof(IsPomodoroViewActive));
+                }
+            });
+
+            _timerService.Finished += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IsTimerFinished));
+                OnPropertyChanged(nameof(IsTimerRunning));
+                OnPropertyChanged(nameof(TimerProgress));
+                OnPropertyChanged(nameof(TimerRemainingFraction));
+                OnPropertyChanged(nameof(TimerRingArcGeometry));
+                OnPropertyChanged(nameof(TimerStatusText));
+                OnPropertyChanged(nameof(IsPomodoroViewActive));
+                OnPropertyChanged(nameof(PomodoroCapsuleLabel));
+            });
+
+            ThemeService.ThemeChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(ShuffleIconBrush));
+                OnPropertyChanged(nameof(LyricsIconBrush));
+                OnPropertyChanged(nameof(SourceAppBadgeBrush));
+                OnPropertyChanged(nameof(SourceAppBadgeBackground));
+            });
 
             TogglePlayPauseCommand = new RelayCommand(async () => await _mediaService.TogglePlayPauseAsync());
             NextCommand = new RelayCommand(async () => await _mediaService.NextAsync());
@@ -277,6 +612,147 @@ namespace DynamicIsland.ViewModels
             ToggleLyricsCommand = new RelayCommand(() =>
             {
                 IsLyricsModeActive = !IsLyricsModeActive;
+            });
+
+            OpenActiveMediaAppCommand = new RelayCommand(async () => await _mediaService.OpenActiveMediaAppAsync());
+
+            StartFocusTimerCommand = new RelayCommand(param =>
+            {
+                int mins = 25;
+                if (param is int i) mins = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
+                _timerService.StartCountdown(TimeSpan.FromMinutes(mins));
+            });
+
+            SetCustomDurationCommand = new RelayCommand(param =>
+            {
+                if (param is int i)
+                {
+                    _timerService.SetDuration(TimeSpan.FromMinutes(i));
+                }
+                else if (param is string s)
+                {
+                    if (s.EndsWith("s", StringComparison.OrdinalIgnoreCase) && int.TryParse(s.TrimEnd('s', 'S'), out int secs))
+                    {
+                        _timerService.SetDuration(TimeSpan.FromSeconds(secs));
+                    }
+                    else if (int.TryParse(s, out int parsed))
+                    {
+                        _timerService.SetDuration(TimeSpan.FromMinutes(parsed));
+                    }
+                }
+            });
+
+            AddTimerSecondsCommand = new RelayCommand(param =>
+            {
+                int secs = 15;
+                if (param is int i) secs = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) secs = parsed;
+                _timerService.AddSeconds(secs);
+            });
+
+            ToggleCustomTimeEditorCommand = new RelayCommand(() =>
+            {
+                if (!IsCustomTimeEditorOpen)
+                {
+                    var cur = _timerService.Remaining;
+                    if (cur <= TimeSpan.Zero) cur = _timerService.TotalDuration;
+                    if (cur <= TimeSpan.Zero) cur = TimeSpan.FromMinutes(25);
+                    CustomTimeMinutes = (int)cur.TotalMinutes;
+                    CustomTimeSeconds = cur.Seconds;
+                }
+                IsCustomTimeEditorOpen = !IsCustomTimeEditorOpen;
+            });
+
+            StepCustomMinutesCommand = new RelayCommand(param =>
+            {
+                int delta = 1;
+                if (param is int i) delta = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) delta = parsed;
+                CustomTimeMinutes = Math.Clamp(CustomTimeMinutes + delta, 0, 99);
+            });
+
+            StepCustomSecondsCommand = new RelayCommand(param =>
+            {
+                int delta = 5;
+                if (param is int i) delta = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) delta = parsed;
+                int newSec = CustomTimeSeconds + delta;
+                if (newSec >= 60)
+                {
+                    newSec -= 60;
+                    CustomTimeMinutes = Math.Clamp(CustomTimeMinutes + 1, 0, 99);
+                }
+                else if (newSec < 0)
+                {
+                    if (CustomTimeMinutes > 0)
+                    {
+                        newSec += 60;
+                        CustomTimeMinutes = Math.Clamp(CustomTimeMinutes - 1, 0, 99);
+                    }
+                    else
+                    {
+                        newSec = 0;
+                    }
+                }
+                CustomTimeSeconds = newSec;
+            });
+
+            ApplyCustomDurationCommand = new RelayCommand(() =>
+            {
+                var duration = TimeSpan.FromMinutes(CustomTimeMinutes) + TimeSpan.FromSeconds(CustomTimeSeconds);
+                if (duration < TimeSpan.FromSeconds(5)) duration = TimeSpan.FromSeconds(5);
+                _timerService.SetDuration(duration);
+                IsCustomTimeEditorOpen = false;
+            });
+
+            StartStopwatchCommand = new RelayCommand(() => _timerService.StartStopwatch());
+            ToggleTimerCommand = new RelayCommand(() => _timerService.TogglePlayPause());
+            AddTimerMinuteCommand = new RelayCommand(() => _timerService.AddMinutes(1));
+            AddTimerMinutesCommand = new RelayCommand(param =>
+            {
+                int mins = 1;
+                if (param is int i) mins = i;
+                else if (param is string s && int.TryParse(s, out int parsed)) mins = parsed;
+                _timerService.AddMinutes(mins);
+            });
+            ResetTimerCommand = new RelayCommand(() =>
+            {
+                _timerService.Reset();
+                IsCustomTimeEditorOpen = false;
+            });
+            DismissTimerCommand = new RelayCommand(() =>
+            {
+                _timerService.Stop();
+                if (CurrentViewMode == ActiveViewMode.Pomodoro)
+                {
+                    CurrentViewMode = ActiveViewMode.Auto;
+                }
+            });
+
+            SwitchToNowPlayingCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.NowPlaying;
+            });
+
+            SwitchToPomodoroCommand = new RelayCommand(() =>
+            {
+                if (!_timerService.IsActive || _timerService.IsFinished)
+                {
+                    int mins = _timerService.CustomDurationMinutes > 0 ? _timerService.CustomDurationMinutes : 25;
+                    _timerService.SetDuration(TimeSpan.FromMinutes(mins));
+                }
+                CurrentViewMode = ActiveViewMode.Pomodoro;
+            });
+
+            SwitchToLauncherTrayCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.LauncherTray;
+            });
+
+            ToggleLauncherTrayCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = CurrentViewMode == ActiveViewMode.LauncherTray ? ActiveViewMode.Auto : ActiveViewMode.LauncherTray;
             });
 
             ExpandCommand = new RelayCommand(() =>
@@ -365,6 +841,9 @@ namespace DynamicIsland.ViewModels
             {
                 double targetSeconds = CurrentTrack.Duration.TotalSeconds * (percentage / 100.0);
                 var targetTime = TimeSpan.FromSeconds(targetSeconds);
+                CurrentTrack.Position = targetTime;
+                _seekProgress = percentage;
+                OnPropertyChanged(nameof(FormattedPosition));
                 await _mediaService.SeekAsync(targetTime);
             }
         }
@@ -400,6 +879,12 @@ namespace DynamicIsland.ViewModels
                 IsPlaying = track.IsPlaying;
                 OnPropertyChanged(nameof(FormattedPosition));
                 OnPropertyChanged(nameof(FormattedDuration));
+                OnPropertyChanged(nameof(SourceAppName));
+                OnPropertyChanged(nameof(OpenActiveAppText));
+                OnPropertyChanged(nameof(OpenActiveAppToolTip));
+                OnPropertyChanged(nameof(SourceAppBadgeGeometry));
+                OnPropertyChanged(nameof(SourceAppBadgeBrush));
+                OnPropertyChanged(nameof(SourceAppBadgeBackground));
                 if (!_isSeeking)
                 {
                     OnPropertyChanged(nameof(ProgressPercentage));
@@ -514,6 +999,7 @@ namespace DynamicIsland.ViewModels
                         CurrentLyrics = null;
                         LyricsStatusText = "No lyrics found";
                     }
+                    MemoryHelper.TrimMemoryAsync(300);
                 });
             }, token);
         }

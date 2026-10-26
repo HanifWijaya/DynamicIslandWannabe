@@ -6,14 +6,19 @@
         xmlns:viewmodels="clr-namespace:DynamicIsland.ViewModels"
         mc:Ignorable="d"
         Title="Dynamic Island - Settings"
-        Width="520"
-        Height="620"
+        Width="540"
+        Height="690"
+        MinHeight="580"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
         FontFamily="{StaticResource AppFontFamily}">
+
+    <Window.InputBindings>
+        <KeyBinding Modifiers="Control" Key="S" Command="{Binding SaveCommand}"/>
+    </Window.InputBindings>
 
     <Window.Resources>
         <!-- Modern ScrollViewer Style -->
@@ -80,10 +85,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#1DB954"/>
-                                <Setter TargetName="Border" Property="Background" Value="#221DB954"/>
-                                <Setter TargetName="DotBorder" Property="BorderBrush" Value="#1DB954"/>
-                                <Setter TargetName="Dot" Property="Fill" Value="#1DB954"/>
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#FFFFFF"/>
+                                <Setter TargetName="Border" Property="Background" Value="#22FFFFFF"/>
+                                <Setter TargetName="DotBorder" Property="BorderBrush" Value="#FFFFFF"/>
+                                <Setter TargetName="Dot" Property="Fill" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Border" Property="Background" Value="#282830"/>
@@ -108,13 +113,12 @@
 
         <Grid Margin="18">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/> <!-- Title / Header -->
-                <RowDefinition Height="Auto"/> <!-- Mode Selector -->
-                <RowDefinition Height="*"/>    <!-- Apps List & Management -->
-                <RowDefinition Height="Auto"/> <!-- Footer / Actions -->
+                <RowDefinition Height="Auto"/> <!-- Row 0: Title / Header (Pinned) -->
+                <RowDefinition Height="*"/>    <!-- Row 1: Scrollable Settings Body -->
+                <RowDefinition Height="Auto"/> <!-- Row 2: Footer / Actions (Pinned at Bottom) -->
             </Grid.RowDefinitions>
 
-            <!-- Row 0: Header -->
+            <!-- Row 0: Header (Pinned) -->
             <Grid Grid.Row="0" Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -122,8 +126,8 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Green Dot Accent -->
-                    <Ellipse Width="10" Height="10" Fill="#1DB954" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <!-- Accent Dot -->
+                    <Ellipse Width="10" Height="10" Fill="#FFFFFF" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <TextBlock Text="Dynamic Island Settings"
                                Foreground="#FFFFFF"
                                FontSize="16"
@@ -157,257 +161,396 @@
                 </Button>
             </Grid>
 
-            <!-- Row 1: Overlay Mode Selector -->
-            <StackPanel Grid.Row="1" Margin="0,0,0,14">
-                <TextBlock Text="OVERLAY VISIBILITY MODE"
-                           Foreground="#888892"
-                           FontSize="10.5"
-                           FontWeight="SemiBold"
-                           Margin="2,0,0,6"/>
-
-                <RadioButton Style="{StaticResource ModernModeRadioStyle}"
-                             IsChecked="{Binding IsAllApps}">
-                    <StackPanel>
-                        <TextBlock Text="🌐 All Applications (Default)" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                        <TextBlock Text="Always show Dynamic Island across any desktop window" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </RadioButton>
-
-                <RadioButton Style="{StaticResource ModernModeRadioStyle}"
-                             IsChecked="{Binding IsWhitelist}">
-                    <StackPanel>
-                        <TextBlock Text="🎯 Only on Selected Apps (Whitelist)" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                        <TextBlock Text="Only display island when one of the checked applications below is in focus" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </RadioButton>
-
-                <RadioButton Style="{StaticResource ModernModeRadioStyle}"
-                             IsChecked="{Binding IsBlacklist}">
-                    <StackPanel>
-                        <TextBlock Text="🚫 Hide on Selected Apps (Blacklist)" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                        <TextBlock Text="Display island everywhere EXCEPT when checked applications are active" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </RadioButton>
-
-                <!-- Auto-fade on Exclusive Fullscreen Checkbox -->
-                <CheckBox IsChecked="{Binding AutoFadeFullscreen}"
-                          Margin="4,10,0,0"
-                          Cursor="Hand">
-                    <StackPanel Margin="6,-1,0,0">
-                        <TextBlock Text="Auto-hide in Exclusive Fullscreen (Games, F11)"
-                                   Foreground="#DDDDDF"
-                                   FontSize="11.5"
-                                   FontWeight="Medium"/>
-                        <TextBlock Text="Temporarily hide island only when a true borderless fullscreen game or video is active"
-                                   Foreground="#888892"
-                                   FontSize="10"
-                                   Margin="0,1,0,0"/>
-                    </StackPanel>
-                </CheckBox>
-
-                <!-- Clock Format (12-Hour vs 24-Hour) Checkbox -->
-                <CheckBox IsChecked="{Binding Use24HourClock}"
-                          Margin="4,10,0,0"
-                          Cursor="Hand">
-                    <StackPanel Margin="6,-1,0,0">
-                        <TextBlock Text="Gunakan Format Waktu 24 Jam (24-Hour Clock)"
-                                   Foreground="#DDDDDF"
-                                   FontSize="11.5"
-                                   FontWeight="Medium"/>
-                        <TextBlock Text="Centang untuk format 24 jam (misal 19:05), atau hilangkan centang untuk 12 jam (misal 7:05 PM)"
-                                   Foreground="#888892"
-                                   FontSize="10"
-                                   Margin="0,1,0,0"/>
-                    </StackPanel>
-                </CheckBox>
-            </StackPanel>
-
-            <!-- Row 2: Target Applications -->
-            <Grid Grid.Row="2" Margin="0,0,0,12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- Section Header + Refresh Button -->
-                <Grid Grid.Row="0" Margin="2,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Text="TARGET APPLICATIONS LIST"
+            <!-- Row 1: Scrollable Settings Content -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,0,6,0">
+                <StackPanel Margin="0,0,0,8">
+                    <!-- Section: Overlay Mode Selector -->
+                    <TextBlock Text="OVERLAY VISIBILITY MODE"
                                Foreground="#888892"
                                FontSize="10.5"
                                FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
-                    <Button Grid.Column="1"
-                            Command="{Binding RefreshCommand}"
-                            Content="↻ Refresh Running Apps"
-                            FontSize="11"
-                            Foreground="#1DB954"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Cursor="Hand"/>
-                </Grid>
+                               Margin="2,0,0,6"/>
 
-                <!-- Search Box & Custom Process Input -->
-                <Grid Grid.Row="1" Margin="0,0,0,8">
+                    <RadioButton Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsAllApps}">
+                        <StackPanel>
+                            <TextBlock Text="🌐 All Applications (Default)" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <TextBlock Text="Always show Dynamic Island across any desktop window" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsWhitelist}">
+                        <StackPanel>
+                            <TextBlock Text="🎯 Only on Selected Apps (Whitelist)" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <TextBlock Text="Only display island when one of the checked applications below is in focus" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <RadioButton Style="{StaticResource ModernModeRadioStyle}"
+                                 IsChecked="{Binding IsBlacklist}">
+                        <StackPanel>
+                            <TextBlock Text="🚫 Hide on Selected Apps (Blacklist)" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            <TextBlock Text="Display island everywhere EXCEPT when checked applications are active" FontSize="11" Foreground="#9999A5" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </RadioButton>
+
+                    <!-- Section: General Preferences -->
+                    <TextBlock Text="PENGATURAN UMUM &amp; TAMPILAN"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,14,0,6"/>
+
+                    <!-- Auto-fade on Exclusive Fullscreen Checkbox -->
+                    <CheckBox IsChecked="{Binding AutoFadeFullscreen}"
+                              Margin="4,6,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="Auto-hide in Exclusive Fullscreen (Games, F11)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Temporarily hide island only when a true borderless fullscreen game or video is active"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Clock Format (12-Hour vs 24-Hour) Checkbox -->
+                    <CheckBox IsChecked="{Binding Use24HourClock}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="Gunakan Format Waktu 24 Jam (24-Hour Clock)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Centang untuk format 24 jam (misal 19:05), atau hilangkan centang untuk 12 jam (misal 7:05 PM)"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Lock Position Checkbox -->
+                    <CheckBox IsChecked="{Binding IsPositionLocked}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="🔒 Kunci Posisi Island (Lock Position)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Kunci posisi Dynamic Island agar tidak dapat digeser atau dipindahkan secara tidak sengaja"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Low Memory / Eco Mode Checkbox -->
+                    <CheckBox IsChecked="{Binding IsLowMemoryMode}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="⚡ Mode Hemat Memori (Low Memory / Eco Mode)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Nonaktifkan efek blur backdrop &amp; transisi animasi lirik untuk penghematan RAM ekstrem (~3 MB)"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Dual Activity Capsule Mode Checkbox -->
+                    <CheckBox IsChecked="{Binding IsDualActivityEnabled}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="⚡ Mode Dua Aktivitas (Dual Activity Capsule)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Tampilkan hitungan timer/stopwatch bersamaan di dalam kapsul terpadu dengan pemisah elegan"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Section: Visual Themes (Fase 1.5) -->
+                    <TextBlock Text="PILIHAN TEMA (VISUAL THEME)"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,16,0,6"/>
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <RadioButton Grid.Row="0" Grid.Column="0"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsDarkObsidian}"
+                                     Margin="0,2,4,2">
+                            <StackPanel>
+                                <TextBlock Text="🌑 Dark Obsidian" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Hitam pekat elegan dengan aksen putih monokrom" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="0" Grid.Column="1"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsAppleLight}"
+                                     Margin="4,2,0,2">
+                            <StackPanel>
+                                <TextBlock Text="☀️ Apple Light" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Putih mutiara dan teks charcoal" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="1" Grid.Column="0"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsFrostedGlass}"
+                                     Margin="0,2,4,2">
+                            <StackPanel>
+                                <TextBlock Text="💎 Dark Frosted Glass" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Kaca buram gelap dengan diffuse mist &amp; rim kristal" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="1" Grid.Column="1"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsPureGlass}"
+                                     Margin="4,2,0,2">
+                            <StackPanel>
+                                <TextBlock Text="🪟 White Frosted Glass" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Kaca buram putih/terang dengan efek es kristal" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </Grid>
+
+                    <!-- Section: Target Applications List -->
+                    <Grid Margin="0,12,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Section Header + Refresh Button -->
+                        <Grid Grid.Row="0" Margin="2,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="TARGET APPLICATIONS LIST"
+                                       Foreground="#888892"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="1"
+                                    Command="{Binding RefreshCommand}"
+                                    Content="↻ Refresh Running Apps"
+                                    FontSize="11"
+                                    Foreground="#FFFFFF"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Cursor="Hand"/>
+                        </Grid>
+
+                        <!-- Search Box & Custom Process Input -->
+                        <Grid Grid.Row="1" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Background="#1E1E24"
+                                    BorderBrush="#33333D"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Margin="0,0,6,0"
+                                    Padding="8,5">
+                                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Foreground="#FFFFFF"
+                                         FontSize="12"
+                                         CaretBrush="#FFFFFF"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Border Background="#1E1E24"
+                                        BorderBrush="#33333D"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Width="120"
+                                        Margin="0,0,6,0"
+                                        Padding="8,5">
+                                    <TextBox Text="{Binding CustomProcessInput, UpdateSourceTrigger=PropertyChanged}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="#FFFFFF"
+                                             FontSize="12"
+                                             CaretBrush="#FFFFFF"/>
+                                </Border>
+                                <Button Command="{Binding AddCustomCommand}"
+                                        Content="+ Add"
+                                        Background="#2A2A34"
+                                        Foreground="#FFFFFF"
+                                        BorderThickness="0"
+                                        Padding="10,0"
+                                        FontSize="11.5"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Apps Scroll List (Fixed Height inside container) -->
+                        <Border Grid.Row="2"
+                                Background="#19191E"
+                                BorderBrush="#2B2B33"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Height="180"
+                                Padding="4">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding DisplayedApps}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="Transparent" Padding="8,6" CornerRadius="6" Margin="0,1">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Checkbox -->
+                                                    <CheckBox Grid.Column="0"
+                                                              IsChecked="{Binding IsSelected}"
+                                                              VerticalAlignment="Center"
+                                                              Cursor="Hand"
+                                                              Margin="0,0,10,0"/>
+
+                                                    <!-- App Icon -->
+                                                    <Image Grid.Column="1"
+                                                           Source="{Binding Icon}"
+                                                           Width="20"
+                                                           Height="20"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,10,0"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+
+                                                    <!-- Process & Title -->
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding ProcessName}"
+                                                                   Foreground="#FFFFFF"
+                                                                   FontWeight="SemiBold"
+                                                                   FontSize="12"/>
+                                                        <TextBlock Text="{Binding WindowTitle}"
+                                                                   Foreground="#888894"
+                                                                   FontSize="10.5"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Row 2: Pinned Footer Actions (Always 100% visible at the bottom) -->
+            <Border Grid.Row="2"
+                    BorderBrush="#25FFFFFF"
+                    BorderThickness="0,1,0,0"
+                    Padding="0,12,0,0"
+                    Margin="0,8,0,0">
+                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0"
-                            Background="#1E1E24"
-                            BorderBrush="#33333D"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Margin="0,0,6,0"
-                            Padding="8,5">
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 Foreground="#FFFFFF"
-                                 FontSize="12"
-                                 CaretBrush="#FFFFFF"/>
-                    </Border>
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding StatusMessage}"
+                               Foreground="#8E8E98"
+                               FontSize="11.5"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <Border Background="#1E1E24"
-                                BorderBrush="#33333D"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Width="120"
-                                Margin="0,0,6,0"
-                                Padding="8,5">
-                            <TextBox Text="{Binding CustomProcessInput, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Foreground="#FFFFFF"
-                                     FontSize="12"
-                                     CaretBrush="#FFFFFF"/>
-                        </Border>
-                        <Button Command="{Binding AddCustomCommand}"
-                                Content="+ Add"
-                                Background="#2A2A34"
-                                Foreground="#FFFFFF"
+                        <Button Click="CloseButton_Click"
+                                Content="Cancel"
+                                Background="Transparent"
+                                Foreground="#AAAAAF"
                                 BorderThickness="0"
-                                Padding="10,0"
-                                FontSize="11.5"
-                                FontWeight="SemiBold"
-                                Cursor="Hand">
+                                Padding="14,9"
+                                FontSize="12"
+                                Cursor="Hand"
+                                IsCancel="True"
+                                Margin="0,0,8,0"/>
+
+                        <Button Command="{Binding SaveCommand}"
+                                Content="Save &amp; Apply"
+                                Background="#FFFFFF"
+                                Foreground="#000000"
+                                FontWeight="Bold"
+                                BorderThickness="0"
+                                Padding="22,9"
+                                FontSize="12.5"
+                                Cursor="Hand"
+                                IsDefault="True">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                    <Border x:Name="btnBrd"
+                                            CornerRadius="8"
+                                            Background="{TemplateBinding Background}"
+                                            Padding="{TemplateBinding Padding}">
                                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="btnBrd" Property="Background" Value="#E0E0E6"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="btnBrd" Property="Background" Value="#C0C0C8"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
                     </StackPanel>
                 </Grid>
-
-                <!-- Apps Scroll List -->
-                <Border Grid.Row="2"
-                        Background="#19191E"
-                        BorderBrush="#2B2B33"
-                        BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="4">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding DisplayedApps}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="Transparent" Padding="8,6" CornerRadius="6" Margin="0,1">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <!-- Checkbox -->
-                                            <CheckBox Grid.Column="0"
-                                                      IsChecked="{Binding IsSelected}"
-                                                      VerticalAlignment="Center"
-                                                      Cursor="Hand"
-                                                      Margin="0,0,10,0"/>
-
-                                            <!-- App Icon -->
-                                            <Image Grid.Column="1"
-                                                   Source="{Binding Icon}"
-                                                   Width="20"
-                                                   Height="20"
-                                                   VerticalAlignment="Center"
-                                                   Margin="0,0,10,0"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-
-                                            <!-- Process & Title -->
-                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ProcessName}"
-                                                           Foreground="#FFFFFF"
-                                                           FontWeight="SemiBold"
-                                                           FontSize="12"/>
-                                                <TextBlock Text="{Binding WindowTitle}"
-                                                           Foreground="#888894"
-                                                           FontSize="10.5"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Border>
-            </Grid>
-
-            <!-- Row 3: Footer Actions -->
-            <Grid Grid.Row="3">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Grid.Column="0"
-                           Text="{Binding StatusMessage}"
-                           Foreground="#8E8E98"
-                           FontSize="11"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"/>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Click="CloseButton_Click"
-                            Content="Cancel"
-                            Background="Transparent"
-                            Foreground="#AAAAAF"
-                            BorderThickness="0"
-                            Padding="14,8"
-                            FontSize="12"
-                            Cursor="Hand"
-                            Margin="0,0,8,0"/>
-
-                    <Button Command="{Binding SaveCommand}"
-                            Content="Save &amp; Apply"
-                            Background="#1DB954"
-                            Foreground="#FFFFFF"
-                            FontWeight="SemiBold"
-                            BorderThickness="0"
-                            Padding="18,8"
-                            FontSize="12"
-                            Cursor="Hand">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-                </StackPanel>
-            </Grid>
+            </Border>
         </Grid>
     </Border>
 </Window>

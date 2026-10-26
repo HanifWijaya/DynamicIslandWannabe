@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -21,8 +22,10 @@ namespace DynamicIsland.Helpers
         {
             try
             {
-                GC.Collect(2, GCCollectionMode.Forced, false, false);
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
                 GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
                 IntPtr handle = GetCurrentProcess();
                 SetProcessWorkingSetSize(handle, (IntPtr)(-1), (IntPtr)(-1));
@@ -34,7 +37,7 @@ namespace DynamicIsland.Helpers
             }
         }
 
-        public static void TrimMemoryAsync(int delayMs = 1000)
+        public static void TrimMemoryAsync(int delayMs = 250)
         {
             _ = Task.Run(async () =>
             {

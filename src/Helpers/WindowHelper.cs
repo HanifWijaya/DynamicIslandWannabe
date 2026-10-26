@@ -108,7 +108,7 @@ namespace DynamicIsland.Helpers
 
         /// <summary>
         /// Centers the window horizontally at the top of the monitor currently containing the window,
-        /// fully supporting multi-monitor and per-monitor DPI scaling.
+        /// fully supporting multi-monitor and per-monitor DPI scaling with physical pixel precision.
         /// </summary>
         public static void CenterTop(Window window, double targetWidth, double topMargin = 10)
         {
@@ -122,12 +122,26 @@ namespace DynamicIsland.Helpers
                 if (GetMonitorInfo(hMonitor, ref mi))
                 {
                     DpiScale dpi = VisualTreeHelper.GetDpi(window);
-                    double monitorLeft = mi.rcWork.Left / dpi.DpiScaleX;
-                    double monitorWidth = (mi.rcWork.Right - mi.rcWork.Left) / dpi.DpiScaleX;
-                    double monitorTop = mi.rcWork.Top / dpi.DpiScaleY;
 
-                    window.Left = monitorLeft + Math.Max(0, (monitorWidth - targetWidth) / 2);
-                    window.Top = monitorTop + topMargin;
+                    int winWidth = 0;
+                    if (GetWindowRect(hwnd, out RECT winRect))
+                    {
+                        winWidth = winRect.Right - winRect.Left;
+                    }
+
+                    if (winWidth <= 0)
+                    {
+                        winWidth = (int)Math.Round(targetWidth * dpi.DpiScaleX);
+                    }
+
+                    int monitorWidth = mi.rcMonitor.Right - mi.rcMonitor.Left;
+                    int physicalLeft = mi.rcMonitor.Left + (monitorWidth - winWidth) / 2;
+                    int physicalTop = mi.rcMonitor.Top + (int)Math.Round(topMargin * dpi.DpiScaleY);
+
+                    window.Left = physicalLeft / dpi.DpiScaleX;
+                    window.Top = physicalTop / dpi.DpiScaleY;
+
+                    SetWindowPos(hwnd, HWND_TOPMOST, physicalLeft, physicalTop, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
                     return;
                 }
             }

@@ -1,138 +1,115 @@
-# Dynamic Island for Windows (Spotify Controller)
+# Dynamic Island for Windows
 
 [![.NET 8.0](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?logo=windows)](https://www.microsoft.com/windows)
 [![License MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Aplikasi desktop overlay ala **Dynamic Island** (iOS) untuk Windows 10 & 11 yang melayang di bagian tengah atas layar (*top-center*). Aplikasi ini terhubung secara native ke **Spotify Desktop** secara realtime untuk menampilkan informasi lagu, cover album dengan lekukan sudut tumpul halus, serta menyediakan kontrol interaktif playback (*Play/Pause*, *Next*, *Prev*, *Seek*, *Volume*) dengan animasi fluid spring physics.
+Aplikasi desktop overlay modern ala **Dynamic Island** (iOS) untuk Windows 10 & 11 yang melayang di bagian tengah atas layar monitor (*top-center*). Dilengkapi animasi *fluid spring physics*, integrasi pemutar media universal, lirik lagu *real-time*, Pomodoro *Focus Timer* canggih, bilah pengalih aktivitas *Home Dock Bar*, serta *System HUD* yang responsif dan hemat daya.
 
 ---
 
-## 📦 Apa Saja yang Perlu Diinstal Sebelum Memakai?
+## ✨ Fitur Unggulan Terbaru
 
-Sebelum bisa menjalankan Dynamic Island di komputer Anda, pastikan perangkat lunak berikut sudah terpasang:
+### 🎵 Universal Media Player & Soundwave
+* **Dukungan Multi-Aplikasi Media**: Terhubung secara native melalui Windows SMTC ke **Spotify Desktop**, **Apple Music**, pemutar browser (**YouTube**, Netflix, SoundCloud di Chrome/Edge), serta pemutar video lokal (**VLC**).
+* **Adaptif Badge & Artwork**: Menampilkan cover album berlekuk halus, nama artis & judul trek, serta badge ikon aplikasi sumber yang adaptif.
+* **Kontrol Musik Lengkap**: Tombol *Play/Pause*, *Next*, *Prev*, *Smart Shuffle*, slider durasi *scrubbing*, dan visualisator *vector soundwave* yang berdenyut sesuai status musik.
 
-### 1. Aplikasi Resmi Spotify Desktop (Wajib)
-* **PENTING**: Anda harus menginstal aplikasi **Spotify Desktop Client**, **bukan** Spotify Web Player di browser (Chrome/Edge), karena Windows hanya menyediakan API sesi media lokal untuk aplikasi desktop.
-* **Akun**: Akun **Spotify Free maupun Premium** sama-sama didukung!
-* **Download**: [Unduh Spotify untuk Windows](https://www.spotify.com/download/windows/)
-* **Persiapan**: Pasang Spotify, lakukan login ke akun Anda, dan coba putar minimal satu lagu untuk memastikan audio aktif.
+### 🎤 Smart Karaoke Synced Lyrics
+* **Sinkronisasi Lirik Realtime**: Mengambil lirik sinkron (.lrc) secara otomatis melalui NetEase / LRCLIB API.
+* **Auto-Scrolling dengan Tipografi Coolvetica**: Baris aktif otomatis bergerak ke tengah dengan highlight halus dan mask gradien atas-bawah tanpa potongan tajam.
+* **Click-to-Seek**: Klik baris lirik mana pun untuk langsung melompat (*seek*) ke detik lagu tersebut.
 
-### 2. .NET 8.0 SDK (Wajib jika ingin menjalankan/mengembangkan dari source code)
-* Diperlukan untuk mengompilasi dan menjalankan kode sumber C# WPF.
-* *(Catatan: Jika Anda hanya ingin memakai file `.exe` yang sudah jadi di folder `dist/` atau dari halaman GitHub Releases, Anda **tidak wajib** menginstal .NET SDK).*
-* **Download**: [Unduh .NET 8.0 SDK (x64 Installer)](https://dotnet.microsoft.com/download/dotnet/8.0)
-* **Cara Verifikasi**:
-  Buka PowerShell atau Command Prompt baru, lalu ketik perintah:
-  ```powershell
-  dotnet --version
-  ```
-  Jika muncul angka versi seperti `8.0.xxx`, artinya .NET 8 SDK sudah siap digunakan.
+### ⏱️ Focus Timer & Pomodoro Suite
+* **Cincin Progres Melingkar Dinamis (*Dynamic Baseline Arc*)**: Busur lingkaran timer selalu dimulai dari **100% penuh** untuk durasi waktu apa pun yang Anda atur (misal 30 detik, 1 menit, 15 menit, atau 25 menit) dan berkurang searah jarum jam hingga habis.
+* **Pengaturan Durasi Kustom (Menit & Detik)**:
+  - Tombol penyesuai cepat detik: `[-1m] [-15s] [ ▶/⏸ ] [+15s] [+1m]`.
+  - Preset instan: `[ 30s ] [ 5m ] [ 25m ] [ 45m ] [ ⚙ Atur ]`.
+  - **Drawer / Editor Kustom**: Klik tombol `⚙ Atur` atau klik langsung angka jam raksasa untuk membuka pengatur stepper Menit & Detik (`Min [-] 00 [+] : Sec [-] 30 [+]`).
+  - Menu klik kanan pada angka timer untuk penambahan/pengurangan waktu instan.
+* **Animasi Alert "Time's Up!" Sinematik**:
+  - Getaran *haptic tremor* halus pada sumbu X dan efek pernapasan *breathing pulse* pada skala pulau.
+  - Border pulau berkedip dengan pendaran oranye Pomodoro.
+  - Logo cincin dan angka detik otomatis disembunyikan, menyisakan teks tebal **"Time's up!"** di tengah pulau.
+  - Klik pulau atau tombol mana pun untuk langsung memberhentikan getaran.
+* **Pergerakan Tenang & Stabil**: Bebas getaran/pantulan pegas saat Anda menambah atau mengurangi waktu.
+* **Dual Capsule Mode (Idle)**: Menampilkan jam digital dan timer berdampingan secara minimalis (`14:30 | 00:30`) saat idle.
 
-### 3. Git for Windows (Opsional)
-* Berguna untuk meng-clone repository ini langsung melalui terminal.
-* **Download**: [Unduh Git for Windows](https://git-scm.com/download/win)
-* *(Alternatif: Anda bisa langsung mengklik tombol hijau **Code** -> **Download ZIP** di halaman GitHub ini tanpa perlu memasang Git).*
+### 🏠 Floating Home Dock Bar & Launcher Tray (Activity Switcher)
+* **Floating Home Dock Bar**: Bilah navigasi mengambang kapsul (`[ 🏠  🎵  ⏱ ]`) yang otomatis muncul di bawah pulau saat mode expand maupun saat **di-hover pada mode Idle**.
+* **Launcher Tray (App Hub)**: Panel peluncur aktivitas bergaya ubin (*app tiles*) untuk beralih instan antara Media Player, Focus Timer, dan Settings.
 
----
+### 🔊 Dynamic System HUD (Volume & Brightness)
+* **Volume Scroll & Feedback**: Putar roda mouse di atas pulau untuk menaikkan/menurunkan volume Windows dengan umpan balik visual instan (ikon speaker cerdas *mute / low / medium / high* dan bar persentase).
+* **Brightness HUD**: Slider visual otomatis saat mengatur kecerahan layar monitor.
 
-## 🚀 Panduan Instalasi & Menjalankan dari Awal
+### 🎨 Glassmorphism & Visual Theme Engine
+* **Dynamic Desktop Glass Frost**: Menggunakan sampling blur wallpaper Windows asli untuk efek kaca buram transparan semi-tembus pandang.
+* **Pilihan Tema Siap Pakai**:
+  - *Dark Obsidian* (Default Apple aesthetic)
+  - *Apple Light Mode* (Putih mutiara semi-transparan dengan aksen charcoal)
+  - *Frosted Glass / Aero* (Kaca transparan dengan border kristal)
+  - *Pure OLED Black* (Hitam pekat 100% tanpa border untuk layar OLED)
 
-Pilih salah satu cara di bawah ini yang sesuai dengan kebutuhan Anda:
-
-### Cara 1: Menggunakan Executable Siap Pakai (Paling Cepat & Mudah)
-Jika Anda hanya ingin memakai aplikasinya langsung tanpa koding:
-1. Pastikan aplikasi **Spotify Desktop** sudah terbuka di komputer Anda dan sedang memutar lagu.
-2. Buka folder `dist/` di dalam project ini (atau unduh dari tab **Releases**).
-3. Klik ganda (*double-click*) file:
-   ```text
-   DynamicIsland.exe
-   ```
-4. Dynamic Island akan langsung muncul melayang di posisi tengah atas layar monitor Anda!
-
----
-
-### Cara 2: Menjalankan dari Source Code (Developer Mode)
-Jika Anda ingin melihat atau memodifikasi kodenya:
-
-1. **Clone repository ini ke komputer Anda:**
-   ```bash
-   git clone https://github.com/username/test-dynamicisland.git
-   cd test-dynamicisland
-   ```
-   *(Atau ekstrak file ZIP yang sudah Anda download, lalu buka terminal di dalam folder tersebut).*
-
-2. **Pastikan Spotify Desktop sedang berjalan dan memutar lagu.**
-
-3. **Jalankan aplikasi via terminal:**
-   ```powershell
-   dotnet run --project src/DynamicIsland.csproj
-   ```
-4. Aplikasi akan otomatis melakukan restore paket, kompilasi, dan langsung memunculkan Dynamic Island di layar atas.
+### ⚡ Eco Mode & Low Memory Engine
+* **Super Hemat RAM**: Mengonsumsi memori < 20 MB pada mode normal dan **< 5 MB** pada *Low Memory Mode*.
+* **Manajemen Sumber Daya Pintar**: Pemangkasan *working set* agresif saat idle dan *throttling* otomatis saat layar monitor mati atau aplikasi fullscreen berjalan.
 
 ---
 
-## 🛠️ Cara Build Menjadi Satu File `.exe` Mandiri
+## 📦 Prasyarat Sistem
 
-Jika Anda telah melakukan perubahan kode dan ingin mengompilasi kembali aplikasi menjadi satu file `.exe` mandiri (*standalone single-file*):
+1. **Sistem Operasi**: Windows 10 (versi 1903+) atau Windows 11 (64-bit).
+2. **Pemutar Media**: Spotify Desktop (Free/Premium), Apple Music, atau browser (Chrome/Edge).
+3. **.NET 8.0 SDK / Runtime**: Diperlukan jika Anda menjalankan dari source code ([Unduh .NET 8.0](https://dotnet.microsoft.com/download/dotnet/8.0)). *(Tidak wajib jika menggunakan file `.exe` mandiri).*
 
+---
+
+## 🚀 Panduan Menjalankan Aplikasi
+
+### Cara 1: Menjalankan dari Source Code (Developer)
 ```powershell
-dotnet publish src/DynamicIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
+# 1. Clone repository
+git clone https://github.com/username/test-dynamicisland.git
+cd test-dynamicisland
+
+# 2. Build dan jalankan aplikasi
+dotnet run --project src/DynamicIsland.csproj
 ```
 
-File hasil kompilasi akan otomatis dibuat di folder:
-```text
-dist/DynamicIsland.exe
-```
-File ini bersifat portabel dan bisa langsung dipindahkan ke mana saja tanpa perlu setup apa pun lagi.
+### Cara 2: Menjalankan Executable Standalone
+Unduh file `DynamicIsland.exe` dari folder `dist/` atau tab **Releases**, lalu klik ganda untuk langsung menggunakannya tanpa instalasi runtime.
 
 ---
 
-## 🎮 Panduan Penggunaan & Kontrol Interaktif
+## 🎮 Panduan Kontrol & Gerakan Interaktif
 
-| Aksi / Gerakan | Respon Dynamic Island |
+| Aksi / Interaksi | Fungsi / Respon Dynamic Island |
 | :--- | :--- |
-| **Arahkan Kursor (*Hover*) / Klik Island** | Membuka panel kontrol lengkap (*Expanded mode*) dengan animasi spring elastis. |
-| **Kursor Menjauh (*Mouse Leave*)** | Menciutkan island kembali ke bentuk lonjong ringkas (*Compact mode*). |
-| **Klik Tombol ⏮ / ⏯ / ⏭** | Memutar, menjeda, atau mengganti trek lagu Spotify secara realtime. |
-| **Klik / Geser Slider Progress** | Melompat (*seek*) langsung ke menit/detik lagu yang Anda inginkan. |
-| **Scroll Roda Mouse di Atas Island** | Mengatur volume suara Windows / Spotify (ke atas = naik, ke bawah = turun). |
-| **Klik & Tahan (Drag) Area Kosong** | Memindahkan letak island ke posisi monitor yang Anda sukai. |
-| **Klik Kanan pada Island** | Membuka context menu: *Open Spotify*, *Reset to Top-Center*, *Run on Startup*, dan *Exit*. |
+| **Hover / Arahkan Mouse ke Island** | Membuka panel kontrol lengkap (*Expanded Mode*) atau memunculkan *Home Dock Bar* saat mode Idle. |
+| **Kursor Menjauh (*Mouse Leave*)** | Menciutkan island kembali secara otomatis ke bentuk kapsul ringkas (*Compact / Idle*). |
+| **Klik Tombol Home Dock Bar (`🏠 / 🎵 / ⏱`)** | Beralih instan antara Launcher Tray, Media Player, dan Focus Timer. |
+| **Putar Roda Mouse (*Scroll Wheel*) di Island** | Mengatur volume audio Windows secara halus disertai System HUD. |
+| **Klik / Geser Slider Musik** | Melompat (*seek*) ke menit/detik lagu yang diinginkan. |
+| **Klik Baris Lirik Lagu** | Langsung memutar lagu dari lirik yang Anda klik (*Smart Karaoke Seek*). |
+| **Klik Tombol `+15s` / `-15s` / `+1m` / `-1m`** | Menambah atau mengurangi durasi timer dengan tenang tanpa guncangan. |
+| **Klik Angka Jam Besar / Tombol `⚙ Atur`** | Membuka drawer custom waktu untuk mengatur menit dan detik secara presisi. |
+| **Klik Island saat "Time's up!"** | Langsung memberhentikan alarm getar dan mengembalikan status timer. |
+| **Klik & Drag Area Kosong** | Menggeser posisi Dynamic Island ke mana pun di layar monitor Anda. |
+| **Klik Kanan pada Island / Angka Timer** | Membuka menu konteks untuk opsi pengaturan cepat, tema, atau menutup aplikasi. |
 
 ---
 
-## 🛑 Cara Menutup / Mematikan Aplikasi
+## ⚙️ Panel Pengaturan (Settings Window)
 
-Anda dapat mematikan aplikasi dengan salah satu cara berikut:
-
-1. **Langsung dari Island**: Klik kanan pada island -> pilih **"Exit Dynamic Island"**.
-2. **Jika dijalankan via Terminal**: Tekan kombinasi tombol keyboard:
-   ```text
-   Ctrl + C
-   ```
-3. **Lewat Command Line (Force Close)**:
-   ```powershell
-   taskkill /IM DynamicIsland.exe /F
-   ```
-4. **Lewat Task Manager**: Tekan `Ctrl + Shift + Esc`, cari **Dynamic Island**, lalu pilih **End Task**.
-
----
-
-## ❓ FAQ & Troubleshooting
-
-#### 1. Kenapa Dynamic Island menampilkan tulisan "Spotify Idle"?
-* Pastikan aplikasi Spotify Desktop Anda sudah dibuka dan sedang memutar lagu.
-* Jika Spotify baru dibuka setelah Dynamic Island aktif, tunggu sekitar 3 detik (aplikasi memiliki sistem *auto-reconnect* otomatis), atau klik kanan pada island -> pilih **Open Spotify**.
-
-#### 2. Apakah saya wajib memiliki akun Spotify Premium?
-* **TIDAK**. Baik akun Free maupun Premium didukung penuh karena integrasi ini menggunakan API Windows System Media Transport Controls (SMTC) lokal.
-
-#### 3. Perintah `dotnet` tidak dikenali di terminal?
-* Jika Anda baru saja menginstal .NET 8.0 SDK, pastikan untuk **menutup dan membuka ulang** jendela terminal/PowerShell Anda agar *environment variable* `PATH` diperbarui oleh Windows.
-
-#### 4. Bagaimana jika saya menggunakan monitor ganda (*Multi-Monitor*)?
-* Dynamic Island mendukung multi-monitor dan berbagai skala resolusi DPI (100%, 125%, 150%). Jika Anda menggeser island ke monitor kedua dan mengklik kanan -> **Reset to Top-Center**, island akan otomatis menempel tepat di bagian tengah-atas monitor tempat jendela tersebut berada.
+Akses menu pengaturan lewat klik kanan pulau -> **Settings** atau tombol gir di Launcher Tray:
+- **Mode Overlay**: *All Applications*, *Whitelist*, atau *Blacklist*.
+- **Auto-Fade on Fullscreen**: Menyembunyikan island secara otomatis saat bermain game layar penuh atau menonton video F11.
+- **Theme Selector**: Ganti tema visual (*Dark Obsidian, Apple Light, Frosted Glass, OLED Black*) secara instan.
+- **24-Hour Clock Toggle**: Beralih antara format jam 24 jam dan 12 jam (AM/PM).
+- **Dual Activity Toggle**: Mengaktifkan tampilan ganda jam dan timer di mode idle.
+- **Low Memory / Eco Mode**: Mematikan efek visual berat untuk komputer berspesifikasi rendah (< 5 MB RAM).
+- **Lock Position**: Mengunci posisi pulau agar tidak tergeser secara tidak sengaja.
 
 ---
 
@@ -140,36 +117,33 @@ Anda dapat mematikan aplikasi dengan salah satu cara berikut:
 
 ```text
 ├── DynamicIsland.sln          # Solution file .NET 8
-├── README.md                  # Panduan lengkap proyek
+├── README.md                  # Panduan lengkap & dokumentasi fitur
 ├── LICENSE                    # Lisensi open-source MIT
 ├── docs/
 │   ├── PRD.md                 # Product Requirement Document
-│   └── PLAN.md                # Rencana arsitektur & milestone
+│   ├── ROADMAP.md             # Peta jalan pengembangan fitur
+│   └── pics/                  # Referensi desain & mockup antarmuka
 └── src/
-    ├── App.xaml               # Inisialisasi resource aplikasi
-    ├── App.xaml.cs            # Entrypoint bootstrap
-    ├── app.manifest           # PerMonitorV2 High-DPI Manifest
-    ├── DynamicIsland.csproj   # Konfigurasi target Windows 10/11
+    ├── App.xaml               # Inisialisasi resource & style aplikasi
+    ├── App.xaml.cs            # Entrypoint bootstrap & unit tests harness
     ├── MainWindow.xaml        # Antarmuka visual Dynamic Island (XAML)
-    ├── MainWindow.xaml.cs     # Logika animasi spring, drag, dan hover
-    ├── Converters/            # Value Converters (Visibility, Null check)
-    ├── Helpers/
-    │   ├── WindowHelper.cs    # P/Invoke Win32, Multi-Monitor & Volume
-    │   ├── StartupHelper.cs   # Windows Registry Autostart Manager
-    │   ├── CornerRadiusAnimation.cs # Custom fluid corner morphing timeline
-    │   └── FullscreenDetector.cs    # Deteksi otomatis mode fullscreen
-    ├── Models/
-    │   ├── MediaTrackInfo.cs  # DTO metadata trek lagu
-    │   └── IslandState.cs     # State enum (Idle, Compact, Expanded)
+    ├── MainWindow.xaml.cs     # Logika animasi spring, getar haptic, dan navigasi
+    ├── Converters/            # Value Converters (Visibility, Theme, Null check)
+    ├── Helpers/               # Helper Win32, Registry autostart, Fullscreen & Memory
+    ├── Models/                # Data model & state (Media, Lyrics, Timer, Settings)
     ├── Services/
-    │   ├── ISpotifyMediaService.cs
-    │   └── SpotifyMediaService.cs   # Integrasi Windows SMTC WinRT API
-    ├── Styles/
-    │   └── Icons.xaml         # Vektor grafis SVG (Spotify, Play, Pause, Next, Prev)
-    └── ViewModels/
-        ├── ViewModelBase.cs   # INotifyPropertyChanged Base
-        ├── RelayCommand.cs    # ICommand implementation
-        └── IslandViewModel.cs # MVVM state binding & playback controller
+    │   ├── SpotifyMediaService.cs  # Integrasi GSMTC Windows Media
+    │   ├── LyricsService.cs        # Sinkronisasi lirik LRC NetEase & LRCLIB
+    │   ├── FocusTimerService.cs    # Mesin Pomodoro Timer & Stopwatch
+    │   ├── SystemHudService.cs     # Pemantau volume dan kecerahan sistem
+    │   ├── SettingsService.cs      # Penyimpanan konfigurasi JSON pengguna
+    │   └── TrayIconService.cs      # Ikon notifikasi taskbar tray
+    ├── Styles/                # ResourceDictionary tema & vektor SVG ikon
+    ├── ViewModels/
+    │   ├── IslandViewModel.cs      # ViewModel utama pengatur aktivitas
+    │   └── SettingsViewModel.cs    # ViewModel pengatur preferensi aplikasi
+    └── Views/
+        └── SettingsWindow.xaml     # Antarmuka jendela pengaturan
 ```
 
 ---

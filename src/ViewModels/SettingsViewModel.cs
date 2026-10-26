@@ -14,6 +14,10 @@ namespace DynamicIsland.ViewModels
         private OverlayMode _selectedMode;
         private bool _autoFadeFullscreen;
         private bool _use24HourClock;
+        private bool _isPositionLocked;
+        private bool _isLowMemoryMode;
+        private bool _isDualActivityEnabled;
+        private ThemePreset _selectedTheme;
         private string _searchText = string.Empty;
         private string _customProcessInput = string.Empty;
         private string _statusMessage = string.Empty;
@@ -62,6 +66,66 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _use24HourClock, value);
         }
 
+        public bool IsPositionLocked
+        {
+            get => _isPositionLocked;
+            set => SetProperty(ref _isPositionLocked, value);
+        }
+
+        public bool IsLowMemoryMode
+        {
+            get => _isLowMemoryMode;
+            set => SetProperty(ref _isLowMemoryMode, value);
+        }
+
+        public bool IsDualActivityEnabled
+        {
+            get => _isDualActivityEnabled;
+            set => SetProperty(ref _isDualActivityEnabled, value);
+        }
+
+        public ThemePreset SelectedTheme
+        {
+            get => _selectedTheme;
+            set
+            {
+                if (SetProperty(ref _selectedTheme, value))
+                {
+                    OnPropertyChanged(nameof(IsDarkObsidian));
+                    OnPropertyChanged(nameof(IsAppleLight));
+                    OnPropertyChanged(nameof(IsFrostedGlass));
+                    OnPropertyChanged(nameof(IsPureGlass));
+
+                    // Instant real-time theme preview
+                    ThemeService.ApplyTheme(value);
+                }
+            }
+        }
+
+        public bool IsDarkObsidian
+        {
+            get => SelectedTheme == ThemePreset.DarkObsidian;
+            set { if (value) SelectedTheme = ThemePreset.DarkObsidian; }
+        }
+
+        public bool IsAppleLight
+        {
+            get => SelectedTheme == ThemePreset.AppleLight;
+            set { if (value) SelectedTheme = ThemePreset.AppleLight; }
+        }
+
+        public bool IsFrostedGlass
+        {
+            get => SelectedTheme == ThemePreset.FrostedGlass;
+            set { if (value) SelectedTheme = ThemePreset.FrostedGlass; }
+        }
+
+        public bool IsPureGlass
+        {
+            get => SelectedTheme == ThemePreset.PureGlass;
+            set { if (value) SelectedTheme = ThemePreset.PureGlass; }
+        }
+
         public string SearchText
         {
             get => _searchText;
@@ -101,6 +165,10 @@ namespace DynamicIsland.ViewModels
             _selectedMode = _settingsService.Settings.Mode;
             _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
             _use24HourClock = _settingsService.Settings.Use24HourClock;
+            _isPositionLocked = _settingsService.Settings.IsPositionLocked;
+            _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
+            _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
+            _selectedTheme = _settingsService.Settings.Theme;
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
             AddCustomCommand = new RelayCommand(AddCustomProcess);
@@ -176,7 +244,11 @@ namespace DynamicIsland.ViewModels
                 Mode = SelectedMode,
                 TargetProcesses = selectedProcessNames,
                 AutoFadeFullscreen = AutoFadeFullscreen,
-                Use24HourClock = Use24HourClock
+                Use24HourClock = Use24HourClock,
+                IsPositionLocked = IsPositionLocked,
+                IsLowMemoryMode = IsLowMemoryMode,
+                IsDualActivityEnabled = IsDualActivityEnabled,
+                Theme = SelectedTheme
             };
 
             _settingsService.Save(newSettings);
