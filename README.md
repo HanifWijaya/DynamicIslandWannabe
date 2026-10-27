@@ -41,7 +41,6 @@ Aplikasi desktop overlay modern ala **Dynamic Island** (iOS) untuk Windows 10 & 
 
 ### 🔊 Dynamic System HUD (Volume & Brightness)
 * **Volume Scroll & Feedback**: Putar roda mouse di atas pulau untuk menaikkan/menurunkan volume Windows dengan umpan balik visual instan (ikon speaker cerdas *mute / low / medium / high* dan bar persentase).
-* **Brightness HUD**: Slider visual otomatis saat mengatur kecerahan layar monitor.
 
 ### 🎨 Glassmorphism & Visual Theme Engine
 * **Dynamic Desktop Glass Frost**: Menggunakan sampling blur wallpaper Windows asli untuk efek kaca buram transparan semi-tembus pandang.
@@ -49,7 +48,7 @@ Aplikasi desktop overlay modern ala **Dynamic Island** (iOS) untuk Windows 10 & 
   - *Dark Obsidian* (Default Apple aesthetic)
   - *Apple Light Mode* (Putih mutiara semi-transparan dengan aksen charcoal)
   - *Frosted Glass / Aero* (Kaca transparan dengan border kristal)
-  - *Pure OLED Black* (Hitam pekat 100% tanpa border untuk layar OLED)
+  - *Frosted White* (Kaca transparan dengan border kristal)
 
 ### 🔔 Windows Notification Banner (Fase 3)
 * **Animasi Morphing Banner (`360 x 58 px`)**: Pulau bertransformasi secara mulus saat notifikasi Windows masuk, menampilkan lencana ikon aplikasi, nama pengirim, dan pratinjau isi pesan.
