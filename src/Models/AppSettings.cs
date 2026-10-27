@@ -40,6 +40,8 @@ namespace DynamicIsland.Models
 
         public bool IsPositionLocked { get; set; } = false;
 
+        public bool IsExpandLocked { get; set; } = false;
+
         public bool IsLowMemoryMode { get; set; } = false;
 
         public bool IsDualActivityEnabled { get; set; } = true;

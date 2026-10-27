@@ -110,6 +110,10 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsCompact));
                     OnPropertyChanged(nameof(IsExpanded));
                     OnPropertyChanged(nameof(IsLyricsExpanded));
+                    if (value == IslandState.Expanded)
+                    {
+                        RefreshVolumeForCurrentTrack();
+                    }
                     UpdateClockTimerState();
                 }
             }
@@ -318,6 +322,24 @@ namespace DynamicIsland.ViewModels
         public ICommand ToggleLauncherTrayCommand { get; }
         public ICommand SwitchToIdleCommand { get; }
         public ICommand ToggleMuteCommand { get; }
+        public ICommand ToggleLockExpandCommand { get; }
+
+        public bool IsExpandLocked => _settingsService?.Settings?.IsExpandLocked ?? false;
+        public string LockExpandTooltip => IsExpandLocked 
+            ? "Mode Expand Terkunci (Klik untuk Buka Kunci)" 
+            : "Kunci Mode Expand (Tetap Terbuka Saat Mouse Keluar)";
+
+        public Brush LockExpandIconBrush
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app == null) return Brushes.White;
+                return IsExpandLocked
+                    ? (Brush)app.Resources["IslandAccentBrush"]
+                    : (Brush)app.Resources["IslandSecondaryTextBrush"];
+            }
+        }
 
         public AudioEndpointService AudioService => _audioService;
 
@@ -329,12 +351,25 @@ namespace DynamicIsland.ViewModels
                 int clamped = Math.Clamp(value, 0, 100);
                 if (SetProperty(ref _volumePercent, clamped))
                 {
-                    _audioService.SetVolume(clamped);
-                    if (_isMuted && clamped > 0)
+                    if (HasActiveTrack)
                     {
-                        _isMuted = false;
-                        _audioService.SetMute(false);
-                        OnPropertyChanged(nameof(IsMuted));
+                        _audioService.SetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName, clamped);
+                        if (_isMuted && clamped > 0)
+                        {
+                            _isMuted = false;
+                            _audioService.SetAppMute(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName, false);
+                            OnPropertyChanged(nameof(IsMuted));
+                        }
+                    }
+                    else
+                    {
+                        _audioService.SetVolume(clamped);
+                        if (_isMuted && clamped > 0)
+                        {
+                            _isMuted = false;
+                            _audioService.SetMute(false);
+                            OnPropertyChanged(nameof(IsMuted));
+                        }
                     }
                     OnPropertyChanged(nameof(VolumeTooltip));
                     OnPropertyChanged(nameof(VolumeIconGeometry));
@@ -361,7 +396,14 @@ namespace DynamicIsland.ViewModels
             set => _isDraggingVolume = value;
         }
 
-        public string VolumeTooltip => IsMuted ? $"Volume: Muted ({VolumePercent}%)" : $"Volume: {VolumePercent}%";
+        public string VolumeTooltip
+        {
+            get
+            {
+                string label = HasActiveTrack ? $"{SourceAppName} Volume" : "Volume";
+                return IsMuted ? $"{label}: Muted ({VolumePercent}%)" : $"{label}: {VolumePercent}%";
+            }
+        }
 
         public Geometry VolumeIconGeometry
         {
@@ -527,10 +569,17 @@ namespace DynamicIsland.ViewModels
             }
         }
 
+        public bool IsStopwatchMode => _timerService.Mode == TimerMode.Stopwatch;
+        public string TimerModeTitle => IsStopwatchMode ? "Stopwatch" : "Focus Timer";
+
         public string TimerStatusText
         {
             get
             {
+                if (_timerService.Mode == TimerMode.Stopwatch)
+                {
+                    return _timerService.IsRunning ? "Stopwatch" : "Paused";
+                }
                 if (_timerService.IsFinished) return "Time's Up!";
                 if (_timerService.IsRunning) return "Focusing";
                 if (_timerService.IsActive)
@@ -679,7 +728,7 @@ namespace DynamicIsland.ViewModels
 
             _audioService.VolumeChanged += (_, e) => RunOnUIThread(() =>
             {
-                if (!_isDraggingVolume)
+                if (!_isDraggingVolume && !HasActiveTrack)
                 {
                     bool volChanged = _volumePercent != e.VolumePercent;
                     bool muteChanged = _isMuted != e.IsMuted;
@@ -707,6 +756,9 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsIdleWidgetWeather));
                 OnPropertyChanged(nameof(IsIdleWidgetCalendar));
                 OnPropertyChanged(nameof(DualCapsuleWidgetText));
+                OnPropertyChanged(nameof(IsExpandLocked));
+                OnPropertyChanged(nameof(LockExpandTooltip));
+                OnPropertyChanged(nameof(LockExpandIconBrush));
             });
 
             _systemMonitorService.StatsUpdated += (_, _) => RunOnUIThread(() =>
@@ -764,6 +816,8 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(TimerRingArcGeometry));
                 OnPropertyChanged(nameof(TimerStatusText));
                 OnPropertyChanged(nameof(PomodoroCapsuleLabel));
+                OnPropertyChanged(nameof(IsStopwatchMode));
+                OnPropertyChanged(nameof(TimerModeTitle));
 
                 bool dual = IsDualActive;
                 if (dual != _lastDualActive)
@@ -901,7 +955,13 @@ namespace DynamicIsland.ViewModels
                 IsCustomTimeEditorOpen = false;
             });
 
-            StartStopwatchCommand = new RelayCommand(() => _timerService.StartStopwatch());
+            StartStopwatchCommand = new RelayCommand(() =>
+            {
+                _timerService.StartStopwatch();
+                OnPropertyChanged(nameof(IsStopwatchMode));
+                OnPropertyChanged(nameof(TimerModeTitle));
+                OnPropertyChanged(nameof(TimerStatusText));
+            });
             ToggleTimerCommand = new RelayCommand(() => _timerService.TogglePlayPause());
             AddTimerMinuteCommand = new RelayCommand(() => _timerService.AddMinutes(1));
             AddTimerMinutesCommand = new RelayCommand(param =>
@@ -952,14 +1012,37 @@ namespace DynamicIsland.ViewModels
 
             ToggleMuteCommand = new RelayCommand(() =>
             {
-                _audioService.ToggleMute();
-                var (v, m) = _audioService.GetCurrentVolume();
-                _volumePercent = v;
-                _isMuted = m;
+                if (HasActiveTrack)
+                {
+                    _audioService.ToggleAppMute(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
+                    var (v, m) = _audioService.GetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
+                    _volumePercent = v;
+                    _isMuted = m;
+                }
+                else
+                {
+                    _audioService.ToggleMute();
+                    var (v, m) = _audioService.GetCurrentVolume();
+                    _volumePercent = v;
+                    _isMuted = m;
+                }
                 OnPropertyChanged(nameof(VolumePercent));
                 OnPropertyChanged(nameof(IsMuted));
                 OnPropertyChanged(nameof(VolumeTooltip));
                 OnPropertyChanged(nameof(VolumeIconGeometry));
+            });
+
+            ToggleLockExpandCommand = new RelayCommand(() =>
+            {
+                if (_settingsService != null)
+                {
+                    var settings = _settingsService.Settings;
+                    settings.IsExpandLocked = !settings.IsExpandLocked;
+                    _settingsService.Save(settings);
+                    OnPropertyChanged(nameof(IsExpandLocked));
+                    OnPropertyChanged(nameof(LockExpandTooltip));
+                    OnPropertyChanged(nameof(LockExpandIconBrush));
+                }
             });
 
             ToggleLauncherTrayCommand = new RelayCommand(() =>
@@ -972,12 +1055,17 @@ namespace DynamicIsland.ViewModels
                 if (HasActiveTrack)
                 {
                     CurrentState = IslandState.Expanded;
+                    RefreshVolumeForCurrentTrack();
                 }
             });
 
             CollapseCommand = new RelayCommand(() =>
             {
                 CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
+                if (CurrentViewMode == ActiveViewMode.NowPlaying)
+                {
+                    CurrentViewMode = ActiveViewMode.Auto;
+                }
             });
 
             CloseAppCommand = new RelayCommand(() =>
@@ -994,7 +1082,17 @@ namespace DynamicIsland.ViewModels
             {
                 Interval = TimeSpan.FromSeconds(1)
             };
-            _clockTimer.Tick += (_, _) => UpdateIdleClock();
+            _clockTimer.Tick += (_, _) =>
+            {
+                if (_currentState == IslandState.Idle)
+                {
+                    UpdateIdleClock();
+                }
+                else if (_currentState == IslandState.Expanded && !_isDraggingVolume)
+                {
+                    RefreshVolumeForCurrentTrack();
+                }
+            };
             UpdateIdleClock();
             UpdateClockTimerState();
         }
@@ -1045,9 +1143,12 @@ namespace DynamicIsland.ViewModels
 
         private void UpdateClockTimerState()
         {
-            if (_currentState == IslandState.Idle)
+            if (_currentState == IslandState.Idle || _currentState == IslandState.Expanded)
             {
-                UpdateIdleClock();
+                if (_currentState == IslandState.Idle)
+                {
+                    UpdateIdleClock();
+                }
                 if (!_clockTimer.IsEnabled)
                 {
                     _clockTimer.Start();
@@ -1058,6 +1159,36 @@ namespace DynamicIsland.ViewModels
                 if (_clockTimer.IsEnabled)
                 {
                     _clockTimer.Stop();
+                }
+            }
+        }
+
+        public void RefreshVolumeForCurrentTrack()
+        {
+            if (HasActiveTrack)
+            {
+                var (v, m) = _audioService.GetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
+                if (_volumePercent != v || _isMuted != m)
+                {
+                    _volumePercent = v;
+                    _isMuted = m;
+                    OnPropertyChanged(nameof(VolumePercent));
+                    OnPropertyChanged(nameof(IsMuted));
+                    OnPropertyChanged(nameof(VolumeTooltip));
+                    OnPropertyChanged(nameof(VolumeIconGeometry));
+                }
+            }
+            else
+            {
+                var (v, m) = _audioService.GetCurrentVolume();
+                if (_volumePercent != v || _isMuted != m)
+                {
+                    _volumePercent = v;
+                    _isMuted = m;
+                    OnPropertyChanged(nameof(VolumePercent));
+                    OnPropertyChanged(nameof(IsMuted));
+                    OnPropertyChanged(nameof(VolumeTooltip));
+                    OnPropertyChanged(nameof(VolumeIconGeometry));
                 }
             }
         }
@@ -1110,6 +1241,7 @@ namespace DynamicIsland.ViewModels
 
                 CurrentTrack = track;
                 IsPlaying = track.IsPlaying;
+                RefreshVolumeForCurrentTrack();
                 OnPropertyChanged(nameof(FormattedPosition));
                 OnPropertyChanged(nameof(FormattedDuration));
                 OnPropertyChanged(nameof(SourceAppName));

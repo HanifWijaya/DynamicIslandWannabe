@@ -13,6 +13,8 @@
         Topmost="True"
         ShowInTaskbar="False"
         ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         FontFamily="{StaticResource AppFontFamily}"
         Loaded="Window_Loaded">
 
@@ -228,25 +230,24 @@
     <StackPanel x:Name="RootHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0">
         <!-- Main Island Capsule Container -->
         <Grid x:Name="IslandContainer" HorizontalAlignment="Center">
-            <!-- Vector Rounded Shadow Layer (eliminates square/rectangular box artifact) -->
-        <Rectangle x:Name="IslandShadow"
-                   Width="270"
-                   Height="42"
-                   RadiusX="21"
-                   RadiusY="21"
-                   Fill="{DynamicResource IslandBackgroundBrush}"
-                   IsHitTestVisible="False"
-                   RenderTransformOrigin="0.5,0.5">
-            <Rectangle.RenderTransform>
+            <!-- Vector Rounded Shadow Layer (Border perfectly matching IslandBorder geometry) -->
+        <Border x:Name="IslandShadow"
+                Width="270"
+                Height="42"
+                CornerRadius="21"
+                Background="{DynamicResource IslandBackgroundBrush}"
+                IsHitTestVisible="False"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
                 <TransformGroup>
                     <ScaleTransform x:Name="IslandShadowScale" ScaleX="1" ScaleY="1"/>
                     <TranslateTransform x:Name="IslandShadowShake" X="0" Y="0"/>
                 </TransformGroup>
-            </Rectangle.RenderTransform>
-            <Rectangle.Effect>
-                <DropShadowEffect Color="{DynamicResource IslandShadowColor}" BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.55"/>
-            </Rectangle.Effect>
-        </Rectangle>
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect Color="{DynamicResource IslandShadowColor}" BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.45"/>
+            </Border.Effect>
+        </Border>
 
         <!-- Main Island Pill Border -->
         <Border x:Name="IslandBorder"
@@ -257,9 +258,11 @@
                 BorderBrush="{DynamicResource IslandBorderBrush}"
                 BorderThickness="1"
                 ClipToBounds="True"
+                SnapsToDevicePixels="True"
                 RenderTransformOrigin="0.5,0.5"
                 MouseEnter="IslandBorder_MouseEnter"
                 MouseLeave="IslandBorder_MouseLeave"
+                MouseMove="IslandBorder_MouseMove"
                 MouseLeftButtonDown="IslandBorder_MouseLeftButtonDown"
                 MouseWheel="IslandBorder_MouseWheel"
                 Cursor="Hand">
@@ -285,43 +288,31 @@
                     <MenuItem Header="Settings / Control Panel" Click="SettingsMenuItem_Click"/>
                     <MenuItem Header="Reset to Top-Center" Click="ResetPosition_Click"/>
                     <MenuItem x:Name="LockPositionMenuItem" Header="🔒 Lock Position" IsCheckable="True" Click="LockPositionMenuItem_Click"/>
+                    <MenuItem x:Name="LockExpandMenuItem" Header="📌 Lock Expanded View" IsCheckable="True" Click="LockExpandMenuItem_Click"/>
                     <MenuItem x:Name="StartupMenuItem" Header="Run on Windows Startup" IsCheckable="True" Click="StartupMenuItem_Click"/>
-                    <Separator Background="#28FFFFFF" Margin="4,2"/>
-                    <MenuItem Header="⏱ Focus Timer (25m)" Command="{Binding StartFocusTimerCommand}" CommandParameter="25"/>
-                    <MenuItem Header="⏱ Short Timer (5m)" Command="{Binding StartFocusTimerCommand}" CommandParameter="5"/>
-                    <MenuItem Header="⏱ Stopwatch" Command="{Binding StartStopwatchCommand}"/>
                     <Separator Background="#28FFFFFF" Margin="4,2"/>
                     <MenuItem Header="Exit Dynamic Island" Command="{Binding CloseAppCommand}"/>
                 </ContextMenu>
             </Border.ContextMenu>
 
             <Grid>
-                <!-- Authentic Frosted Glass Backdrop Layer (Masked to exact rounded pill bounds) -->
-                <Grid x:Name="BackdropGrid"
-                      IsHitTestVisible="False"
-                      Visibility="{DynamicResource IslandGlassFrostVisibility}">
-                    <Grid.OpacityMask>
-                        <VisualBrush>
-                            <VisualBrush.Visual>
-                                <Border x:Name="BackdropMaskBorder"
-                                        Background="Black"
-                                        CornerRadius="21"
-                                        Width="{Binding ActualWidth, ElementName=IslandBorder}"
-                                        Height="{Binding ActualHeight, ElementName=IslandBorder}"/>
-                            </VisualBrush.Visual>
-                        </VisualBrush>
-                    </Grid.OpacityMask>
-
-                    <!-- Real-time Gaussian blurred desktop background (downsampled 2x + 15px Gaussian blur = silky 30px screen blur at 75% less memory) -->
+                <!-- Authentic Frosted Glass Backdrop Layer (Clipped to exact rounded pill bounds) -->
+                <Border x:Name="BackdropMaskBorder"
+                        CornerRadius="21"
+                        ClipToBounds="True"
+                        IsHitTestVisible="False"
+                        Visibility="{DynamicResource IslandGlassFrostVisibility}">
+                    <!-- Real-time Gaussian blurred desktop background with negative margin to eliminate edge-feathering artifacts -->
                     <Image x:Name="DesktopBackdropImage"
                            Stretch="Fill"
                            Opacity="0.45"
-                           RenderOptions.BitmapScalingMode="LowQuality">
+                           Margin="-20"
+                           RenderOptions.BitmapScalingMode="HighQuality">
                         <Image.Effect>
                             <BlurEffect Radius="15" KernelType="Gaussian"/>
                         </Image.Effect>
                     </Image>
-                </Grid>
+                </Border>
 
                 <!-- Glass Specular Sheen Layer (Active in Frosted & Pure Glass Themes) -->
                 <Border x:Name="GlassSheenOverlay"
@@ -958,22 +949,41 @@
                                            TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
 
-                            <!-- Media App Logo Badge -->
-                            <Border Grid.Column="2"
-                                    Width="26"
-                                    Height="26"
-                                    Background="{Binding SourceAppBadgeBackground, FallbackValue='#1A1DB954'}"
-                                    CornerRadius="13"
-                                    VerticalAlignment="Top"
-                                    ToolTip="{Binding SourceAppName, FallbackValue='Media Player'}">
-                                <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource SpotifyIconGeometry}}"
-                                      Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
-                                      Width="14"
-                                      Height="14"
-                                      Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"/>
-                            </Border>
+                            <!-- Media App Badges & Lock Expand Action -->
+                            <StackPanel Grid.Column="2"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Top">
+                                <!-- Pin / Lock Expand Button -->
+                                <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        Command="{Binding ToggleLockExpandCommand}"
+                                        Width="26"
+                                        Height="26"
+                                        Margin="0,0,6,0"
+                                        ToolTip="{Binding LockExpandTooltip}">
+                                    <Path Data="{StaticResource PinIconGeometry}"
+                                          Fill="{Binding LockExpandIconBrush}"
+                                          Width="12"
+                                          Height="12"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                                </Button>
+
+                                <!-- Media App Logo Badge -->
+                                <Border Width="26"
+                                        Height="26"
+                                        Background="{Binding SourceAppBadgeBackground, FallbackValue='#1A1DB954'}"
+                                        CornerRadius="13"
+                                        ToolTip="{Binding SourceAppName, FallbackValue='Media Player'}">
+                                    <Path Data="{Binding SourceAppBadgeGeometry, FallbackValue={StaticResource SpotifyIconGeometry}}"
+                                          Fill="{Binding SourceAppBadgeBrush, FallbackValue='#1DB954'}"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                                </Border>
+                            </StackPanel>
                         </Grid>
 
                         <!-- Row 1: Interactive Seek Slider & Timestamps -->
@@ -1292,7 +1302,7 @@
                                 <Ellipse Width="22" Height="22" Stroke="#33FF9500" StrokeThickness="2.4"/>
                                 <Path Data="{Binding TimerRingArcGeometry}" Stroke="#FF9500" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             </Grid>
-                            <TextBlock Text="Focus Timer" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding TimerModeTitle, FallbackValue='Focus Timer'}" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
                         </StackPanel>
 
                         <!-- Center Column: Status Tag (Ready / Focusing / Paused / Time's up) - Mathematically Centered -->
@@ -1436,7 +1446,7 @@
                             </Button>
 
                             <!-- 45m Preset -->
-                            <Button Margin="3,0" Padding="10,3" Height="24"
+                            <Button Margin="2,0" Padding="8,3" Height="24"
                                     Style="{StaticResource IslandFlatIconButtonStyle}"
                                     Background="#1AFFFFFF"
                                     Command="{Binding SetCustomDurationCommand}" CommandParameter="45"
@@ -1444,8 +1454,24 @@
                                 <TextBlock Text="45m" Foreground="#E0E0E0" FontSize="11" FontWeight="SemiBold"/>
                             </Button>
 
+                            <!-- Stopwatch Mode Button -->
+                            <Button Margin="2,0" Padding="8,3" Height="24"
+                                    Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    Background="#22FF9500"
+                                    Command="{Binding StartStopwatchCommand}"
+                                    ToolTip="Mulai Stopwatch (Hitung Maju ⏱)">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource TimerIconGeometry}"
+                                          Fill="#FF9500"
+                                          Width="10" Height="10"
+                                          Stretch="Uniform"
+                                          Margin="0,0,3,0"/>
+                                    <TextBlock Text="Stopwatch" Foreground="#FF9500" FontSize="11" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Button>
+
                             <!-- Custom Settings Toggle Button -->
-                            <Button Margin="3,0" Padding="10,3" Height="24"
+                            <Button Margin="2,0" Padding="8,3" Height="24"
                                     Style="{StaticResource IslandFlatIconButtonStyle}"
                                     Background="#26FF9500"
                                     BorderBrush="#40FF9500"

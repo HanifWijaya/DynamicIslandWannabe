@@ -46,6 +46,13 @@ namespace DynamicIsland
         private string? _lastTrackTitle;
         private readonly DispatcherTimer _notificationTimer = new() { Interval = TimeSpan.FromSeconds(4.5) };
 
+        private double _lastClipWidth = -1;
+        private double _lastClipHeight = -1;
+        private double _lastClipRadius = -1;
+        private RectangleGeometry? _cachedOuterClipGeom;
+        private RectangleGeometry? _cachedInnerClipGeom;
+        private WriteableBitmap? _backdropWriteableBitmap;
+
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
         {
             InitializeComponent();
@@ -80,12 +87,14 @@ namespace DynamicIsland
             {
                 if (preset == ThemePreset.FrostedGlass || preset == ThemePreset.PureGlass)
                 {
+                    UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                     if (!_backdropTimer.IsEnabled) _backdropTimer.Start();
                     UpdateDesktopBackdrop();
                 }
                 else
                 {
                     _backdropTimer.Stop();
+                    _backdropWriteableBitmap = null;
                     DesktopBackdropImage.Source = null;
                 }
             });
@@ -95,8 +104,10 @@ namespace DynamicIsland
             _trayIconService.ShowIslandRequested += (_, _) => Dispatcher.InvokeAsync(ForceRevealIsland);
             _trayIconService.ResetPositionRequested += (_, _) => Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 0));
             _trayIconService.ToggleLockPositionRequested += (_, _) => Dispatcher.InvokeAsync(ToggleLockPosition);
+            _trayIconService.ToggleLockExpandRequested += (_, _) => Dispatcher.InvokeAsync(ToggleLockExpand);
             _trayIconService.ExitRequested += (_, _) => Dispatcher.InvokeAsync(() => Application.Current.Shutdown());
             _trayIconService.UpdateLockPositionState(_settingsService.Settings.IsPositionLocked);
+            _trayIconService.UpdateLockExpandState(_settingsService.Settings.IsExpandLocked);
 
             _collapseTimer = new DispatcherTimer
             {
@@ -137,6 +148,7 @@ namespace DynamicIsland
             _settingsService.SettingsChanged += (_, s) => Dispatcher.InvokeAsync(() =>
             {
                 _trayIconService.UpdateLockPositionState(s.IsPositionLocked);
+                _trayIconService.UpdateLockExpandState(s.IsExpandLocked);
                 UpdateViewState();
                 UpdateSoundWaveState();
                 UpdateDesktopBackdrop();
@@ -145,6 +157,7 @@ namespace DynamicIsland
                 if (s.IsLowMemoryMode)
                 {
                     _backdropTimer.Stop();
+                    _backdropWriteableBitmap = null;
                     if (DesktopBackdropImage.Source != null)
                     {
                         DesktopBackdropImage.Source = null;
@@ -171,6 +184,7 @@ namespace DynamicIsland
             _notificationTimer?.Stop();
             _systemHudService?.Dispose();
             _trayIconService?.Dispose();
+            _backdropWriteableBitmap = null;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -180,6 +194,11 @@ namespace DynamicIsland
             WindowHelper.MakeTopmost(this);
 
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
+
+            IslandBorder.SizeChanged += (_, args) =>
+            {
+                UpdateIslandClip(args.NewSize.Width, args.NewSize.Height, IslandBorder.CornerRadius.TopLeft);
+            };
 
             _visibilityCheckTimer.Start();
             UpdateViewState();
@@ -219,13 +238,40 @@ namespace DynamicIsland
             {
                 Dispatcher.InvokeAsync(() =>
                 {
-                    if (_viewModel.CurrentViewMode == ActiveViewMode.NowPlaying)
+                    if (e.PropertyName == nameof(IslandViewModel.CurrentViewMode))
                     {
-                        _isExpanded = true;
+                        if (_viewModel.CurrentViewMode == ActiveViewMode.NowPlaying)
+                        {
+                            _isExpanded = true;
+                            _isIdleHovered = false;
+                        }
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.Idle)
+                        {
+                            _isExpanded = false;
+                            _isIdleHovered = false;
+                        }
                     }
-                    else if (_viewModel.CurrentViewMode == ActiveViewMode.Idle)
+                    else if (e.PropertyName == nameof(IslandViewModel.CurrentState))
                     {
-                        _isExpanded = false;
+                        if (_viewModel.CurrentState == IslandState.Idle)
+                        {
+                            _isExpanded = false;
+                            if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
+                            {
+                                _isIdleHovered = false;
+                            }
+                        }
+                    }
+                    else if (e.PropertyName == nameof(IslandViewModel.HasActiveTrack))
+                    {
+                        if (!_viewModel.HasActiveTrack && !_viewModel.IsIdleViewModeActive)
+                        {
+                            _isExpanded = false;
+                            if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
+                            {
+                                _isIdleHovered = false;
+                            }
+                        }
                     }
                     UpdateViewState();
                     MemoryHelper.TrimMemoryAsync(250);
@@ -297,28 +343,34 @@ namespace DynamicIsland
         {
             _peekTimer.Stop();
 
-            // Briefly expand pill width to 320px with a subtle green border glow
+            double compactWidth = _viewModel.IsDualActive ? 338 : 270;
+            double peekWidth = Math.Max(320, compactWidth + 20);
+
+            // Briefly expand pill width with a subtle green border glow
             var springEase = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
-            var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, 320, TimeSpan.FromMilliseconds(350))
+            var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : compactWidth, peekWidth, TimeSpan.FromMilliseconds(350))
             {
                 EasingFunction = springEase
             };
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
 
-            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : 270, 320, TimeSpan.FromMilliseconds(350))
+            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : compactWidth, peekWidth, TimeSpan.FromMilliseconds(350))
             {
                 EasingFunction = springEase
             };
             IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
 
-            var glowAnim = new ColorAnimation(
-                Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF),
-                Color.FromArgb(0x70, 0x1D, 0xB9, 0x54),
-                new Duration(TimeSpan.FromMilliseconds(300)))
+            if (IslandBorder.BorderBrush is SolidColorBrush)
             {
-                AutoReverse = true
-            };
-            IslandBorder.BorderBrush.BeginAnimation(SolidColorBrush.ColorProperty, glowAnim);
+                var glowAnim = new ColorAnimation(
+                    Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF),
+                    Color.FromArgb(0x70, 0x1D, 0xB9, 0x54),
+                    new Duration(TimeSpan.FromMilliseconds(300)))
+                {
+                    AutoReverse = true
+                };
+                IslandBorder.BorderBrush.BeginAnimation(SolidColorBrush.ColorProperty, glowAnim);
+            }
 
             _peekTimer.Start();
         }
@@ -330,14 +382,15 @@ namespace DynamicIsland
             // Return smoothly to compact size if user hasn't hovered
             if (!_isExpanded && _viewModel.HasActiveTrack)
             {
+                double compactWidth = _viewModel.IsDualActive ? 338 : 270;
                 var cubicEase = new CubicEase { EasingMode = EasingMode.EaseInOut };
-                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, 270, TimeSpan.FromMilliseconds(300))
+                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, compactWidth, TimeSpan.FromMilliseconds(300))
                 {
                     EasingFunction = cubicEase
                 };
                 IslandBorder.BeginAnimation(WidthProperty, widthAnim);
 
-                var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : 320, 270, TimeSpan.FromMilliseconds(300))
+                var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : compactWidth + 20, compactWidth, TimeSpan.FromMilliseconds(300))
                 {
                     EasingFunction = cubicEase
                 };
@@ -378,8 +431,29 @@ namespace DynamicIsland
 
         private void AnimateIdleHover(bool isHovered)
         {
-            if (_viewModel.HasActiveTrack || _isExpanded) return;
+            if (_viewModel.HasActiveTrack && !_viewModel.IsIdleViewModeActive) return;
+            if (isHovered)
+            {
+                _isExpanded = false;
+            }
+            _isIdleHovered = isHovered;
             _currentState = isHovered ? null : IslandState.Idle;
+
+            // Ensure IdleView is visible and all conflicting views are strictly collapsed
+            IdleView.Visibility = Visibility.Visible;
+            IdleView.Opacity = 1.0;
+            LauncherTrayView.Visibility = Visibility.Collapsed;
+            LauncherTrayView.Opacity = 0.0;
+            CompactView.Visibility = Visibility.Collapsed;
+            CompactView.Opacity = 0.0;
+            ExpandedView.Visibility = Visibility.Collapsed;
+            ExpandedView.Opacity = 0.0;
+            PomodoroView.Visibility = Visibility.Collapsed;
+            PomodoroView.Opacity = 0.0;
+            PomodoroExpandedView.Visibility = Visibility.Collapsed;
+            PomodoroExpandedView.Opacity = 0.0;
+            HudView.Visibility = Visibility.Collapsed;
+            NotificationBannerView.Visibility = Visibility.Collapsed;
 
             bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
             double normalWidth;
@@ -390,7 +464,7 @@ namespace DynamicIsland
                     IdleWidgetType.SystemPerformance => 195,
                     IdleWidgetType.Weather => 185,
                     IdleWidgetType.CalendarDate => 175,
-                    _ => 165
+                    _ => (is24H ? 165 : 205)
                 };
             }
             else
@@ -400,12 +474,12 @@ namespace DynamicIsland
                     IdleWidgetType.SystemPerformance => 140,
                     IdleWidgetType.Weather => 130,
                     IdleWidgetType.CalendarDate => 125,
-                    _ => (is24H ? 88 : 96)
+                    _ => (is24H ? 88 : 132)
                 };
             }
-            double targetWidth = isHovered ? 228 : normalWidth;
-            double targetHeight = isHovered ? 34 : (_viewModel.IsDualActive ? 32 : 28);
-            double targetRadius = isHovered ? 17 : (_viewModel.IsDualActive ? 16 : 14);
+            double targetWidth = isHovered ? (is24H ? 250 : 275) : normalWidth;
+            double targetHeight = isHovered ? 34 : (_viewModel.IsDualActive ? 32 : 30);
+            double targetRadius = isHovered ? 17 : (_viewModel.IsDualActive ? 16 : 15);
 
             bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
             if (isLowMemory)
@@ -418,8 +492,7 @@ namespace DynamicIsland
                 GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, null);
                 IslandShadow.BeginAnimation(WidthProperty, null);
                 IslandShadow.BeginAnimation(HeightProperty, null);
-                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, null);
-                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, null);
+                IslandShadow.BeginAnimation(Border.CornerRadiusProperty, null);
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
@@ -429,8 +502,8 @@ namespace DynamicIsland
                 GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
-                IslandShadow.RadiusX = targetRadius;
-                IslandShadow.RadiusY = targetRadius;
+                IslandShadow.CornerRadius = new CornerRadius(targetRadius);
+                UpdateIslandClip(targetWidth, targetHeight, targetRadius);
 
                 IdleNormalView.BeginAnimation(OpacityProperty, null);
                 IdleHoverView.BeginAnimation(OpacityProperty, null);
@@ -452,7 +525,7 @@ namespace DynamicIsland
                 : new CubicEase { EasingMode = EasingMode.EaseInOut };
 
             double currentWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : normalWidth;
-            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : 28;
+            double currentHeight = IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : 30;
             var currentRadius = IslandBorder.CornerRadius;
 
             var widthAnim = new DoubleAnimation(currentWidth, targetWidth, duration) { EasingFunction = easing };
@@ -465,13 +538,12 @@ namespace DynamicIsland
                 EasingFunction = easing
             };
 
-            var shadowRadiusXAnim = new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing };
-            var shadowRadiusYAnim = new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing };
             var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
             var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
 
             radiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
             {
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
                 MemoryHelper.TrimMemoryAsync(200);
             }, DispatcherPriority.Background);
@@ -485,8 +557,11 @@ namespace DynamicIsland
 
             IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
             IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
-            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, shadowRadiusXAnim);
-            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, shadowRadiusYAnim);
+            IslandShadow.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+
+            // Cleanly reset any active animations on normal/hover views to prevent animation collisions
+            IdleNormalView.BeginAnimation(OpacityProperty, null);
+            IdleHoverView.BeginAnimation(OpacityProperty, null);
 
             if (isHovered)
             {
@@ -495,7 +570,9 @@ namespace DynamicIsland
                 HomeDockBar.BeginAnimation(OpacityProperty, dockFadeIn);
 
                 IdleHoverView.Visibility = Visibility.Visible;
-                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
+                IdleNormalView.Visibility = Visibility.Visible;
+
+                var fadeOut = new DoubleAnimation(IdleNormalView.Opacity, 0.0, TimeSpan.FromMilliseconds(160))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
@@ -503,7 +580,7 @@ namespace DynamicIsland
                 {
                     if (_isIdleHovered) IdleNormalView.Visibility = Visibility.Collapsed;
                 };
-                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(240))
+                var fadeIn = new DoubleAnimation(IdleHoverView.Opacity, 1.0, TimeSpan.FromMilliseconds(240))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
@@ -527,7 +604,9 @@ namespace DynamicIsland
                 }
 
                 IdleNormalView.Visibility = Visibility.Visible;
-                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160))
+                IdleHoverView.Visibility = Visibility.Visible;
+
+                var fadeOut = new DoubleAnimation(IdleHoverView.Opacity, 0.0, TimeSpan.FromMilliseconds(160))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
@@ -535,7 +614,7 @@ namespace DynamicIsland
                 {
                     if (!_isIdleHovered) IdleHoverView.Visibility = Visibility.Collapsed;
                 };
-                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+                var fadeIn = new DoubleAnimation(IdleNormalView.Opacity, 1.0, TimeSpan.FromMilliseconds(220))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
@@ -770,15 +849,21 @@ namespace DynamicIsland
             }
             else if (_viewModel.IsIdleViewModeActive)
             {
+                if (_currentState == IslandState.Idle && _isIdleHovered)
+                {
+                    return;
+                }
                 _isExpanded = false;
+                _isIdleHovered = false;
                 AnimateToState(IslandState.Idle);
             }
             else if (_viewModel.IsPomodoroViewActive)
             {
-                AnimateToState(_isExpanded ? IslandState.PomodoroExpanded : IslandState.Pomodoro);
+                AnimateToState((_isExpanded || _settingsService.Settings.IsExpandLocked) ? IslandState.PomodoroExpanded : IslandState.Pomodoro);
             }
-            else if (_isExpanded)
+            else if ((_isExpanded || _settingsService.Settings.IsExpandLocked) && _viewModel.HasActiveTrack)
             {
+                _isExpanded = true;
                 AnimateToState(IslandState.Expanded);
             }
             else if (_viewModel.HasActiveTrack)
@@ -787,6 +872,12 @@ namespace DynamicIsland
             }
             else
             {
+                if (_currentState == IslandState.Idle && _isIdleHovered)
+                {
+                    return;
+                }
+                _isExpanded = false;
+                _isIdleHovered = false;
                 AnimateToState(IslandState.Idle);
             }
         }
@@ -821,6 +912,7 @@ namespace DynamicIsland
                     break;
 
                 case IslandState.Idle:
+                    bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
                     if (_viewModel.IsDualActive)
                     {
                         targetWidth = _viewModel.CurrentIdleWidget switch
@@ -828,20 +920,19 @@ namespace DynamicIsland
                             IdleWidgetType.SystemPerformance => 195,
                             IdleWidgetType.Weather => 185,
                             IdleWidgetType.CalendarDate => 175,
-                            _ => 165
+                            _ => (is24H ? 165 : 205)
                         };
                         targetHeight = 32;
                         targetRadius = 16;
                     }
                     else
                     {
-                        bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
                         targetWidth = _viewModel.CurrentIdleWidget switch
                         {
                             IdleWidgetType.SystemPerformance => 140,
                             IdleWidgetType.Weather => 130,
                             IdleWidgetType.CalendarDate => 125,
-                            _ => (is24H ? 88 : 96)
+                            _ => (is24H ? 88 : 132)
                         };
                         targetHeight = 30;
                         targetRadius = 15;
@@ -924,8 +1015,7 @@ namespace DynamicIsland
                 GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, null);
                 IslandShadow.BeginAnimation(WidthProperty, null);
                 IslandShadow.BeginAnimation(HeightProperty, null);
-                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, null);
-                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, null);
+                IslandShadow.BeginAnimation(Border.CornerRadiusProperty, null);
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
@@ -936,8 +1026,8 @@ namespace DynamicIsland
 
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
-                IslandShadow.RadiusX = targetRadius;
-                IslandShadow.RadiusY = targetRadius;
+                IslandShadow.CornerRadius = new CornerRadius(targetRadius);
+                UpdateIslandClip(targetWidth, targetHeight, targetRadius);
 
                 ExpandedView.BeginAnimation(OpacityProperty, null);
                 ExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
@@ -960,7 +1050,14 @@ namespace DynamicIsland
                 PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
                 LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
 
-                if (targetState == IslandState.Expanded)
+                if (targetState == IslandState.Idle)
+                {
+                    IdleNormalView.Visibility = Visibility.Visible;
+                    IdleNormalView.Opacity = 1.0;
+                    IdleHoverView.Visibility = Visibility.Collapsed;
+                    IdleHoverView.Opacity = 0.0;
+                }
+                else if (targetState == IslandState.Expanded)
                 {
                     ExpandedView.Opacity = 1.0;
                     ExpandedScale.ScaleX = 1.0;
@@ -1022,13 +1119,12 @@ namespace DynamicIsland
                 EasingFunction = easing
             };
 
-            var shadowRadiusXAnim = new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing };
-            var shadowRadiusYAnim = new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing };
             var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing };
             var shadowHeightAnim = new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing };
 
             radiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
             {
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
                 MemoryHelper.TrimMemoryAsync(200);
             }, DispatcherPriority.Background);
@@ -1042,8 +1138,7 @@ namespace DynamicIsland
 
             IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
             IslandShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
-            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, shadowRadiusXAnim);
-            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, shadowRadiusYAnim);
+            IslandShadow.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
 
             // 4. Content Morphing & Scale bloom
             HudView.Visibility = Visibility.Collapsed;
@@ -1116,6 +1211,12 @@ namespace DynamicIsland
             }
             else
             {
+                IdleNormalView.BeginAnimation(OpacityProperty, null);
+                IdleHoverView.BeginAnimation(OpacityProperty, null);
+                IdleNormalView.Visibility = Visibility.Visible;
+                IdleNormalView.Opacity = 1.0;
+                IdleHoverView.Visibility = Visibility.Collapsed;
+                IdleHoverView.Opacity = 0.0;
                 IdleView.BeginAnimation(OpacityProperty, fadeAnim);
             }
         }
@@ -1135,7 +1236,13 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_viewModel.IsPomodoroViewActive)
+            if (_viewModel.IsIdleViewModeActive)
+            {
+                _isExpanded = false;
+                _isIdleHovered = true;
+                AnimateIdleHover(true);
+            }
+            else if (_viewModel.IsPomodoroViewActive)
             {
                 if (!_isExpanded)
                 {
@@ -1143,14 +1250,18 @@ namespace DynamicIsland
                     AnimateToState(IslandState.PomodoroExpanded);
                 }
             }
-            else if (_viewModel.HasActiveTrack && !_isExpanded)
+            else if (_viewModel.HasActiveTrack)
             {
-                _isExpanded = true;
-                _viewModel.ExpandCommand.Execute(null);
-                AnimateToState(IslandState.Expanded);
+                if (!_isExpanded)
+                {
+                    _isExpanded = true;
+                    _viewModel.ExpandCommand.Execute(null);
+                    AnimateToState(IslandState.Expanded);
+                }
             }
-            else if (!_viewModel.HasActiveTrack && !_isIdleHovered)
+            else
             {
+                _isExpanded = false;
                 _isIdleHovered = true;
                 AnimateIdleHover(true);
             }
@@ -1166,15 +1277,32 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_isExpanded && !_viewModel.IsSeeking)
+            if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume)
+            {
+                if (!_settingsService.Settings.IsExpandLocked)
+                {
+                    _collapseTimer.Stop();
+                    _collapseTimer.Start();
+                }
+            }
+            else if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && _isIdleHovered)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
             }
-            else if (!_viewModel.HasActiveTrack && _isIdleHovered)
+        }
+
+        private void IslandBorder_MouseMove(object sender, MouseEventArgs e)
+        {
+            if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && !_viewModel.IsPomodoroViewActive && !_viewModel.IsLauncherTrayActive)
             {
-                _collapseTimer.Stop();
-                _collapseTimer.Start();
+                if (!_isIdleHovered)
+                {
+                    _collapseTimer.Stop();
+                    _isExpanded = false;
+                    _isIdleHovered = true;
+                    AnimateIdleHover(true);
+                }
             }
         }
 
@@ -1182,9 +1310,14 @@ namespace DynamicIsland
         {
             _collapseTimer.Stop();
 
+            if (_settingsService.Settings.IsExpandLocked)
+            {
+                return;
+            }
+
             if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
             {
-                if (_isExpanded && !_viewModel.IsSeeking)
+                if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume)
                 {
                     _isExpanded = false;
                     _viewModel.CollapseCommand.Execute(null);
@@ -1266,8 +1399,11 @@ namespace DynamicIsland
         {
             var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.70, TimeSpan.FromMilliseconds(240));
             HomeDockBar.BeginAnimation(OpacityProperty, anim);
-            _collapseTimer.Stop();
-            _collapseTimer.Start();
+            if (!_settingsService.Settings.IsExpandLocked)
+            {
+                _collapseTimer.Stop();
+                _collapseTimer.Start();
+            }
         }
 
         private void HomeDockBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1285,6 +1421,7 @@ namespace DynamicIsland
         {
             _viewModel.CurrentViewMode = ActiveViewMode.Idle;
             _isExpanded = false;
+            _isIdleHovered = false;
             UpdateViewState();
         }
 
@@ -1292,6 +1429,7 @@ namespace DynamicIsland
         {
             _viewModel.CurrentViewMode = ActiveViewMode.NowPlaying;
             _isExpanded = true;
+            _isIdleHovered = false;
             UpdateViewState();
         }
 
@@ -1303,6 +1441,7 @@ namespace DynamicIsland
             }
             _viewModel.CurrentViewMode = ActiveViewMode.Pomodoro;
             _isExpanded = true;
+            _isIdleHovered = false;
             UpdateViewState();
         }
 
@@ -1331,7 +1470,16 @@ namespace DynamicIsland
             // If in compact, click expands it immediately
             if (!_isExpanded)
             {
-                if (_viewModel.IsPomodoroViewActive)
+                if (_viewModel.IsIdleViewModeActive)
+                {
+                    if (!_isIdleHovered)
+                    {
+                        _isExpanded = false;
+                        _isIdleHovered = true;
+                        AnimateIdleHover(true);
+                    }
+                }
+                else if (_viewModel.IsPomodoroViewActive)
                 {
                     _isExpanded = true;
                     AnimateToState(IslandState.PomodoroExpanded);
@@ -1341,6 +1489,12 @@ namespace DynamicIsland
                     _isExpanded = true;
                     _viewModel.ExpandCommand.Execute(null);
                     AnimateToState(IslandState.Expanded);
+                }
+                else if (!_isIdleHovered)
+                {
+                    _isExpanded = false;
+                    _isIdleHovered = true;
+                    AnimateIdleHover(true);
                 }
             }
         }
@@ -1442,6 +1596,11 @@ namespace DynamicIsland
                 Duration = duration,
                 EasingFunction = easing
             };
+            hudCornerRadiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                UpdateDesktopBackdrop();
+            }, DispatcherPriority.Background);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
             BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
             GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
@@ -1449,6 +1608,7 @@ namespace DynamicIsland
 
             IslandShadow.BeginAnimation(WidthProperty, new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing });
             IslandShadow.BeginAnimation(HeightProperty, new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing });
+            IslandShadow.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
 
             IdleView.Visibility = Visibility.Collapsed;
             CompactView.Visibility = Visibility.Collapsed;
@@ -1498,8 +1658,7 @@ namespace DynamicIsland
                 GlassFrostOverlay.BeginAnimation(Border.CornerRadiusProperty, null);
                 IslandShadow.BeginAnimation(WidthProperty, null);
                 IslandShadow.BeginAnimation(HeightProperty, null);
-                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, null);
-                IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, null);
+                IslandShadow.BeginAnimation(Border.CornerRadiusProperty, null);
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
@@ -1509,8 +1668,8 @@ namespace DynamicIsland
                 GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
-                IslandShadow.RadiusX = targetRadius;
-                IslandShadow.RadiusY = targetRadius;
+                IslandShadow.CornerRadius = new CornerRadius(targetRadius);
+                UpdateIslandClip(targetWidth, targetHeight, targetRadius);
 
                 IdleView.Visibility = Visibility.Collapsed;
                 CompactView.Visibility = Visibility.Collapsed;
@@ -1544,6 +1703,11 @@ namespace DynamicIsland
                 Duration = duration,
                 EasingFunction = easing
             };
+            bannerRadiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                UpdateDesktopBackdrop();
+            }, DispatcherPriority.Background);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
             BackdropMaskBorder.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
             GlassSheenOverlay.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
@@ -1551,8 +1715,7 @@ namespace DynamicIsland
 
             IslandShadow.BeginAnimation(WidthProperty, new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : targetWidth, targetWidth, duration) { EasingFunction = easing });
             IslandShadow.BeginAnimation(HeightProperty, new DoubleAnimation(IslandShadow.ActualHeight > 0 ? IslandShadow.ActualHeight : targetHeight, targetHeight, duration) { EasingFunction = easing });
-            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusXProperty, new DoubleAnimation(IslandShadow.RadiusX, targetRadius, duration) { EasingFunction = easing });
-            IslandShadow.BeginAnimation(System.Windows.Shapes.Rectangle.RadiusYProperty, new DoubleAnimation(IslandShadow.RadiusY, targetRadius, duration) { EasingFunction = easing });
+            IslandShadow.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
 
             IdleView.Visibility = Visibility.Collapsed;
             CompactView.Visibility = Visibility.Collapsed;
@@ -1730,6 +1893,7 @@ namespace DynamicIsland
         {
             StartupMenuItem.IsChecked = StartupHelper.IsRunOnStartupEnabled();
             LockPositionMenuItem.IsChecked = _settingsService.Settings.IsPositionLocked;
+            LockExpandMenuItem.IsChecked = _settingsService.Settings.IsExpandLocked;
         }
 
         private void LockPositionMenuItem_Click(object sender, RoutedEventArgs e)
@@ -1737,6 +1901,23 @@ namespace DynamicIsland
             var settings = _settingsService.Settings;
             settings.IsPositionLocked = LockPositionMenuItem.IsChecked;
             _settingsService.Save(settings);
+        }
+
+        private void LockExpandMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleLockExpand();
+        }
+
+        private void ToggleLockExpand()
+        {
+            var settings = _settingsService.Settings;
+            settings.IsExpandLocked = !settings.IsExpandLocked;
+            _settingsService.Save(settings);
+            if (!settings.IsExpandLocked && !IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
+            {
+                _collapseTimer.Stop();
+                _collapseTimer.Start();
+            }
         }
 
         private void ToggleLockPosition()
@@ -1979,7 +2160,74 @@ namespace DynamicIsland
         [DllImport("gdi32.dll")]
         private static extern bool DeleteDC(IntPtr hdc);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public int biSize;
+            public int biWidth;
+            public int biHeight;
+            public short biPlanes;
+            public short biBitCount;
+            public int biCompression;
+            public int biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public int biClrUsed;
+            public int biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFO
+        {
+            public BITMAPINFOHEADER bmiHeader;
+            public int bmiColors;
+        }
+
+        [DllImport("gdi32.dll")]
+        private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines, IntPtr lpvBits, ref BITMAPINFO lpbi, uint uUsage);
+
         private const int SRCCOPY = 0x00CC0020;
+        private const uint DIB_RGB_COLORS = 0;
+
+        private void UpdateIslandClip(double width, double height, double radius)
+        {
+            if (width > 0 && height > 0 && radius > 0)
+            {
+                if (Math.Abs(_lastClipWidth - width) < 0.001 &&
+                    Math.Abs(_lastClipHeight - height) < 0.001 &&
+                    Math.Abs(_lastClipRadius - radius) < 0.001 &&
+                    _cachedOuterClipGeom != null &&
+                    _cachedInnerClipGeom != null)
+                {
+                    IslandBorder.Clip = _cachedOuterClipGeom;
+                    if (BackdropMaskBorder != null)
+                    {
+                        BackdropMaskBorder.Clip = _cachedInnerClipGeom;
+                    }
+                    return;
+                }
+
+                _lastClipWidth = width;
+                _lastClipHeight = height;
+                _lastClipRadius = radius;
+
+                var outerGeom = new RectangleGeometry(new Rect(0, 0, width, height), radius, radius);
+                outerGeom.Freeze();
+                _cachedOuterClipGeom = outerGeom;
+                IslandBorder.Clip = outerGeom;
+
+                if (BackdropMaskBorder != null)
+                {
+                    double innerW = Math.Max(0, width - 2);
+                    double innerH = Math.Max(0, height - 2);
+                    double innerR = Math.Max(0, radius - 1);
+                    var innerGeom = new RectangleGeometry(new Rect(0, 0, innerW, innerH), innerR, innerR);
+                    innerGeom.Freeze();
+                    _cachedInnerClipGeom = innerGeom;
+                    BackdropMaskBorder.Clip = innerGeom;
+                }
+            }
+        }
 
         private void UpdateDesktopBackdrop()
         {
@@ -1988,8 +2236,9 @@ namespace DynamicIsland
             // In Low Memory Mode: bypass all GDI bitmap captures & GPU blur buffers
             if (_settingsService?.Settings?.IsLowMemoryMode ?? false)
             {
-                if (DesktopBackdropImage.Source != null)
+                if (_backdropWriteableBitmap != null || DesktopBackdropImage.Source != null)
                 {
+                    _backdropWriteableBitmap = null;
                     DesktopBackdropImage.Source = null;
                 }
                 return;
@@ -1998,8 +2247,9 @@ namespace DynamicIsland
             var frostVis = TryFindResource("IslandGlassFrostVisibility");
             if (frostVis is not Visibility vis || vis != Visibility.Visible)
             {
-                if (DesktopBackdropImage.Source != null)
+                if (_backdropWriteableBitmap != null || DesktopBackdropImage.Source != null)
                 {
+                    _backdropWriteableBitmap = null;
                     DesktopBackdropImage.Source = null;
                 }
                 return;
@@ -2033,19 +2283,38 @@ namespace DynamicIsland
                 SetStretchBltMode(hdcDest, 3); // COLORONCOLOR
                 StretchBlt(hdcDest, 0, 0, targetW, targetH, hdcSrc, x, y, srcW, srcH, SRCCOPY);
 
+                // Prepare reusable WriteableBitmap backbuffer without per-tick managed heap allocations
+                if (_backdropWriteableBitmap == null ||
+                    _backdropWriteableBitmap.PixelWidth != targetW ||
+                    _backdropWriteableBitmap.PixelHeight != targetH)
+                {
+                    _backdropWriteableBitmap = new WriteableBitmap(targetW, targetH, 96, 96, PixelFormats.Bgr32, null);
+                    DesktopBackdropImage.Source = _backdropWriteableBitmap;
+                }
+
+                BITMAPINFO bmi = default;
+                bmi.bmiHeader.biSize = Marshal.SizeOf<BITMAPINFOHEADER>();
+                bmi.bmiHeader.biWidth = targetW;
+                bmi.bmiHeader.biHeight = -targetH; // Top-down scan lines
+                bmi.bmiHeader.biPlanes = 1;
+                bmi.bmiHeader.biBitCount = 32;
+                bmi.bmiHeader.biCompression = 0; // BI_RGB
+
+                _backdropWriteableBitmap.Lock();
+                try
+                {
+                    GetDIBits(hdcDest, hBitmap, 0, (uint)targetH, _backdropWriteableBitmap.BackBuffer, ref bmi, DIB_RGB_COLORS);
+                    _backdropWriteableBitmap.AddDirtyRect(new Int32Rect(0, 0, targetW, targetH));
+                }
+                finally
+                {
+                    _backdropWriteableBitmap.Unlock();
+                }
+
                 SelectObject(hdcDest, hOld);
+                DeleteObject(hBitmap);
                 DeleteDC(hdcDest);
                 ReleaseDC(IntPtr.Zero, hdcSrc);
-
-                var bitmapSource = Imaging.CreateBitmapSourceFromHBitmap(
-                    hBitmap,
-                    IntPtr.Zero,
-                    Int32Rect.Empty,
-                    BitmapSizeOptions.FromEmptyOptions());
-                bitmapSource.Freeze();
-                DeleteObject(hBitmap);
-
-                DesktopBackdropImage.Source = bitmapSource;
             }
             catch (Exception ex)
             {

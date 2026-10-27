@@ -178,6 +178,13 @@ namespace DynamicIsland
                     viewModel.ToggleTimerCommand.Execute(null);
                     Assert(viewModel.IsTimerRunning, "Timer resumed after second ToggleTimerCommand");
 
+                    // 4c. Test Stopwatch Mode
+                    viewModel.StartStopwatchCommand.Execute(null);
+                    Assert(viewModel.IsStopwatchMode, "IsStopwatchMode is true after StartStopwatchCommand");
+                    Assert(viewModel.TimerModeTitle == "Stopwatch", "TimerModeTitle is Stopwatch");
+                    Assert(viewModel.TimerStatusText == "Stopwatch", "TimerStatusText is Stopwatch when running");
+                    Assert(viewModel.IsTimerRunning, "Stopwatch is actively running");
+
                     // 5. In-App Settings toggle
                     settingsService.Settings.IsDualActivityEnabled = false;
                     settingsService.Save(settingsService.Settings);
@@ -279,9 +286,41 @@ namespace DynamicIsland
                     viewModel.ToggleMuteCommand.Execute(null);
                     Assert(!viewModel.IsMuted, "IsMuted is false after second ToggleMuteCommand");
 
+                    // 11b. Test Per-App Media Volume (e.g. Spotify)
+                    viewModel.CurrentTrack = new DynamicIsland.Models.MediaTrackInfo
+                    {
+                        Title = "Test Song",
+                        Artist = "Test Artist",
+                        AppDisplayName = "Spotify",
+                        SourceApp = "Spotify.exe",
+                        IsPlaying = true,
+                        Duration = TimeSpan.FromMinutes(3)
+                    };
+                    Assert(viewModel.HasActiveTrack, "HasActiveTrack is true for media");
+                    viewModel.SetVolume(85);
+                    Assert(viewModel.VolumePercent == 85, "VolumePercent updated to 85 for Spotify");
+                    Assert(viewModel.VolumeTooltip.Contains("Spotify Volume: 85%"), "VolumeTooltip includes app name Spotify");
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(viewModel.IsMuted, "IsMuted is true after ToggleMuteCommand on app");
+                    Assert(viewModel.VolumeTooltip.Contains("Spotify Volume: Muted (85%)"), "VolumeTooltip reflects Spotify muted state");
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(!viewModel.IsMuted, "IsMuted is false after second ToggleMuteCommand on app");
+                    viewModel.CurrentTrack = null;
+
                     // Restore initial volume
                     viewModel.SetVolume(savedVol);
                     if (savedMuted) viewModel.ToggleMuteCommand.Execute(null);
+
+                    // 12. Test Locked Expand Toggle
+                    Assert(!viewModel.IsExpandLocked, "Initial IsExpandLocked is false");
+                    Assert(viewModel.LockExpandTooltip.Contains("Kunci Mode Expand"), "LockExpandTooltip suggests locking");
+                    viewModel.ToggleLockExpandCommand.Execute(null);
+                    Assert(viewModel.IsExpandLocked, "IsExpandLocked is true after ToggleLockExpandCommand");
+                    Assert(settingsService.Settings.IsExpandLocked, "Settings.IsExpandLocked is true");
+                    Assert(viewModel.LockExpandTooltip.Contains("Terkunci"), "LockExpandTooltip reflects locked state");
+                    viewModel.ToggleLockExpandCommand.Execute(null);
+                    Assert(!viewModel.IsExpandLocked, "IsExpandLocked is false after second toggle");
+                    Assert(!settingsService.Settings.IsExpandLocked, "Settings.IsExpandLocked restored to false");
 
                     // Reset back to enabled & digital clock
                     settingsService.Settings.IsNotificationBannerEnabled = true;

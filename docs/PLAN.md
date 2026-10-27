@@ -97,3 +97,56 @@ Membangun aplikasi desktop overlay "Dynamic Island" untuk Windows 10/11 mengguna
 - Setiap langkah dikerjakan secara modular (Service -> Window -> ViewModel -> UI -> Animation -> Detector).
 - Jika ada kendala pada integrasi WinRT atau animasi, kode dapat di-revert per commit/file tanpa merusak fondasi proyek.
 - Proyek memiliki skrip build yang dapat diverifikasi dengan `dotnet build` di setiap akhir tahapan.
+
+---
+
+## Phase 4: Optimisasi Runtime & Reduksi Build Size (Zero Animation & Design Changes)
+
+### Goal
+Mengoptimalkan efisiensi runtime (zero GC allocation pada Glass Mode backdrop & geometry caching) dan memangkas ukuran build binary secara signifikan melalui pembersihan packaging, pembuangan satellite localization foreign assemblies, dan safe assembly-level trimming, tanpa menyentuh satu pun logika animasi maupun desain visual.
+
+### Assumptions
+1. Seluruh font Coolvetica di-load melalui WPF assembly pack URI (`pack://application:,,,/DynamicIsland;component/Resources/Fonts/...`), sehingga penghapusan salinan fisik font dari disk (`CopyToOutputDirectory`) aman 100%.
+2. WPF mendukung assembly-level trimming (`<TrimMode>partial</TrimMode>`) di .NET 8 tanpa merusak XAML runtime data-binding.
+3. Folder `dist/` tidak disentuh (hanya konfigurasi `src/` yang dimutakhirkan).
+
+### Plan
+
+#### 1. Build Packaging & Asset Deduplication
+- **Files**: `src/DynamicIsland.csproj`
+- **Change**:
+  - Hapus item `<Content Include="Resources\Fonts\*.*">` (duplikasi fisik disk); pertahankan hanya `<Resource Include="Resources\Fonts\*.*" />` (embedded resource).
+  - Tambahkan `<SatelliteResourceLanguages>en</SatelliteResourceLanguages>` untuk mengeleminasi 14 folder bahasa runtime asing (~15–20 MB).
+  - Pada Release PropertyGroup, aktifkan `<PublishTrimmed>true</PublishTrimmed>`, `<TrimMode>partial</TrimMode>`, dan `<SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>`.
+- **Verify**:
+  - Jalankan `dotnet build src/DynamicIsland.csproj -c Release` (memastikan 0 error, 0 warning).
+  - Jalankan headless test: `dotnet run --project src/DynamicIsland.csproj --no-build -- --test-dual-capsule`.
+
+#### 2. Geometry Caching pada `UpdateIslandClip`
+- **Files**: `src/MainWindow.xaml.cs`
+- **Change**:
+  - Tambahkan tracking state `_lastClipWidth`, `_lastClipHeight`, `_lastClipRadius`, `_cachedOuterGeom`, dan `_cachedInnerGeom`.
+  - Jika dimensi dan radius saat dipanggil sama persis dengan panggilan sebelumnya (kondisi steady state idle/expanded), langsung gunakan geometry yang sudah di-cache tanpa instansiasi objek `RectangleGeometry` baru.
+- **Verify**:
+  - Jalankan `dotnet build src/DynamicIsland.csproj`.
+  - Jalankan headless test: `dotnet run --project src/DynamicIsland.csproj --no-build -- --test-dual-capsule`.
+
+#### 3. Reusable Backbuffer Capture pada Desktop Backdrop (Glass Mode)
+- **Files**: `src/MainWindow.xaml.cs`
+- **Change**:
+  - Tambahkan `WriteableBitmap? _backdropWriteableBitmap` sebagai reusable GPU backbuffer.
+  - Di dalam `UpdateDesktopBackdrop()`, jika dimensi target berubah, alokasikan `WriteableBitmap` sekali saja. Pada tick berikutnya dengan ukuran yang sama, gunakan `_backdropWriteableBitmap.Lock()`, tulis pixel langsung via `GetDIBits`, dan `AddDirtyRect(...)` lalu `Unlock()`.
+  - Menghilangkan instansiasi `Imaging.CreateBitmapSourceFromHBitmap()` dan `DeleteObject(hBitmap)` yang terjadi setiap 500ms, sehingga alokasi memori GC per menit menjadi **0 bytes** (flatline memory).
+- **Verify**:
+  - Jalankan `dotnet build src/DynamicIsland.csproj`.
+  - Jalankan headless test: `dotnet run --project src/DynamicIsland.csproj --no-build -- --test-dual-capsule`.
+
+### Risks & Mitigations
+| Risiko | Dampak | Mitigasi |
+| :--- | :--- | :--- |
+| **Trimming merusak XAML Binds** | Potensi crash saat launch jika reflection terpotong | Gunakan `<TrimMode>partial</TrimMode>` (bukan `full`), assembly DynamicIsland tidak di-trim reflection-nya. |
+| **WriteableBitmap Locking Crash** | Visual backdrop macet jika thread deadlock | Bungkus `Lock()` dan `Unlock()` selalu dalam blok `try-finally` dengan verifikasi thread dispatcher. |
+| **Font Resource Hilang** | Teks fallback ke Segoe UI | Pertahankan `<Resource>` embedded di assembly yang sudah sesuai pack URI XAML. |
+
+### Rollback Plan
+- Perubahan disimpan per langkah via Git. Jika ada kendala, dapat di-revert spesifik dengan `git checkout -- src/DynamicIsland.csproj src/MainWindow.xaml.cs`.

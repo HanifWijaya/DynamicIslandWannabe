@@ -15,6 +15,7 @@ namespace DynamicIsland.ViewModels
         private bool _autoFadeFullscreen;
         private bool _use24HourClock;
         private bool _isPositionLocked;
+        private bool _isExpandLocked;
         private bool _isLowMemoryMode;
         private bool _isDualActivityEnabled;
         private ThemePreset _selectedTheme;
@@ -73,6 +74,12 @@ namespace DynamicIsland.ViewModels
         {
             get => _isPositionLocked;
             set => SetProperty(ref _isPositionLocked, value);
+        }
+
+        public bool IsExpandLocked
+        {
+            get => _isExpandLocked;
+            set => SetProperty(ref _isExpandLocked, value);
         }
 
         public bool IsLowMemoryMode
@@ -216,6 +223,7 @@ namespace DynamicIsland.ViewModels
             _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
             _use24HourClock = _settingsService.Settings.Use24HourClock;
             _isPositionLocked = _settingsService.Settings.IsPositionLocked;
+            _isExpandLocked = _settingsService.Settings.IsExpandLocked;
             _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
@@ -308,6 +316,7 @@ namespace DynamicIsland.ViewModels
                 AutoFadeFullscreen = AutoFadeFullscreen,
                 Use24HourClock = Use24HourClock,
                 IsPositionLocked = IsPositionLocked,
+                IsExpandLocked = IsExpandLocked,
                 IsLowMemoryMode = IsLowMemoryMode,
                 IsDualActivityEnabled = IsDualActivityEnabled,
                 IdleWidget = SelectedIdleWidget,

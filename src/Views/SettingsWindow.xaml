@@ -253,6 +253,22 @@
                         </StackPanel>
                     </CheckBox>
 
+                    <!-- Lock Expanded Mode Checkbox -->
+                    <CheckBox IsChecked="{Binding IsExpandLocked}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="📌 Kunci Mode Expand (Lock Expanded Mode)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Biarkan tampilan expanded tetap terbuka tanpa mengecil otomatis saat kursor mouse keluar"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
                     <!-- Low Memory / Eco Mode Checkbox -->
                     <CheckBox IsChecked="{Binding IsLowMemoryMode}"
                               Margin="4,10,0,0"
