@@ -13,6 +13,7 @@
     <TieredCompilation>true</TieredCompilation>
     <TieredPGO>false</TieredPGO>
     <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,12 +26,6 @@
   <ItemGroup>
     <Resource Include="Resources\Fonts\*.ttf" />
     <Resource Include="Resources\Fonts\*.otf" />
-    <Content Include="Resources\Fonts\*.ttf">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="Resources\Fonts\*.otf">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

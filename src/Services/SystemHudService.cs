@@ -54,9 +54,9 @@ namespace DynamicIsland.Services
         public AudioEndpointService Audio => _audioService;
         public event EventHandler<HudNotificationEventArgs>? HudNotificationRequested;
 
-        public SystemHudService()
+        public SystemHudService(AudioEndpointService? audioService = null)
         {
-            _audioService = new AudioEndpointService();
+            _audioService = audioService ?? new AudioEndpointService();
             _keyboardHook = new KeyboardHookService();
 
             _audioService.VolumeChanged += AudioService_VolumeChanged;

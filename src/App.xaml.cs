@@ -178,6 +178,13 @@ namespace DynamicIsland
                     viewModel.ToggleTimerCommand.Execute(null);
                     Assert(viewModel.IsTimerRunning, "Timer resumed after second ToggleTimerCommand");
 
+                    // 4c. Test Stopwatch Mode
+                    viewModel.StartStopwatchCommand.Execute(null);
+                    Assert(viewModel.IsStopwatchMode, "IsStopwatchMode is true after StartStopwatchCommand");
+                    Assert(viewModel.TimerModeTitle == "Stopwatch", "TimerModeTitle is Stopwatch");
+                    Assert(viewModel.TimerStatusText == "Stopwatch", "TimerStatusText is Stopwatch when running");
+                    Assert(viewModel.IsTimerRunning, "Stopwatch is actively running");
+
                     // 5. In-App Settings toggle
                     settingsService.Settings.IsDualActivityEnabled = false;
                     settingsService.Save(settingsService.Settings);
@@ -204,10 +211,121 @@ namespace DynamicIsland
                     viewModel.ToggleLauncherTrayCommand.Execute(null);
                     Assert(viewModel.CurrentViewMode == DynamicIsland.ViewModels.ActiveViewMode.Auto, "CurrentViewMode returns to Auto");
 
+                    viewModel.SwitchToIdleCommand.Execute(null);
+                    Assert(viewModel.IsIdleViewModeActive, "IsIdleViewModeActive is true after SwitchToIdleCommand");
+                    Assert(viewModel.CurrentViewMode == DynamicIsland.ViewModels.ActiveViewMode.Idle, "CurrentViewMode is Idle");
+
                     // 7. Dismiss
                     viewModel.DismissTimerCommand.Execute(null);
                     Assert(!viewModel.IsTimerActive, "Timer is inactive after Dismiss");
                     Assert(!viewModel.IsDualActive, "IsDualActive is false after Dismiss");
+
+                    // 8. Phase 3: Custom Idle Widget Selector tests
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.DigitalClock;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetClock, "Default Idle Widget is Clock");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleTimeText), "IdleTimeText is populated");
+
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.SystemPerformance;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetSystem, "Idle Widget switched to SystemPerformance");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleCpuRamText), "IdleCpuRamText is populated with live stats");
+                    Assert(viewModel.DualCapsuleWidgetText.StartsWith("⚡"), "DualCapsuleWidgetText uses CPU prefix for System widget");
+
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.Weather;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetWeather, "Idle Widget switched to Weather");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleWeatherText), "IdleWeatherText is populated with weather condition");
+
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.CalendarDate;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    Assert(viewModel.IsIdleWidgetCalendar, "Idle Widget switched to CalendarDate");
+                    Assert(!string.IsNullOrEmpty(viewModel.IdleCalendarDateText), "IdleCalendarDateText is populated with date");
+
+                    // 9. Phase 3: Windows Notification Banner tests
+                    settingsService.Settings.IsNotificationBannerEnabled = true;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+
+                    Assert(!viewModel.IsNotificationActive, "Notification banner is initially inactive");
+                    viewModel.TestNotificationCommand.Execute(null);
+                    Assert(viewModel.IsNotificationActive, "Notification banner active after TestNotificationCommand");
+                    Assert(viewModel.ActiveNotification != null, "ActiveNotification is not null");
+                    Assert(viewModel.ActiveNotification?.AppName == "Discord", "Notification AppName is Discord");
+                    Assert(viewModel.ActiveNotification?.FormattedHeader.Contains("Discord") ?? false, "FormattedHeader contains Discord");
+                    Assert(viewModel.ActiveNotification?.FormattedHeader.Contains("Hanif") ?? false, "FormattedHeader contains sender");
+
+                    viewModel.DismissNotificationCommand.Execute(null);
+                    Assert(!viewModel.IsNotificationActive, "Notification banner inactive after DismissNotificationCommand");
+                    Assert(viewModel.ActiveNotification == null, "ActiveNotification is null after dismiss");
+
+                    // 10. Test Notification Banner disabled via settings
+                    settingsService.Settings.IsNotificationBannerEnabled = false;
+                    settingsService.Save(settingsService.Settings);
+                    await Task.Delay(50);
+                    viewModel.TestNotificationCommand.Execute(null);
+                    Assert(!viewModel.IsNotificationActive, "Notification banner suppressed when disabled in settings");
+
+                    // 11. Test Media Volume Slider & Mute Toggle
+                    int savedVol = viewModel.VolumePercent;
+                    bool savedMuted = viewModel.IsMuted;
+
+                    viewModel.SetVolume(72);
+                    Assert(viewModel.VolumePercent == 72, "VolumePercent updated to 72");
+                    Assert(viewModel.VolumeTooltip.Contains("72%"), "VolumeTooltip reflects 72%");
+                    Assert(viewModel.VolumeIconGeometry != null, "VolumeIconGeometry is present");
+
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(viewModel.IsMuted, "IsMuted is true after ToggleMuteCommand");
+                    Assert(viewModel.VolumeTooltip.Contains("Muted"), "VolumeTooltip reflects Muted state");
+
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(!viewModel.IsMuted, "IsMuted is false after second ToggleMuteCommand");
+
+                    // 11b. Test Per-App Media Volume (e.g. Spotify)
+                    viewModel.CurrentTrack = new DynamicIsland.Models.MediaTrackInfo
+                    {
+                        Title = "Test Song",
+                        Artist = "Test Artist",
+                        AppDisplayName = "Spotify",
+                        SourceApp = "Spotify.exe",
+                        IsPlaying = true,
+                        Duration = TimeSpan.FromMinutes(3)
+                    };
+                    Assert(viewModel.HasActiveTrack, "HasActiveTrack is true for media");
+                    viewModel.SetVolume(85);
+                    Assert(viewModel.VolumePercent == 85, "VolumePercent updated to 85 for Spotify");
+                    Assert(viewModel.VolumeTooltip.Contains("Spotify Volume: 85%"), "VolumeTooltip includes app name Spotify");
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(viewModel.IsMuted, "IsMuted is true after ToggleMuteCommand on app");
+                    Assert(viewModel.VolumeTooltip.Contains("Spotify Volume: Muted (85%)"), "VolumeTooltip reflects Spotify muted state");
+                    viewModel.ToggleMuteCommand.Execute(null);
+                    Assert(!viewModel.IsMuted, "IsMuted is false after second ToggleMuteCommand on app");
+                    viewModel.CurrentTrack = null;
+
+                    // Restore initial volume
+                    viewModel.SetVolume(savedVol);
+                    if (savedMuted) viewModel.ToggleMuteCommand.Execute(null);
+
+                    // 12. Test Locked Expand Toggle
+                    Assert(!viewModel.IsExpandLocked, "Initial IsExpandLocked is false");
+                    Assert(viewModel.LockExpandTooltip.Contains("Kunci Mode Expand"), "LockExpandTooltip suggests locking");
+                    viewModel.ToggleLockExpandCommand.Execute(null);
+                    Assert(viewModel.IsExpandLocked, "IsExpandLocked is true after ToggleLockExpandCommand");
+                    Assert(settingsService.Settings.IsExpandLocked, "Settings.IsExpandLocked is true");
+                    Assert(viewModel.LockExpandTooltip.Contains("Terkunci"), "LockExpandTooltip reflects locked state");
+                    viewModel.ToggleLockExpandCommand.Execute(null);
+                    Assert(!viewModel.IsExpandLocked, "IsExpandLocked is false after second toggle");
+                    Assert(!settingsService.Settings.IsExpandLocked, "Settings.IsExpandLocked restored to false");
+
+                    // Reset back to enabled & digital clock
+                    settingsService.Settings.IsNotificationBannerEnabled = true;
+                    settingsService.Settings.IdleWidget = DynamicIsland.Models.IdleWidgetType.DigitalClock;
+                    settingsService.Save(settingsService.Settings);
 
                     testLog.AppendLine("ALL_DUAL_CAPSULE_TESTS_SUCCESSFUL");
                     File.WriteAllText("test_dual_result.txt", testLog.ToString());

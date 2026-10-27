@@ -82,11 +82,13 @@ namespace DynamicIsland.Services
         private bool _disposed;
         private ContextMenu? _contextMenu;
         private MenuItem? _lockPositionMenuItem;
+        private MenuItem? _lockExpandMenuItem;
 
         public event EventHandler? OpenSettingsRequested;
         public event EventHandler? ShowIslandRequested;
         public event EventHandler? ResetPositionRequested;
         public event EventHandler? ToggleLockPositionRequested;
+        public event EventHandler? ToggleLockExpandRequested;
         public event EventHandler? ExitRequested;
 
         public TrayIconService()
@@ -157,6 +159,8 @@ namespace DynamicIsland.Services
             _contextMenu.Items.Add(CreateItem("🎯  Reset to Top-Center", () => ResetPositionRequested?.Invoke(this, EventArgs.Empty)));
             _lockPositionMenuItem = CreateItem("🔓  Lock Position", () => ToggleLockPositionRequested?.Invoke(this, EventArgs.Empty));
             _contextMenu.Items.Add(_lockPositionMenuItem);
+            _lockExpandMenuItem = CreateItem("📌  Lock Expanded View", () => ToggleLockExpandRequested?.Invoke(this, EventArgs.Empty));
+            _contextMenu.Items.Add(_lockExpandMenuItem);
             _contextMenu.Items.Add(new Separator { Margin = new Thickness(2, 4, 2, 4) });
             _contextMenu.Items.Add(CreateItem("❌  Exit Dynamic Island", () => ExitRequested?.Invoke(this, EventArgs.Empty)));
         }
@@ -166,6 +170,14 @@ namespace DynamicIsland.Services
             if (_lockPositionMenuItem != null)
             {
                 _lockPositionMenuItem.Header = isLocked ? "🔒  Unlock Position" : "🔓  Lock Position";
+            }
+        }
+
+        public void UpdateLockExpandState(bool isLocked)
+        {
+            if (_lockExpandMenuItem != null)
+            {
+                _lockExpandMenuItem.Header = isLocked ? "📍  Unlock Expanded View" : "📌  Lock Expanded View";
             }
         }
 

@@ -253,6 +253,22 @@
                         </StackPanel>
                     </CheckBox>
 
+                    <!-- Lock Expanded Mode Checkbox -->
+                    <CheckBox IsChecked="{Binding IsExpandLocked}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="📌 Kunci Mode Expand (Lock Expanded Mode)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Biarkan tampilan expanded tetap terbuka tanpa mengecil otomatis saat kursor mouse keluar"
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
                     <!-- Low Memory / Eco Mode Checkbox -->
                     <CheckBox IsChecked="{Binding IsLowMemoryMode}"
                               Margin="4,10,0,0"
@@ -284,6 +300,123 @@
                                        Margin="0,1,0,0"/>
                         </StackPanel>
                     </CheckBox>
+
+                    <!-- Section: Idle Widget Selector (Fase 3) -->
+                    <TextBlock Text="WIDGET SAAT STANDBY (IDLE WIDGET SELECTOR)"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,16,0,6"/>
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <RadioButton Grid.Row="0" Grid.Column="0"
+                                     GroupName="IdleWidgetGroup"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsIdleClock}"
+                                     Margin="0,2,4,2">
+                            <StackPanel>
+                                <TextBlock Text="🕒 Jam Digital" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Jam minimalis elegan format 24 jam / 12 jam" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="0" Grid.Column="1"
+                                     GroupName="IdleWidgetGroup"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsIdleSystem}"
+                                     Margin="4,2,0,2">
+                            <StackPanel>
+                                <TextBlock Text="⚡ Beban CPU &amp; RAM" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Monitor utilisasi hardware secara live &amp; instan" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="1" Grid.Column="0"
+                                     GroupName="IdleWidgetGroup"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsIdleWeather}"
+                                     Margin="0,2,4,2">
+                            <StackPanel>
+                                <TextBlock Text="⛅ Cuaca &amp; Suhu" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Kondisi cuaca dan temperatur lokal (Open-Meteo)" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="1" Grid.Column="1"
+                                     GroupName="IdleWidgetGroup"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsIdleCalendar}"
+                                     Margin="4,2,0,2">
+                            <StackPanel>
+                                <TextBlock Text="📅 Kalender &amp; Hari" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Hari dan tanggal saat ini (Sen, 26 Okt)" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </Grid>
+
+                    <!-- Section: Windows Notifications (Fase 3) -->
+                    <TextBlock Text="NOTIFIKASI WINDOWS (NOTIFICATION BANNER)"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,16,0,6"/>
+
+                    <Border Background="#1F1F24"
+                            BorderBrush="#2E2E36"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,10"
+                            Margin="0,2,0,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <CheckBox IsChecked="{Binding IsNotificationBannerEnabled}" Cursor="Hand">
+                                    <StackPanel Margin="6,-1,0,0">
+                                        <TextBlock Text="🔔 Aktifkan Banner Notifikasi Windows"
+                                                   Foreground="#DDDDDF"
+                                                   FontSize="11.5"
+                                                   FontWeight="Medium"/>
+                                        <TextBlock Text="Morphing island animasi saat menerima pesan WhatsApp, Discord, Telegram, dll."
+                                                   Foreground="#888892"
+                                                   FontSize="10"
+                                                   Margin="0,1,0,0"/>
+                                    </StackPanel>
+                                </CheckBox>
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    Command="{Binding TestNotificationCommand}"
+                                    Padding="10,6"
+                                    Background="#2A2A34"
+                                    Foreground="#FFFFFF"
+                                    BorderThickness="0"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Cursor="Hand"
+                                    VerticalAlignment="Center">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                            <TextBlock Text="Test Banner ✨" Foreground="#FFFFFF" FontSize="11" FontWeight="SemiBold"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
+                    </Border>
 
                     <!-- Section: Visual Themes (Fase 1.5) -->
                     <TextBlock Text="PILIHAN TEMA (VISUAL THEME)"
