@@ -10,11 +10,14 @@ namespace DynamicIsland.Helpers
     {
         private const int GWL_EXSTYLE = -20;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
+        private const int WS_EX_LAYERED = 0x00080000;
 
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
 
         private const byte VK_VOLUME_UP = 0xAF;
         private const byte VK_VOLUME_DOWN = 0xAE;
@@ -97,6 +100,19 @@ namespace DynamicIsland.Helpers
         }
 
         /// <summary>
+        /// Makes the window click-through so mouse events pass straight through to windows beneath.
+        /// Perfect for desktop aesthetic overlays and outer gap borders.
+        /// </summary>
+        public static void SetClickThrough(Window window)
+        {
+            var helper = new WindowInteropHelper(window);
+            IntPtr hwnd = helper.EnsureHandle();
+
+            int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+            SetWindowLong(hwnd, GWL_EXSTYLE, exStyle | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED);
+        }
+
+        /// <summary>
         /// Ensures window stays TopMost without stealing focus.
         /// </summary>
         public static void MakeTopmost(Window window)
@@ -154,6 +170,95 @@ namespace DynamicIsland.Helpers
             double screenWidth = SystemParameters.PrimaryScreenWidth;
             window.Left = Math.Max(0, (screenWidth - targetWidth) / 2);
             window.Top = topMargin;
+        }
+
+        /// <summary>
+        /// Docks the window vertically along the left edge of the monitor working area,
+        /// supporting per-monitor DPI scaling with physical pixel precision and outer gaps.
+        /// </summary>
+        public static void DockToLeft(Window window, double targetWidth, double leftMargin = 12, double verticalMargin = 12)
+        {
+            try
+            {
+                var helper = new WindowInteropHelper(window);
+                IntPtr hwnd = helper.EnsureHandle();
+                IntPtr hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(hMonitor, ref mi))
+                {
+                    DpiScale dpi = VisualTreeHelper.GetDpi(window);
+                    double dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+                    double dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+                    int physicalLeft = mi.rcWork.Left + (int)Math.Round(leftMargin * dpiX);
+                    int physicalTop = mi.rcWork.Top + (int)Math.Round(verticalMargin * dpiY);
+                    int physicalWidth = (int)Math.Round(targetWidth * dpiX);
+                    int physicalHeight = (mi.rcWork.Bottom - mi.rcWork.Top) - (int)Math.Round(verticalMargin * 2 * dpiY);
+
+                    window.Left = physicalLeft / dpiX;
+                    window.Top = physicalTop / dpiY;
+                    window.Width = targetWidth;
+                    window.Height = Math.Max(200, physicalHeight / dpiY);
+
+                    SetWindowPos(hwnd, HWND_TOPMOST, physicalLeft, physicalTop, physicalWidth, physicalHeight, SWP_NOACTIVATE);
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[WindowHelper] DockToLeft Error: {ex.Message}");
+            }
+
+            // Fallback
+            window.Left = leftMargin;
+            window.Top = verticalMargin;
+            window.Width = targetWidth;
+            window.Height = Math.Max(200, SystemParameters.WorkArea.Height - (verticalMargin * 2));
+        }
+
+        /// <summary>
+        /// Positions and sizes a window to cover the full monitor with HWND_TOPMOST and SWP_NOACTIVATE.
+        /// Ideal for click-through desktop outer gap frames.
+        /// </summary>
+        public static void CoverFullMonitor(Window window)
+        {
+            try
+            {
+                var helper = new WindowInteropHelper(window);
+                IntPtr hwnd = helper.EnsureHandle();
+                IntPtr hMonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(hMonitor, ref mi))
+                {
+                    DpiScale dpi = VisualTreeHelper.GetDpi(window);
+                    double dpiX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+                    double dpiY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+
+                    int pLeft = mi.rcMonitor.Left;
+                    int pTop = mi.rcMonitor.Top;
+                    int pWidth = mi.rcMonitor.Right - mi.rcMonitor.Left;
+                    int pHeight = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
+
+                    window.Left = pLeft / dpiX;
+                    window.Top = pTop / dpiY;
+                    window.Width = pWidth / dpiX;
+                    window.Height = pHeight / dpiY;
+
+                    SetWindowPos(hwnd, HWND_TOPMOST, pLeft, pTop, pWidth, pHeight, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[WindowHelper] CoverFullMonitor Error: {ex.Message}");
+            }
+
+            window.Left = 0;
+            window.Top = 0;
+            window.Width = SystemParameters.PrimaryScreenWidth;
+            window.Height = SystemParameters.PrimaryScreenHeight;
         }
 
         /// <summary>

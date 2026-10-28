@@ -21,6 +21,11 @@ namespace DynamicIsland.ViewModels
         private string _searchText = string.Empty;
         private string _customProcessInput = string.Empty;
         private string _statusMessage = string.Empty;
+        // Step 3: Side Taskbar & Sticky Dock
+        private bool _isSideTaskbarEnabled;
+        private bool _isStickyTopDocked;
+        private bool _autoSnapToTop;
+        private bool _isDesktopCanvasFrameEnabled;
 
         public OverlayMode SelectedMode
         {
@@ -82,6 +87,31 @@ namespace DynamicIsland.ViewModels
         {
             get => _isDualActivityEnabled;
             set => SetProperty(ref _isDualActivityEnabled, value);
+        }
+
+        // Step 3: Side Taskbar & Sticky Mode settings
+        public bool IsSideTaskbarEnabled
+        {
+            get => _isSideTaskbarEnabled;
+            set => SetProperty(ref _isSideTaskbarEnabled, value);
+        }
+
+        public bool IsStickyTopDocked
+        {
+            get => _isStickyTopDocked;
+            set => SetProperty(ref _isStickyTopDocked, value);
+        }
+
+        public bool AutoSnapToTop
+        {
+            get => _autoSnapToTop;
+            set => SetProperty(ref _autoSnapToTop, value);
+        }
+
+        public bool IsDesktopCanvasFrameEnabled
+        {
+            get => _isDesktopCanvasFrameEnabled;
+            set => SetProperty(ref _isDesktopCanvasFrameEnabled, value);
         }
 
         public ThemePreset SelectedTheme
@@ -169,6 +199,11 @@ namespace DynamicIsland.ViewModels
             _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
             _selectedTheme = _settingsService.Settings.Theme;
+            // Step 3: load new settings
+            _isSideTaskbarEnabled = _settingsService.Settings.IsSideTaskbarEnabled;
+            _isStickyTopDocked = _settingsService.Settings.IsStickyTopDocked;
+            _autoSnapToTop = _settingsService.Settings.AutoSnapToTop;
+            _isDesktopCanvasFrameEnabled = _settingsService.Settings.IsDesktopCanvasFrameEnabled;
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
             AddCustomCommand = new RelayCommand(AddCustomProcess);
@@ -248,7 +283,12 @@ namespace DynamicIsland.ViewModels
                 IsPositionLocked = IsPositionLocked,
                 IsLowMemoryMode = IsLowMemoryMode,
                 IsDualActivityEnabled = IsDualActivityEnabled,
-                Theme = SelectedTheme
+                Theme = SelectedTheme,
+                // Step 3: persist new settings
+                IsSideTaskbarEnabled = IsSideTaskbarEnabled,
+                IsStickyTopDocked = IsStickyTopDocked,
+                AutoSnapToTop = AutoSnapToTop,
+                IsDesktopCanvasFrameEnabled = IsDesktopCanvasFrameEnabled
             };
 
             _settingsService.Save(newSettings);

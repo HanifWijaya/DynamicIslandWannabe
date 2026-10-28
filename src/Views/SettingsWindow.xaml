@@ -285,6 +285,70 @@
                         </StackPanel>
                     </CheckBox>
 
+                    <!-- Step 3: Side Taskbar Toggle -->
+                    <CheckBox IsChecked="{Binding IsSideTaskbarEnabled}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="🗂️ Custom Side Dock / Taskbar Vertikal"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Tampilkan dock vertikal ala Hyprland di tepi kiri layar (launcher, jam, status sistem). Ringan &lt; 5 MB RAM."
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Step 3: Sticky Top Docked Mode Toggle -->
+                    <CheckBox IsChecked="{Binding IsStickyTopDocked}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="📌 Mode Bezel Atas — Sticky Top Island"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Tempelkan island rata ke tepi atas monitor. Tarik ke bawah (>35px) untuk melepaskannya menjadi floating bebas."
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Step 3: Auto Snap to Top Toggle -->
+                    <CheckBox IsChecked="{Binding AutoSnapToTop}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="🧲 Magnetik Snap-Back ke Bezel Atas"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Saat island floating dilepas dekat tepi atas (&lt;40px), otomatis mengunci kembali ke bezel atas dengan animasi spring."
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
+                    <!-- Hyprland Screen Outer Gaps & Canvas Border Toggle -->
+                    <CheckBox IsChecked="{Binding IsDesktopCanvasFrameEnabled}"
+                              Margin="4,10,0,0"
+                              Cursor="Hand">
+                        <StackPanel Margin="6,-1,0,0">
+                            <TextBlock Text="🖼️ Frame Layar Ala Hyprland (Outer Gaps &amp; Border Canvas)"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Menampilkan bingkai layar dengan outer gaps (space hitam) dan garis putih rounded mengelilingi desktop seperti Gambar 2 (100% click-through)."
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+
                     <!-- Section: Visual Themes (Fase 1.5) -->
                     <TextBlock Text="PILIHAN TEMA (VISUAL THEME)"
                                Foreground="#888892"

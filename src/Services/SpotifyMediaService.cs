@@ -283,7 +283,12 @@ namespace DynamicIsland.Services
         {
             if (_activeSession == null)
             {
-                CurrentTrack = null;
+                // Dispose old thumbnail to free GC heap when there's no active session
+                if (CurrentTrack?.Thumbnail != null)
+                {
+                    CurrentTrack = null;
+                    DynamicIsland.Helpers.MemoryHelper.TrimWorkingSet();
+                }
                 IsPlaying = false;
                 _timelineTimer.Stop();
                 TrackChanged?.Invoke(this, new MediaTrackInfo());
@@ -329,11 +334,26 @@ namespace DynamicIsland.Services
 
                 IsPlaying = isPlaying;
                 if (IsPlaying) _timelineTimer.Start();
-                else _timelineTimer.Stop();
+                else
+                {
+                    _timelineTimer.Stop();
+                    // Trim working set when music pauses/stops to free GPU/GDI memory
+                    DynamicIsland.Helpers.MemoryHelper.TrimMemoryAsync(500);
+                }
 
                 if (mediaProps?.Thumbnail != null)
                 {
+                    // Null out old thumbnail first to allow GC to collect the old bitmap before loading new one
+                    if (isNewTrack && CurrentTrack?.Thumbnail != null)
+                    {
+                        CurrentTrack.Thumbnail = null;
+                    }
                     trackInfo.Thumbnail = await LoadThumbnailAsync(mediaProps.Thumbnail);
+                }
+                else if (isNewTrack)
+                {
+                    // New track has no thumbnail - ensure old bitmap reference is dropped
+                    if (CurrentTrack?.Thumbnail != null) CurrentTrack.Thumbnail = null;
                 }
 
                 UpdateShuffleStateFromPlaybackInfo(playbackInfo);

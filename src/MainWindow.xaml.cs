@@ -44,6 +44,15 @@ namespace DynamicIsland
         private IslandState? _currentState;
         private string? _lastTrackTitle;
 
+        // Step 4: Sticky Top Bezel state
+        private bool _isDockedToTop = true;
+        private Point _dragStartScreenPoint;
+        private bool _isDraggingFromDock;
+        // Step 5: Side taskbar window reference
+        private Views.SideTaskbarWindow? _sideTaskbarWindow;
+        // Hyprland Canvas Frame window reference
+        private Views.DesktopFrameWindow? _desktopFrameWindow;
+
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
         {
             InitializeComponent();
@@ -62,7 +71,9 @@ namespace DynamicIsland
 
             _backdropTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
-                Interval = TimeSpan.FromSeconds(1.5)
+                // Step 2: Increased to 3s (was 1.5s) to reduce iGPU load on low-spec laptops.
+                // The timer is started conditionally in Window_Loaded based on the active theme.
+                Interval = TimeSpan.FromSeconds(3)
             };
             _backdropTimer.Tick += (_, _) =>
             {
@@ -71,7 +82,7 @@ namespace DynamicIsland
                     UpdateDesktopBackdrop();
                 }
             };
-            _backdropTimer.Start();
+            // Do NOT unconditionally start here — started conditionally in Window_Loaded
 
             ThemeService.ThemeChanged += (_, preset) => Dispatcher.InvokeAsync(() =>
             {
@@ -158,6 +169,33 @@ namespace DynamicIsland
                     }
                     UpdateSoundWaveState();
                 }
+
+                // Step 4 & 5/6: React to Side Taskbar and Sticky Top setting changes live
+                if (s.IsSideTaskbarEnabled)
+                    ShowSideTaskbar();
+                else
+                    HideSideTaskbar();
+
+                if (s.IsDesktopCanvasFrameEnabled)
+                    ShowDesktopFrame();
+                else
+                    HideDesktopFrame();
+
+                // If sticky mode toggled on, re-dock island to top
+                if (s.IsStickyTopDocked && !_isDockedToTop)
+                {
+                    _isDockedToTop = true;
+                    UpdateDockMargin();
+                    ApplyCurrentCornerRadius();
+                    WindowHelper.CenterTop(this, this.Width, 0);
+                }
+                else if (!s.IsStickyTopDocked && _isDockedToTop)
+                {
+                    _isDockedToTop = false;
+                    UpdateDockMargin();
+                    ApplyCurrentCornerRadius();
+                    WindowHelper.CenterTop(this, this.Width, 10);
+                }
             });
             Closed += MainWindow_Closed;
         }
@@ -167,12 +205,27 @@ namespace DynamicIsland
             _backdropTimer?.Stop();
             _systemHudService?.Dispose();
             _trayIconService?.Dispose();
+            // Step 5/6: ensure side dock is cleaned up on app close
+            HideSideTaskbar();
+            HideDesktopFrame();
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             WindowHelper.SetToolWindow(this);
-            WindowHelper.CenterTop(this, this.Width, 0);
+
+            // Step 4: Apply Sticky Top mode at startup — dock to bezel top (Top=0)
+            _isDockedToTop = _settingsService?.Settings?.IsStickyTopDocked ?? true;
+            UpdateDockMargin();
+            ApplyCurrentCornerRadius();
+            if (_isDockedToTop)
+            {
+                WindowHelper.CenterTop(this, this.Width, 0);
+            }
+            else
+            {
+                WindowHelper.CenterTop(this, this.Width, 10);
+            }
             WindowHelper.MakeTopmost(this);
 
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
@@ -180,10 +233,10 @@ namespace DynamicIsland
             _visibilityCheckTimer.Start();
             UpdateViewState();
             UpdateSoundWaveState();
-            Dispatcher.InvokeAsync(UpdateDesktopBackdrop, DispatcherPriority.Background);
 
             if (_settingsService?.Settings?.IsLowMemoryMode ?? false)
             {
+                // Eco Mode: no backdrop, no animations — minimal footprint
                 _backdropTimer.Stop();
                 DesktopBackdropImage.Source = null;
                 StopSoundWaveAnimation();
@@ -191,7 +244,26 @@ namespace DynamicIsland
             }
             else
             {
+                // Step 2: Only start backdrop timer if the active theme actually needs wallpaper sampling
+                var activeTheme = _settingsService?.Settings?.Theme ?? ThemePreset.DarkObsidian;
+                if (activeTheme == ThemePreset.FrostedGlass || activeTheme == ThemePreset.PureGlass)
+                {
+                    if (!_backdropTimer.IsEnabled) _backdropTimer.Start();
+                    Dispatcher.InvokeAsync(UpdateDesktopBackdrop, DispatcherPriority.Background);
+                }
                 MemoryHelper.TrimMemoryAsync(1200);
+            }
+
+            // Step 5/6: Initialize side taskbar if enabled
+            if (_settingsService?.Settings?.IsSideTaskbarEnabled ?? false)
+            {
+                ShowSideTaskbar();
+            }
+
+            // Initialize desktop canvas frame if enabled
+            if (_settingsService?.Settings?.IsDesktopCanvasFrameEnabled ?? false)
+            {
+                ShowDesktopFrame();
             }
         }
 
@@ -337,6 +409,8 @@ namespace DynamicIsland
                 fadeOut.Completed += (_, _) => Visibility = Visibility.Collapsed;
                 BeginAnimation(OpacityProperty, fadeOut);
                 StopSoundWaveAnimation();
+                _sideTaskbarWindow?.SetVisibilityForFullscreen(true);
+                if (_desktopFrameWindow != null) _desktopFrameWindow.Visibility = Visibility.Collapsed;
             }
             else if (!shouldHide && _isAutoHidden)
             {
@@ -345,6 +419,12 @@ namespace DynamicIsland
                 var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(250));
                 BeginAnimation(OpacityProperty, fadeIn);
                 UpdateSoundWaveState();
+                _sideTaskbarWindow?.SetVisibilityForFullscreen(false);
+                if (_desktopFrameWindow != null)
+                {
+                    _desktopFrameWindow.Visibility = Visibility.Visible;
+                    WindowHelper.MakeTopmost(_desktopFrameWindow);
+                }
             }
         }
 
@@ -375,10 +455,11 @@ namespace DynamicIsland
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
-                IslandBorder.CornerRadius = new CornerRadius(targetRadius);
-                BackdropMaskBorder.CornerRadius = new CornerRadius(targetRadius);
-                GlassSheenOverlay.CornerRadius = new CornerRadius(targetRadius);
-                GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
+                var adaptiveCr = GetAdaptiveCornerRadius(targetRadius);
+                IslandBorder.CornerRadius = adaptiveCr;
+                BackdropMaskBorder.CornerRadius = adaptiveCr;
+                GlassSheenOverlay.CornerRadius = adaptiveCr;
+                GlassFrostOverlay.CornerRadius = adaptiveCr;
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
                 IslandShadow.RadiusX = targetRadius;
@@ -412,7 +493,7 @@ namespace DynamicIsland
             var radiusAnim = new CornerRadiusAnimation
             {
                 From = currentRadius,
-                To = new CornerRadius(targetRadius),
+                To = GetAdaptiveCornerRadius(targetRadius),
                 Duration = duration,
                 EasingFunction = easing
             };
@@ -624,6 +705,45 @@ namespace DynamicIsland
             };
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
+        }
+
+        public void ToggleExpandMedia()
+        {
+            if (_isExpanded)
+            {
+                _isExpanded = false;
+                _viewModel.CollapseCommand.Execute(null);
+                UpdateViewState();
+            }
+            else
+            {
+                _isExpanded = true;
+                _viewModel.ExpandCommand.Execute(null);
+                AnimateToState(IslandState.Expanded);
+            }
+        }
+
+        public void ToggleFocusTimer()
+        {
+            if (_viewModel.IsPomodoroViewActive)
+            {
+                if (_isExpanded)
+                {
+                    _isExpanded = false;
+                    AnimateToState(IslandState.Pomodoro);
+                }
+                else
+                {
+                    _isExpanded = true;
+                    AnimateToState(IslandState.PomodoroExpanded);
+                }
+            }
+            else
+            {
+                _viewModel.SwitchToPomodoroCommand?.Execute(null);
+                _isExpanded = true;
+                AnimateToState(IslandState.PomodoroExpanded);
+            }
         }
 
         private void UpdateSoundWaveState()
@@ -854,10 +974,11 @@ namespace DynamicIsland
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
-                IslandBorder.CornerRadius = new CornerRadius(targetRadius);
-                BackdropMaskBorder.CornerRadius = new CornerRadius(targetRadius);
-                GlassSheenOverlay.CornerRadius = new CornerRadius(targetRadius);
-                GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
+                var adaptiveCr = GetAdaptiveCornerRadius(targetRadius);
+                IslandBorder.CornerRadius = adaptiveCr;
+                BackdropMaskBorder.CornerRadius = adaptiveCr;
+                GlassSheenOverlay.CornerRadius = adaptiveCr;
+                GlassFrostOverlay.CornerRadius = adaptiveCr;
 
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
@@ -941,7 +1062,7 @@ namespace DynamicIsland
             var radiusAnim = new CornerRadiusAnimation
             {
                 From = currentRadius,
-                To = new CornerRadius(targetRadius),
+                To = GetAdaptiveCornerRadius(targetRadius),
                 Duration = duration,
                 EasingFunction = easing
             };
@@ -1221,12 +1342,25 @@ namespace DynamicIsland
                 StopTimesUpAnimation();
             }
 
-            // Allow dragging the island window if not clicking a button or slider and position is not locked
             if (!_settingsService.Settings.IsPositionLocked && !IsInteractiveElement(e.OriginalSource as DependencyObject))
             {
                 if (e.ButtonState == MouseButtonState.Pressed)
                 {
-                    DragMove();
+                    // Step 4: Pull-to-Detach from sticky top bezel
+                    bool isStickyEnabled = _settingsService.Settings.IsStickyTopDocked;
+                    if (_isDockedToTop && isStickyEnabled)
+                    {
+                        // Record drag start point and enter drag monitoring mode
+                        _dragStartScreenPoint = e.GetPosition(null);
+                        _isDraggingFromDock = true;
+                        IslandBorder.MouseMove += IslandBorder_MouseMoveDrag;
+                        IslandBorder.MouseLeftButtonUp += IslandBorder_MouseLeftButtonUpSnap;
+                        IslandBorder.CaptureMouse();
+                    }
+                    else
+                    {
+                        DragMove();
+                    }
                 }
             }
 
@@ -1244,6 +1378,168 @@ namespace DynamicIsland
                     _viewModel.ExpandCommand.Execute(null);
                     AnimateToState(IslandState.Expanded);
                 }
+            }
+        }
+
+        private CornerRadius GetAdaptiveCornerRadius(double radius)
+        {
+            if (_isDockedToTop && (_settingsService?.Settings?.IsStickyTopDocked ?? true))
+            {
+                // Flat against top bezel, bottom corners rounded
+                return new CornerRadius(0, 0, radius, radius);
+            }
+            return new CornerRadius(radius);
+        }
+
+        private void UpdateDockMargin()
+        {
+            if (RootHostPanel == null) return;
+            if (_isDockedToTop && (_settingsService?.Settings?.IsStickyTopDocked ?? true))
+            {
+                RootHostPanel.Margin = new Thickness(0, 0, 0, 0);
+            }
+            else
+            {
+                RootHostPanel.Margin = new Thickness(0, 10, 0, 0);
+            }
+        }
+
+        private void ApplyCurrentCornerRadius()
+        {
+            double r = IslandBorder.ActualHeight > 0 ? (IslandBorder.ActualHeight / 2.0) : 21;
+            var cr = GetAdaptiveCornerRadius(r);
+            IslandBorder.CornerRadius = cr;
+            BackdropMaskBorder.CornerRadius = cr;
+            GlassSheenOverlay.CornerRadius = cr;
+            GlassFrostOverlay.CornerRadius = cr;
+        }
+
+        /// <summary>
+        /// Step 4: Monitors mouse movement during a sticky-dock drag.
+        /// If the user pulls down more than 35px, detach from bezel and switch to free-floating DragMove.
+        /// </summary>
+        private void IslandBorder_MouseMoveDrag(object sender, MouseEventArgs e)
+        {
+            if (!_isDraggingFromDock) return;
+
+            var currentPoint = e.GetPosition(null);
+            double deltaY = currentPoint.Y - _dragStartScreenPoint.Y;
+
+            const double DetachThreshold = 35.0;
+            if (deltaY > DetachThreshold)
+            {
+                // Detach: release capture, unhook temp handlers, and switch to free DragMove
+                _isDraggingFromDock = false;
+                _isDockedToTop = false;
+                UpdateDockMargin();
+                ApplyCurrentCornerRadius();
+                IslandBorder.ReleaseMouseCapture();
+                IslandBorder.MouseMove -= IslandBorder_MouseMoveDrag;
+                IslandBorder.MouseLeftButtonUp -= IslandBorder_MouseLeftButtonUpSnap;
+
+                // Slight downward offset so island doesn't immediately re-snap
+                Top = Math.Max(10, Top + 5);
+                if (e.LeftButton == MouseButtonState.Pressed)
+                {
+                    DragMove();
+                    // After DragMove returns (mouse up), check for snap-back
+                    TrySnapBackToBezel();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Step 4: Mouse-up while still in dock-monitoring mode (didn't reach detach threshold).
+        /// Release capture and clean up temp handlers — was a tap/click, not a real drag.
+        /// </summary>
+        private void IslandBorder_MouseLeftButtonUpSnap(object sender, MouseButtonEventArgs e)
+        {
+            if (!_isDraggingFromDock) return;
+            _isDraggingFromDock = false;
+            IslandBorder.ReleaseMouseCapture();
+            IslandBorder.MouseMove -= IslandBorder_MouseMoveDrag;
+            IslandBorder.MouseLeftButtonUp -= IslandBorder_MouseLeftButtonUpSnap;
+        }
+
+        /// <summary>
+        /// Step 4: After a free drag ends, check if the island is close enough to the top bezel.
+        /// If Top &lt; 40px and AutoSnapToTop is enabled, animate a spring snap back to Top=0.
+        /// </summary>
+        private void TrySnapBackToBezel()
+        {
+            if (!(_settingsService.Settings.AutoSnapToTop)) return;
+
+            const double SnapZone = 40.0;
+            if (Top < SnapZone)
+            {
+                _isDockedToTop = true;
+                UpdateDockMargin();
+                ApplyCurrentCornerRadius();
+                // Spring snap animation back to Top=0
+                var snapAnim = new DoubleAnimation
+                {
+                    To = 0,
+                    Duration = TimeSpan.FromMilliseconds(280),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                BeginAnimation(TopProperty, snapAnim);
+            }
+        }
+
+        /// <summary>
+        /// Step 5/6: Create and show the Side Taskbar dock window.
+        /// </summary>
+        private void ShowSideTaskbar()
+        {
+            if (_sideTaskbarWindow == null)
+            {
+                _sideTaskbarWindow = new Views.SideTaskbarWindow(_settingsService);
+                _sideTaskbarWindow.Closed += (_, _) => _sideTaskbarWindow = null;
+                _sideTaskbarWindow.Show();
+            }
+            else
+            {
+                _sideTaskbarWindow.Show();
+                _sideTaskbarWindow.Activate();
+            }
+        }
+
+        /// <summary>
+        /// Step 5/6: Close and dispose the Side Taskbar dock window.
+        /// </summary>
+        private void HideSideTaskbar()
+        {
+            if (_sideTaskbarWindow != null)
+            {
+                _sideTaskbarWindow.Close();
+                _sideTaskbarWindow = null;
+                MemoryHelper.TrimWorkingSet();
+            }
+        }
+
+        private void ShowDesktopFrame()
+        {
+            if (_desktopFrameWindow == null)
+            {
+                _desktopFrameWindow = new Views.DesktopFrameWindow();
+                _desktopFrameWindow.Closed += (_, _) => _desktopFrameWindow = null;
+                _desktopFrameWindow.Show();
+                WindowHelper.MakeTopmost(_desktopFrameWindow);
+            }
+            else
+            {
+                _desktopFrameWindow.Show();
+                WindowHelper.MakeTopmost(_desktopFrameWindow);
+            }
+        }
+
+        private void HideDesktopFrame()
+        {
+            if (_desktopFrameWindow != null)
+            {
+                _desktopFrameWindow.Close();
+                _desktopFrameWindow = null;
+                MemoryHelper.TrimWorkingSet();
             }
         }
 

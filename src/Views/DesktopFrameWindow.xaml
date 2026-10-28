@@ -1,0 +1,32 @@
+<Window x:Class="DynamicIsland.Views.DesktopFrameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DynamicIsland_DesktopCanvasFrame"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        IsHitTestVisible="False"
+        Loaded="DesktopFrameWindow_Loaded">
+
+    <Grid x:Name="RootGrid" IsHitTestVisible="False">
+        <!-- Outer Gaps: Deep matte black framing surrounding the monitor perimeter -->
+        <Path x:Name="OuterGapsPath" Fill="#F6040407" IsHitTestVisible="False"/>
+
+        <!-- Inner Canvas Rounded Border Frame (Gambar 2 Hyprland Rice Aesthetic) -->
+        <Border x:Name="CanvasStrokeBorder"
+                Margin="20"
+                CornerRadius="28"
+                BorderBrush="#FFFFFFFF"
+                BorderThickness="2"
+                Background="Transparent"
+                IsHitTestVisible="False">
+            <Border.Effect>
+                <!-- Crisp vivid neon glow that makes the white border pop against dark wallpapers -->
+                <DropShadowEffect Color="#80E5FF" BlurRadius="12" ShadowDepth="0" Opacity="0.75"/>
+            </Border.Effect>
+        </Border>
+    </Grid>
+</Window>
