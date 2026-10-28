@@ -351,25 +351,12 @@ namespace DynamicIsland.ViewModels
                 int clamped = Math.Clamp(value, 0, 100);
                 if (SetProperty(ref _volumePercent, clamped))
                 {
-                    if (HasActiveTrack)
+                    _audioService.SetVolume(clamped);
+                    if (_isMuted && clamped > 0)
                     {
-                        _audioService.SetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName, clamped);
-                        if (_isMuted && clamped > 0)
-                        {
-                            _isMuted = false;
-                            _audioService.SetAppMute(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName, false);
-                            OnPropertyChanged(nameof(IsMuted));
-                        }
-                    }
-                    else
-                    {
-                        _audioService.SetVolume(clamped);
-                        if (_isMuted && clamped > 0)
-                        {
-                            _isMuted = false;
-                            _audioService.SetMute(false);
-                            OnPropertyChanged(nameof(IsMuted));
-                        }
+                        _isMuted = false;
+                        _audioService.SetMute(false);
+                        OnPropertyChanged(nameof(IsMuted));
                     }
                     OnPropertyChanged(nameof(VolumeTooltip));
                     OnPropertyChanged(nameof(VolumeIconGeometry));
@@ -396,14 +383,7 @@ namespace DynamicIsland.ViewModels
             set => _isDraggingVolume = value;
         }
 
-        public string VolumeTooltip
-        {
-            get
-            {
-                string label = HasActiveTrack ? $"{SourceAppName} Volume" : "Volume";
-                return IsMuted ? $"{label}: Muted ({VolumePercent}%)" : $"{label}: {VolumePercent}%";
-            }
-        }
+        public string VolumeTooltip => IsMuted ? $"Volume: Muted ({VolumePercent}%)" : $"Volume: {VolumePercent}%";
 
         public Geometry VolumeIconGeometry
         {
@@ -728,7 +708,7 @@ namespace DynamicIsland.ViewModels
 
             _audioService.VolumeChanged += (_, e) => RunOnUIThread(() =>
             {
-                if (!_isDraggingVolume && !HasActiveTrack)
+                if (!_isDraggingVolume)
                 {
                     bool volChanged = _volumePercent != e.VolumePercent;
                     bool muteChanged = _isMuted != e.IsMuted;
@@ -1012,20 +992,10 @@ namespace DynamicIsland.ViewModels
 
             ToggleMuteCommand = new RelayCommand(() =>
             {
-                if (HasActiveTrack)
-                {
-                    _audioService.ToggleAppMute(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
-                    var (v, m) = _audioService.GetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
-                    _volumePercent = v;
-                    _isMuted = m;
-                }
-                else
-                {
-                    _audioService.ToggleMute();
-                    var (v, m) = _audioService.GetCurrentVolume();
-                    _volumePercent = v;
-                    _isMuted = m;
-                }
+                _audioService.ToggleMute();
+                var (v, m) = _audioService.GetCurrentVolume();
+                _volumePercent = v;
+                _isMuted = m;
                 OnPropertyChanged(nameof(VolumePercent));
                 OnPropertyChanged(nameof(IsMuted));
                 OnPropertyChanged(nameof(VolumeTooltip));
@@ -1088,10 +1058,6 @@ namespace DynamicIsland.ViewModels
                 {
                     UpdateIdleClock();
                 }
-                else if (_currentState == IslandState.Expanded && !_isDraggingVolume)
-                {
-                    RefreshVolumeForCurrentTrack();
-                }
             };
             UpdateIdleClock();
             UpdateClockTimerState();
@@ -1143,12 +1109,9 @@ namespace DynamicIsland.ViewModels
 
         private void UpdateClockTimerState()
         {
-            if (_currentState == IslandState.Idle || _currentState == IslandState.Expanded)
+            if (_currentState == IslandState.Idle)
             {
-                if (_currentState == IslandState.Idle)
-                {
-                    UpdateIdleClock();
-                }
+                UpdateIdleClock();
                 if (!_clockTimer.IsEnabled)
                 {
                     _clockTimer.Start();
@@ -1163,35 +1126,21 @@ namespace DynamicIsland.ViewModels
             }
         }
 
-        public void RefreshVolumeForCurrentTrack()
+        public void SyncMasterVolume()
         {
-            if (HasActiveTrack)
+            var (v, m) = _audioService.GetCurrentVolume();
+            if (_volumePercent != v || _isMuted != m)
             {
-                var (v, m) = _audioService.GetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
-                if (_volumePercent != v || _isMuted != m)
-                {
-                    _volumePercent = v;
-                    _isMuted = m;
-                    OnPropertyChanged(nameof(VolumePercent));
-                    OnPropertyChanged(nameof(IsMuted));
-                    OnPropertyChanged(nameof(VolumeTooltip));
-                    OnPropertyChanged(nameof(VolumeIconGeometry));
-                }
-            }
-            else
-            {
-                var (v, m) = _audioService.GetCurrentVolume();
-                if (_volumePercent != v || _isMuted != m)
-                {
-                    _volumePercent = v;
-                    _isMuted = m;
-                    OnPropertyChanged(nameof(VolumePercent));
-                    OnPropertyChanged(nameof(IsMuted));
-                    OnPropertyChanged(nameof(VolumeTooltip));
-                    OnPropertyChanged(nameof(VolumeIconGeometry));
-                }
+                _volumePercent = v;
+                _isMuted = m;
+                OnPropertyChanged(nameof(VolumePercent));
+                OnPropertyChanged(nameof(IsMuted));
+                OnPropertyChanged(nameof(VolumeTooltip));
+                OnPropertyChanged(nameof(VolumeIconGeometry));
             }
         }
+
+        public void RefreshVolumeForCurrentTrack() => SyncMasterVolume();
 
         public async Task InitializeAsync()
         {
