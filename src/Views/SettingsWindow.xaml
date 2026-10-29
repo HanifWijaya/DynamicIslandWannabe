@@ -14,7 +14,7 @@
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
-        FontFamily="{StaticResource AppFontFamily}">
+        FontFamily="{DynamicResource AppFontFamily}">
 
     <Window.InputBindings>
         <KeyBinding Modifiers="Control" Key="S" Command="{Binding SaveCommand}"/>
@@ -40,6 +40,171 @@
                             </Track.Thumb>
                         </Track>
                     </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern Dark ComboBox Style for System Font Picker -->
+        <Style x:Key="ModernDarkComboBoxStyle" TargetType="ComboBox">
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <!-- Toggle Button that covers the entire ComboBox with dark background -->
+                            <ToggleButton x:Name="ToggleButton"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="border"
+                                                Background="#25252D"
+                                                BorderBrush="#3E3E48"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Padding="10,4,8,4"
+                                                SnapsToDevicePixels="True">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <!-- Chevron Arrow -->
+                                                <Path x:Name="arrow"
+                                                      Grid.Column="1"
+                                                      Data="M 0 0 L 4 4 L 8 0 Z"
+                                                      Fill="#AAAAAA"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Margin="6,0,2,0"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="border" Property="Background" Value="#2D2D38"/>
+                                                <Setter TargetName="border" Property="BorderBrush" Value="#555566"/>
+                                                <Setter TargetName="arrow" Property="Fill" Value="#FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="border" Property="Background" Value="#2D2D38"/>
+                                                <Setter TargetName="border" Property="BorderBrush" Value="#007AFF"/>
+                                                <Setter TargetName="arrow" Property="Fill" Value="#007AFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="border" Property="Background" Value="#1A1A22"/>
+                                                <Setter TargetName="border" Property="BorderBrush" Value="#282832"/>
+                                                <Setter TargetName="arrow" Property="Fill" Value="#444444"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <!-- Selected Item Text Display -->
+                            <ContentPresenter Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              Margin="10,0,26,0"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                        <Setter Property="FontSize" Value="11.5"/>
+                                        <Setter Property="FontWeight" Value="Medium"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+
+                            <!-- Dropdown Popup Container -->
+                            <Popup Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Grid Name="DropDown"
+                                      SnapsToDevicePixels="True"
+                                      MinWidth="{TemplateBinding ActualWidth}"
+                                      MaxHeight="220"
+                                      Margin="0,4,0,8">
+                                    <Border x:Name="DropDownBorder"
+                                            Background="#202028"
+                                            BorderBrush="#3E3E4C"
+                                            BorderThickness="1"
+                                            CornerRadius="8">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="4" Opacity="0.5"/>
+                                        </Border.Effect>
+                                        <ScrollViewer Margin="2,4" SnapsToDevicePixels="True">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="DropDownBorder" Property="MinHeight" Value="30"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                        <Setter Property="Background" Value="#202028"/>
+                        <Setter Property="Padding" Value="10,6"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="SnapsToDevicePixels" Value="True"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="itemBorder"
+                                            Background="{TemplateBinding Background}"
+                                            Padding="{TemplateBinding Padding}"
+                                            CornerRadius="6"
+                                            Margin="2,1"
+                                            SnapsToDevicePixels="True">
+                                        <ContentPresenter HorizontalAlignment="Left"
+                                                          VerticalAlignment="Center">
+                                            <ContentPresenter.Resources>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                    <Setter Property="FontSize" Value="11.5"/>
+                                                </Style>
+                                            </ContentPresenter.Resources>
+                                        </ContentPresenter>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="itemBorder" Property="Background" Value="#353544"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="itemBorder" Property="Background" Value="#007AFF"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
                 </Setter.Value>
             </Setter>
         </Style>
@@ -397,24 +562,41 @@
                                 </CheckBox>
                             </StackPanel>
 
-                            <Button Grid.Column="1"
-                                    Command="{Binding TestNotificationCommand}"
-                                    Padding="10,6"
-                                    Background="#2A2A34"
-                                    Foreground="#FFFFFF"
-                                    BorderThickness="0"
-                                    FontSize="11"
-                                    FontWeight="SemiBold"
-                                    Cursor="Hand"
-                                    VerticalAlignment="Center">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                            <TextBlock Text="Test Banner ✨" Foreground="#FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Command="{Binding OpenWindowsNotificationSettingsCommand}"
+                                        Padding="10,6"
+                                        Margin="0,0,6,0"
+                                        Background="#24242D"
+                                        Foreground="#AAAAAA"
+                                        BorderThickness="0"
+                                        FontSize="11"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                <TextBlock Text="Izin Windows ⚙️" Foreground="#CCCCCC" FontSize="11" FontWeight="Medium"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+
+                                <Button Command="{Binding TestNotificationCommand}"
+                                        Padding="10,6"
+                                        Background="#2A2A34"
+                                        Foreground="#FFFFFF"
+                                        BorderThickness="0"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                <TextBlock Text="Test Banner ✨" Foreground="#FFFFFF" FontSize="11" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </StackPanel>
                         </Grid>
                     </Border>
 
@@ -475,6 +657,138 @@
                             </StackPanel>
                         </RadioButton>
                     </Grid>
+
+                    <!-- Section: Typography & Custom Font (Fase 1.5) -->
+                    <TextBlock Text="PILIHAN FONT &amp; TIPOGRAFI (TYPOGRAPHY)"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,16,0,6"/>
+
+                    <Border Background="#1F1F24"
+                            BorderBrush="#2E2E36"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,10"
+                            Margin="0,2,0,4">
+                        <StackPanel>
+                            <!-- Curated Fonts Grid -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <RadioButton Grid.Row="0" Grid.Column="0"
+                                             GroupName="FontFamilyGroup"
+                                             Style="{StaticResource ModernModeRadioStyle}"
+                                             IsChecked="{Binding IsCoolveticaFont}"
+                                             Margin="0,2,4,2">
+                                    <StackPanel>
+                                        <TextBlock Text="✨ Coolvetica (Default)" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                        <TextBlock Text="Modern geometric display khas Dynamic Island" FontSize="10" Foreground="#888892"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton Grid.Row="0" Grid.Column="1"
+                                             GroupName="FontFamilyGroup"
+                                             Style="{StaticResource ModernModeRadioStyle}"
+                                             IsChecked="{Binding IsSegoeUIFont}"
+                                             Margin="4,2,0,2">
+                                    <StackPanel>
+                                        <TextBlock Text="🪟 Segoe UI Variable" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                        <TextBlock Text="Font standar Windows 11 bersih &amp; mudah dibaca" FontSize="10" Foreground="#888892"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton Grid.Row="1" Grid.Column="0"
+                                             GroupName="FontFamilyGroup"
+                                             Style="{StaticResource ModernModeRadioStyle}"
+                                             IsChecked="{Binding IsBahnschriftFont}"
+                                             Margin="0,2,4,2">
+                                    <StackPanel>
+                                        <TextBlock Text="📏 Bahnschrift (DIN)" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                        <TextBlock Text="Gaya industrial DIN dengan angka sangat presisi" FontSize="10" Foreground="#888892"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton Grid.Row="1" Grid.Column="1"
+                                             GroupName="FontFamilyGroup"
+                                             Style="{StaticResource ModernModeRadioStyle}"
+                                             IsChecked="{Binding IsCascadiaCodeFont}"
+                                             Margin="4,2,0,2">
+                                    <StackPanel>
+                                        <TextBlock Text="💻 Cascadia Code" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                        <TextBlock Text="Font monospaced modern nuansa developer" FontSize="10" Foreground="#888892"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </Grid>
+
+                            <!-- Custom System Font Toggle & Dropdown -->
+                            <Border Margin="0,4,0,0" Padding="0,8,0,0" BorderBrush="#2A2A32" BorderThickness="0,1,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0"
+                                              IsChecked="{Binding UseSystemFont}"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,10,0">
+                                        <TextBlock Text="Pilih Font Lain dari Sistem:" Foreground="#CCCCCC" FontSize="11" FontWeight="Medium"/>
+                                    </CheckBox>
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding AvailableSystemFonts}"
+                                              SelectedItem="{Binding SelectedSystemFont}"
+                                              IsEnabled="{Binding UseSystemFont}"
+                                              Style="{StaticResource ModernDarkComboBoxStyle}"
+                                              Height="28"
+                                              FontSize="11.5"
+                                              VerticalAlignment="Center">
+                                        <ComboBox.Resources>
+                                            <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#25252D"/>
+                                            <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#FFFFFF"/>
+                                        </ComboBox.Resources>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+
+                            <!-- Live Font Preview Card (High Contrast & Clear Typography) -->
+                            <Border Background="#1A1A22" BorderBrush="#2C2C38" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding FontPreviewTitle}" Foreground="#9A9AA6" FontSize="11" FontWeight="Medium"/>
+                                        <Border Grid.Column="1" HorizontalAlignment="Right" Background="#262634" CornerRadius="4" Padding="6,2">
+                                            <TextBlock Text="{Binding SelectedFontFamily}" Foreground="#30D158" FontSize="10.5" FontWeight="SemiBold"/>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Large Specimen Headline -->
+                                    <TextBlock Text="Dynamic Island 12:45"
+                                               FontFamily="{Binding FontPreviewFamily}"
+                                               Foreground="#FFFFFF"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Margin="0,2,0,4"/>
+
+                                    <!-- Alphabet, Numbers & Widget Specimen -->
+                                    <TextBlock Text="The quick brown fox jumps over the lazy dog • 0123456789 • 25:00"
+                                               FontFamily="{Binding FontPreviewFamily}"
+                                               Foreground="#BBBBC8"
+                                               FontSize="11.5"
+                                               FontWeight="Normal"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
 
                     <!-- Section: Target Applications List -->
                     <Grid Margin="0,12,0,0">

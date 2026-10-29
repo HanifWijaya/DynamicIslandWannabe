@@ -56,6 +56,9 @@ namespace DynamicIsland.Helpers
         [DllImport("user32.dll", SetLastError = true)]
         private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
         /// <summary>
         /// Checks if the current foreground application is running in exclusive/borderless full screen mode (e.g. Games, F11).
         /// Standard maximized windows with titlebars/captions are NOT considered fullscreen.
@@ -67,6 +70,10 @@ namespace DynamicIsland.Helpers
 
             IntPtr ourHwnd = new WindowInteropHelper(appWindow).Handle;
             if (foreground == ourHwnd) return false;
+
+            // Any window from Dynamic Island itself (e.g. SettingsWindow) is never considered foreign fullscreen
+            GetWindowThreadProcessId(foreground, out uint pid);
+            if (pid != 0 && pid == (uint)Environment.ProcessId) return false;
 
             IntPtr shell = GetShellWindow();
             IntPtr desktop = GetDesktopWindow();

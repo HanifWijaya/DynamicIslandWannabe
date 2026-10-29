@@ -18,7 +18,8 @@ namespace DynamicIsland.ViewModels
         NowPlaying = 1,
         Pomodoro = 2,
         LauncherTray = 3,
-        Idle = 4
+        Idle = 4,
+        FileTray = 5
     }
 
     public class IslandViewModel : ViewModelBase
@@ -30,6 +31,7 @@ namespace DynamicIsland.ViewModels
         private readonly ISystemMonitorService _systemMonitorService;
         private readonly IWeatherService _weatherService;
         private readonly IWindowsNotificationService _notificationService;
+        private readonly IFileTrayService _fileTrayService;
         private readonly AudioEndpointService _audioService;
 
         private int _volumePercent = 50;
@@ -321,6 +323,12 @@ namespace DynamicIsland.ViewModels
         public ICommand SwitchToLauncherTrayCommand { get; }
         public ICommand ToggleLauncherTrayCommand { get; }
         public ICommand SwitchToIdleCommand { get; }
+        public ICommand SwitchToFileTrayCommand { get; }
+        public ICommand CloseFileTrayCommand { get; }
+        public ICommand ClearFileTrayCommand { get; }
+        public ICommand RemoveFileTrayItemCommand { get; }
+        public ICommand OpenFileTrayItemCommand { get; }
+        public ICommand ExploreFileTrayItemCommand { get; }
         public ICommand ToggleMuteCommand { get; }
         public ICommand ToggleLockExpandCommand { get; }
 
@@ -351,25 +359,12 @@ namespace DynamicIsland.ViewModels
                 int clamped = Math.Clamp(value, 0, 100);
                 if (SetProperty(ref _volumePercent, clamped))
                 {
-                    if (HasActiveTrack)
+                    _audioService.SetVolume(clamped);
+                    if (_isMuted && clamped > 0)
                     {
-                        _audioService.SetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName, clamped);
-                        if (_isMuted && clamped > 0)
-                        {
-                            _isMuted = false;
-                            _audioService.SetAppMute(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName, false);
-                            OnPropertyChanged(nameof(IsMuted));
-                        }
-                    }
-                    else
-                    {
-                        _audioService.SetVolume(clamped);
-                        if (_isMuted && clamped > 0)
-                        {
-                            _isMuted = false;
-                            _audioService.SetMute(false);
-                            OnPropertyChanged(nameof(IsMuted));
-                        }
+                        _isMuted = false;
+                        _audioService.SetMute(false);
+                        OnPropertyChanged(nameof(IsMuted));
                     }
                     OnPropertyChanged(nameof(VolumeTooltip));
                     OnPropertyChanged(nameof(VolumeIconGeometry));
@@ -396,14 +391,7 @@ namespace DynamicIsland.ViewModels
             set => _isDraggingVolume = value;
         }
 
-        public string VolumeTooltip
-        {
-            get
-            {
-                string label = HasActiveTrack ? $"{SourceAppName} Volume" : "Volume";
-                return IsMuted ? $"{label}: Muted ({VolumePercent}%)" : $"{label}: {VolumePercent}%";
-            }
-        }
+        public string VolumeTooltip => IsMuted ? $"Volume: Muted ({VolumePercent}%)" : $"Volume: {VolumePercent}%";
 
         public Geometry VolumeIconGeometry
         {
@@ -602,12 +590,18 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsPomodoroViewActive));
                     OnPropertyChanged(nameof(IsNowPlayingViewActive));
                     OnPropertyChanged(nameof(IsIdleViewModeActive));
+                    OnPropertyChanged(nameof(IsFileTrayActive));
                 }
             }
         }
 
         public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray;
         public bool IsIdleViewModeActive => _currentViewMode == ActiveViewMode.Idle;
+        public bool IsFileTrayActive => _currentViewMode == ActiveViewMode.FileTray;
+        public IFileTrayService FileTrayService => _fileTrayService;
+        public bool HasStagedFiles => _fileTrayService.HasFiles;
+        public int StagedFileCount => _fileTrayService.Count;
+        public string StagedFilesCountBadge => _fileTrayService.Count > 0 ? _fileTrayService.Count.ToString() : "";
         public bool IsPomodoroViewActive => _currentViewMode == ActiveViewMode.Pomodoro ||
                                             (_currentViewMode == ActiveViewMode.Auto && _timerService.IsActive && !HasActiveTrack);
         public bool IsNowPlayingViewActive => (_currentViewMode == ActiveViewMode.NowPlaying && HasActiveTrack) ||
@@ -711,7 +705,8 @@ namespace DynamicIsland.ViewModels
             ISystemMonitorService? systemMonitorService = null,
             IWeatherService? weatherService = null,
             IWindowsNotificationService? notificationService = null,
-            AudioEndpointService? audioService = null)
+            AudioEndpointService? audioService = null,
+            IFileTrayService? fileTrayService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
@@ -721,6 +716,15 @@ namespace DynamicIsland.ViewModels
             _weatherService = weatherService ?? new WeatherService();
             _notificationService = notificationService ?? new WindowsNotificationService();
             _audioService = audioService ?? new AudioEndpointService();
+            _fileTrayService = fileTrayService ?? new FileTrayService();
+
+            _fileTrayService.StagedFilesChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(HasStagedFiles));
+                OnPropertyChanged(nameof(StagedFileCount));
+                OnPropertyChanged(nameof(StagedFilesCountBadge));
+                OnPropertyChanged(nameof(IsDualActive));
+            });
 
             var (initVol, initMuted) = _audioService.GetCurrentVolume();
             _volumePercent = initVol;
@@ -728,7 +732,7 @@ namespace DynamicIsland.ViewModels
 
             _audioService.VolumeChanged += (_, e) => RunOnUIThread(() =>
             {
-                if (!_isDraggingVolume && !HasActiveTrack)
+                if (!_isDraggingVolume)
                 {
                     bool volChanged = _volumePercent != e.VolumePercent;
                     bool muteChanged = _isMuted != e.IsMuted;
@@ -988,6 +992,7 @@ namespace DynamicIsland.ViewModels
             SwitchToNowPlayingCommand = new RelayCommand(() =>
             {
                 CurrentViewMode = ActiveViewMode.NowPlaying;
+                CurrentState = HasActiveTrack ? IslandState.Expanded : IslandState.Compact;
             });
 
             SwitchToPomodoroCommand = new RelayCommand(() =>
@@ -998,34 +1003,68 @@ namespace DynamicIsland.ViewModels
                     _timerService.SetDuration(TimeSpan.FromMinutes(mins));
                 }
                 CurrentViewMode = ActiveViewMode.Pomodoro;
+                CurrentState = IslandState.Pomodoro;
             });
 
             SwitchToLauncherTrayCommand = new RelayCommand(() =>
             {
                 CurrentViewMode = ActiveViewMode.LauncherTray;
+                CurrentState = IslandState.LauncherTray;
             });
 
             SwitchToIdleCommand = new RelayCommand(() =>
             {
                 CurrentViewMode = ActiveViewMode.Idle;
+                CurrentState = IslandState.Idle;
+            });
+
+            SwitchToFileTrayCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.FileTray;
+                CurrentState = IslandState.FileTray;
+            });
+
+            CloseFileTrayCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.Auto;
+                CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
+            });
+
+            ClearFileTrayCommand = new RelayCommand(() =>
+            {
+                _fileTrayService.ClearAll();
+            });
+
+            RemoveFileTrayItemCommand = new RelayCommand(param =>
+            {
+                if (param is FileTrayItem item)
+                {
+                    _fileTrayService.RemoveFile(item);
+                }
+            });
+
+            OpenFileTrayItemCommand = new RelayCommand(param =>
+            {
+                if (param is FileTrayItem item)
+                {
+                    _fileTrayService.OpenFile(item);
+                }
+            });
+
+            ExploreFileTrayItemCommand = new RelayCommand(param =>
+            {
+                if (param is FileTrayItem item)
+                {
+                    _fileTrayService.ShowInExplorer(item);
+                }
             });
 
             ToggleMuteCommand = new RelayCommand(() =>
             {
-                if (HasActiveTrack)
-                {
-                    _audioService.ToggleAppMute(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
-                    var (v, m) = _audioService.GetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
-                    _volumePercent = v;
-                    _isMuted = m;
-                }
-                else
-                {
-                    _audioService.ToggleMute();
-                    var (v, m) = _audioService.GetCurrentVolume();
-                    _volumePercent = v;
-                    _isMuted = m;
-                }
+                _audioService.ToggleMute();
+                var (v, m) = _audioService.GetCurrentVolume();
+                _volumePercent = v;
+                _isMuted = m;
                 OnPropertyChanged(nameof(VolumePercent));
                 OnPropertyChanged(nameof(IsMuted));
                 OnPropertyChanged(nameof(VolumeTooltip));
@@ -1062,7 +1101,7 @@ namespace DynamicIsland.ViewModels
             CollapseCommand = new RelayCommand(() =>
             {
                 CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
-                if (CurrentViewMode == ActiveViewMode.NowPlaying)
+                if (CurrentViewMode == ActiveViewMode.NowPlaying || CurrentViewMode == ActiveViewMode.FileTray)
                 {
                     CurrentViewMode = ActiveViewMode.Auto;
                 }
@@ -1087,10 +1126,6 @@ namespace DynamicIsland.ViewModels
                 if (_currentState == IslandState.Idle)
                 {
                     UpdateIdleClock();
-                }
-                else if (_currentState == IslandState.Expanded && !_isDraggingVolume)
-                {
-                    RefreshVolumeForCurrentTrack();
                 }
             };
             UpdateIdleClock();
@@ -1143,12 +1178,9 @@ namespace DynamicIsland.ViewModels
 
         private void UpdateClockTimerState()
         {
-            if (_currentState == IslandState.Idle || _currentState == IslandState.Expanded)
+            if (_currentState == IslandState.Idle)
             {
-                if (_currentState == IslandState.Idle)
-                {
-                    UpdateIdleClock();
-                }
+                UpdateIdleClock();
                 if (!_clockTimer.IsEnabled)
                 {
                     _clockTimer.Start();
@@ -1163,35 +1195,21 @@ namespace DynamicIsland.ViewModels
             }
         }
 
-        public void RefreshVolumeForCurrentTrack()
+        public void SyncMasterVolume()
         {
-            if (HasActiveTrack)
+            var (v, m) = _audioService.GetCurrentVolume();
+            if (_volumePercent != v || _isMuted != m)
             {
-                var (v, m) = _audioService.GetAppVolume(CurrentTrack?.SourceApp, CurrentTrack?.AppDisplayName);
-                if (_volumePercent != v || _isMuted != m)
-                {
-                    _volumePercent = v;
-                    _isMuted = m;
-                    OnPropertyChanged(nameof(VolumePercent));
-                    OnPropertyChanged(nameof(IsMuted));
-                    OnPropertyChanged(nameof(VolumeTooltip));
-                    OnPropertyChanged(nameof(VolumeIconGeometry));
-                }
-            }
-            else
-            {
-                var (v, m) = _audioService.GetCurrentVolume();
-                if (_volumePercent != v || _isMuted != m)
-                {
-                    _volumePercent = v;
-                    _isMuted = m;
-                    OnPropertyChanged(nameof(VolumePercent));
-                    OnPropertyChanged(nameof(IsMuted));
-                    OnPropertyChanged(nameof(VolumeTooltip));
-                    OnPropertyChanged(nameof(VolumeIconGeometry));
-                }
+                _volumePercent = v;
+                _isMuted = m;
+                OnPropertyChanged(nameof(VolumePercent));
+                OnPropertyChanged(nameof(IsMuted));
+                OnPropertyChanged(nameof(VolumeTooltip));
+                OnPropertyChanged(nameof(VolumeIconGeometry));
             }
         }
+
+        public void RefreshVolumeForCurrentTrack() => SyncMasterVolume();
 
         public async Task InitializeAsync()
         {

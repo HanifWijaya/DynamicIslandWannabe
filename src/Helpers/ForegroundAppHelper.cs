@@ -78,6 +78,13 @@ namespace DynamicIsland.Helpers
             if (hwnd == IntPtr.Zero) return true;
             if (hwnd == ourHwnd) return true;
 
+            // Any window belonging to Dynamic Island itself should never cause island to hide
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid != 0 && pid == (uint)Environment.ProcessId)
+            {
+                return true;
+            }
+
             var className = new StringBuilder(256);
             GetClassName(hwnd, className, className.Capacity);
             string cls = className.ToString();
@@ -109,6 +116,12 @@ namespace DynamicIsland.Helpers
             }
 
             if (string.IsNullOrEmpty(procName))
+            {
+                return currentlyVisible;
+            }
+
+            // If the foreground process is Dynamic Island itself (e.g. SettingsWindow), always keep island visible
+            if (string.Equals(procName, "dynamicisland", StringComparison.OrdinalIgnoreCase))
             {
                 return currentlyVisible;
             }

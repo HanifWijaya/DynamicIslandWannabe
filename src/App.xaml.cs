@@ -37,6 +37,7 @@ namespace DynamicIsland
         {
             var settingsService = new SettingsService();
             ThemeService.ApplyTheme(settingsService.Settings.Theme);
+            FontService.ApplyFont(settingsService.Settings.SelectedFontFamily);
 
             var mediaService = new SpotifyMediaService();
             var viewModel = new IslandViewModel(mediaService, settingsService: settingsService);

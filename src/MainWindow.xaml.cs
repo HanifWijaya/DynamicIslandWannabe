@@ -250,6 +250,16 @@ namespace DynamicIsland
                             _isExpanded = false;
                             _isIdleHovered = false;
                         }
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.FileTray)
+                        {
+                            _isExpanded = true;
+                            _isIdleHovered = false;
+                        }
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.Auto)
+                        {
+                            _isExpanded = false;
+                            _isIdleHovered = false;
+                        }
                     }
                     else if (e.PropertyName == nameof(IslandViewModel.CurrentState))
                     {
@@ -400,6 +410,18 @@ namespace DynamicIsland
 
         private void VisibilityCheckTimer_Tick(object? sender, EventArgs e)
         {
+            // If Settings Window is open and visible, always keep island visible and never auto-hide
+            if (_settingsWindow != null && _settingsWindow.IsVisible)
+            {
+                if (_isAutoHidden)
+                {
+                    _isAutoHidden = false;
+                    Visibility = Visibility.Visible;
+                    Opacity = 1.0;
+                }
+                return;
+            }
+
             bool shouldHide = false;
 
             if (_settingsService.Settings.AutoFadeFullscreen && FullscreenDetector.IsForegroundWindowFullscreen(this))
@@ -444,6 +466,10 @@ namespace DynamicIsland
             IdleView.Opacity = 1.0;
             LauncherTrayView.Visibility = Visibility.Collapsed;
             LauncherTrayView.Opacity = 0.0;
+            FileTrayView.Visibility = Visibility.Collapsed;
+            FileTrayView.Opacity = 0.0;
+            DropZoneView.Visibility = Visibility.Collapsed;
+            DropZoneView.Opacity = 0.0;
             CompactView.Visibility = Visibility.Collapsed;
             CompactView.Opacity = 0.0;
             ExpandedView.Visibility = Visibility.Collapsed;
@@ -843,7 +869,11 @@ namespace DynamicIsland
         {
             if (_isShowingHud || _isShowingNotification) return;
 
-            if (_viewModel.IsLauncherTrayActive)
+            if (_viewModel.IsFileTrayActive)
+            {
+                AnimateToState(IslandState.FileTray);
+            }
+            else if (_viewModel.IsLauncherTrayActive)
             {
                 AnimateToState(IslandState.LauncherTray);
             }
@@ -889,10 +919,17 @@ namespace DynamicIsland
             double targetRadius;
             bool isExpanding = targetState == IslandState.Expanded || 
                                targetState == IslandState.PomodoroExpanded || 
-                               targetState == IslandState.LauncherTray;
+                               targetState == IslandState.LauncherTray ||
+                               targetState == IslandState.FileTray;
 
             switch (targetState)
             {
+                case IslandState.FileTray:
+                    targetWidth = 420;
+                    targetHeight = 185;
+                    targetRadius = 26;
+                    break;
+
                 case IslandState.LauncherTray:
                     targetWidth = 490;
                     targetHeight = 126;
@@ -971,10 +1008,11 @@ namespace DynamicIsland
             }
             _currentState = targetState;
 
-            // Floating Home Dock Bar: Visible during expand mode (Expanded, PomodoroExpanded, LauncherTray) or idle hover
+            // Floating Home Dock Bar: Visible during expand mode (Expanded, PomodoroExpanded, LauncherTray, FileTray) or idle hover
             bool isExpandMode = targetState == IslandState.Expanded || 
                                targetState == IslandState.PomodoroExpanded || 
                                targetState == IslandState.LauncherTray ||
+                               targetState == IslandState.FileTray ||
                                (targetState == IslandState.Idle && _isIdleHovered);
 
             if (isExpandMode)
@@ -1040,15 +1078,19 @@ namespace DynamicIsland
                 PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
                 PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
                 LauncherTrayView.BeginAnimation(OpacityProperty, null);
+                FileTrayView.BeginAnimation(OpacityProperty, null);
+                DropZoneView.BeginAnimation(OpacityProperty, null);
 
                 HudView.Visibility = Visibility.Collapsed;
                 NotificationBannerView.Visibility = Visibility.Collapsed;
+                DropZoneView.Visibility = Visibility.Collapsed;
                 IdleView.Visibility = targetState == IslandState.Idle ? Visibility.Visible : Visibility.Collapsed;
                 CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
                 ExpandedView.Visibility = targetState == IslandState.Expanded ? Visibility.Visible : Visibility.Collapsed;
                 PomodoroView.Visibility = targetState == IslandState.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
                 PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
                 LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
+                FileTrayView.Visibility = targetState == IslandState.FileTray ? Visibility.Visible : Visibility.Collapsed;
 
                 if (targetState == IslandState.Idle)
                 {
@@ -1082,6 +1124,10 @@ namespace DynamicIsland
                 else if (targetState == IslandState.LauncherTray)
                 {
                     LauncherTrayView.Opacity = 1.0;
+                }
+                else if (targetState == IslandState.FileTray)
+                {
+                    FileTrayView.Opacity = 1.0;
                 }
 
                 MemoryHelper.TrimWorkingSet();
@@ -1143,6 +1189,7 @@ namespace DynamicIsland
             // 4. Content Morphing & Scale bloom
             HudView.Visibility = Visibility.Collapsed;
             NotificationBannerView.Visibility = Visibility.Collapsed;
+            DropZoneView.Visibility = Visibility.Collapsed;
 
             IdleView.Visibility = targetState == IslandState.Idle ? Visibility.Visible : Visibility.Collapsed;
             CompactView.Visibility = targetState == IslandState.Compact ? Visibility.Visible : Visibility.Collapsed;
@@ -1150,13 +1197,18 @@ namespace DynamicIsland
             PomodoroView.Visibility = targetState == IslandState.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
             PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
             LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
+            FileTrayView.Visibility = targetState == IslandState.FileTray ? Visibility.Visible : Visibility.Collapsed;
 
             var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
 
-            if (targetState == IslandState.LauncherTray)
+            if (targetState == IslandState.FileTray)
+            {
+                FileTrayView.BeginAnimation(OpacityProperty, fadeAnim);
+            }
+            else if (targetState == IslandState.LauncherTray)
             {
                 LauncherTrayView.BeginAnimation(OpacityProperty, fadeAnim);
             }
@@ -1231,7 +1283,7 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_viewModel.IsLauncherTrayActive)
+            if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive)
             {
                 return;
             }
@@ -1277,7 +1329,7 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume)
+            if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
             {
                 if (!_settingsService.Settings.IsExpandLocked)
                 {
@@ -1294,7 +1346,7 @@ namespace DynamicIsland
 
         private void IslandBorder_MouseMove(object sender, MouseEventArgs e)
         {
-            if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && !_viewModel.IsPomodoroViewActive && !_viewModel.IsLauncherTrayActive)
+            if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && !_viewModel.IsPomodoroViewActive && !_viewModel.IsLauncherTrayActive && !_viewModel.IsFileTrayActive)
             {
                 if (!_isIdleHovered)
                 {
@@ -1317,7 +1369,7 @@ namespace DynamicIsland
 
             if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
             {
-                if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume)
+                if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
                 {
                     _isExpanded = false;
                     _viewModel.CollapseCommand.Execute(null);
@@ -1420,6 +1472,7 @@ namespace DynamicIsland
         private void IdleTile_Click(object sender, MouseButtonEventArgs e)
         {
             _viewModel.CurrentViewMode = ActiveViewMode.Idle;
+            _viewModel.CurrentState = IslandState.Idle;
             _isExpanded = false;
             _isIdleHovered = false;
             UpdateViewState();
@@ -1449,6 +1502,226 @@ namespace DynamicIsland
         {
             OpenSettings();
             _viewModel.CurrentViewMode = ActiveViewMode.Auto;
+        }
+
+        private void FileShelfTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.CurrentViewMode = ActiveViewMode.FileTray;
+            _isExpanded = true;
+            _isIdleHovered = false;
+            UpdateViewState();
+        }
+
+        private Point _dragStartPoint;
+        private bool _isDraggingOut;
+        private IslandState? _preDragState = IslandState.Idle;
+        private bool _isDragOverActive;
+
+        private void IslandBorder_DragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                e.Effects = DragDropEffects.Copy;
+                if (!_isDragOverActive)
+                {
+                    _isDragOverActive = true;
+                    _preDragState = _currentState;
+                    ShowDropZone(true);
+                }
+                e.Handled = true;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+            }
+        }
+
+        private void IslandBorder_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                e.Effects = DragDropEffects.Copy;
+                e.Handled = true;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+            }
+        }
+
+        private void IslandBorder_DragLeave(object sender, DragEventArgs e)
+        {
+            Point pt = e.GetPosition(IslandBorder);
+            if (pt.X < 0 || pt.Y < 0 || pt.X > IslandBorder.ActualWidth || pt.Y > IslandBorder.ActualHeight)
+            {
+                if (_isDragOverActive)
+                {
+                    _isDragOverActive = false;
+                    ShowDropZone(false);
+                    AnimateToState(_preDragState ?? IslandState.Idle);
+                }
+            }
+            e.Handled = true;
+        }
+
+        private async void IslandBorder_Drop(object sender, DragEventArgs e)
+        {
+            _isDragOverActive = false;
+            ShowDropZone(false);
+
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0)
+                {
+                    await _viewModel.FileTrayService.AddFilesAsync(files);
+                    _viewModel.CurrentViewMode = ActiveViewMode.FileTray;
+                    _isExpanded = true;
+                    AnimateToState(IslandState.FileTray);
+                }
+                else
+                {
+                    AnimateToState(_preDragState ?? IslandState.Idle);
+                }
+                e.Handled = true;
+            }
+            else
+            {
+                AnimateToState(_preDragState ?? IslandState.Idle);
+            }
+        }
+
+        private void ShowDropZone(bool show)
+        {
+            if (show)
+            {
+                IdleView.Visibility = Visibility.Collapsed;
+                CompactView.Visibility = Visibility.Collapsed;
+                ExpandedView.Visibility = Visibility.Collapsed;
+                PomodoroView.Visibility = Visibility.Collapsed;
+                PomodoroExpandedView.Visibility = Visibility.Collapsed;
+                LauncherTrayView.Visibility = Visibility.Collapsed;
+                FileTrayView.Visibility = Visibility.Collapsed;
+
+                DropZoneView.Visibility = Visibility.Visible;
+                var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180));
+                DropZoneView.BeginAnimation(OpacityProperty, fadeIn);
+
+                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, 310, TimeSpan.FromMilliseconds(240))
+                {
+                    EasingFunction = new BackEase { Amplitude = 0.2, EasingMode = EasingMode.EaseOut }
+                };
+                var heightAnim = new DoubleAnimation(IslandBorder.ActualHeight, 52, TimeSpan.FromMilliseconds(240))
+                {
+                    EasingFunction = new BackEase { Amplitude = 0.2, EasingMode = EasingMode.EaseOut }
+                };
+                var cornerAnim = new CornerRadiusAnimation
+                {
+                    From = IslandBorder.CornerRadius,
+                    To = new CornerRadius(26),
+                    Duration = TimeSpan.FromMilliseconds(240),
+                    EasingFunction = new BackEase { Amplitude = 0.2, EasingMode = EasingMode.EaseOut }
+                };
+
+                IslandBorder.BeginAnimation(WidthProperty, widthAnim);
+                IslandBorder.BeginAnimation(HeightProperty, heightAnim);
+                IslandBorder.BeginAnimation(Border.CornerRadiusProperty, cornerAnim);
+            }
+            else
+            {
+                DropZoneView.Visibility = Visibility.Collapsed;
+                DropZoneView.Opacity = 0.0;
+            }
+        }
+
+        private void FileCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _dragStartPoint = e.GetPosition(this);
+            _isDraggingOut = false;
+        }
+
+        private void FileCard_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton == MouseButtonState.Pressed && !_isDraggingOut && sender is FrameworkElement elem && elem.Tag is FileTrayItem item)
+            {
+                if (e.OriginalSource is DependencyObject dep)
+                {
+                    DependencyObject? curr = dep;
+                    while (curr != null && curr != elem)
+                    {
+                        if (curr is Button) return;
+                        curr = System.Windows.Media.VisualTreeHelper.GetParent(curr);
+                    }
+                }
+
+                Point currentPoint = e.GetPosition(this);
+                Vector diff = _dragStartPoint - currentPoint;
+
+                if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
+                    Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
+                {
+                    _isDraggingOut = true;
+                    try
+                    {
+                        var data = new DataObject(DataFormats.FileDrop, new string[] { item.FilePath });
+                        DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[FileTray] DragDrop error: {ex.Message}");
+                    }
+                    finally
+                    {
+                        _isDraggingOut = false;
+                    }
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private void FileCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount == 2 && sender is FrameworkElement elem && elem.Tag is FileTrayItem item)
+            {
+                _viewModel.FileTrayService.OpenFile(item);
+                e.Handled = true;
+            }
+        }
+
+        private void DragAllButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _dragStartPoint = e.GetPosition(this);
+            _isDraggingOut = false;
+        }
+
+        private void DragAllButton_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton == MouseButtonState.Pressed && !_isDraggingOut && sender is FrameworkElement elem)
+            {
+                Point currentPoint = e.GetPosition(this);
+                Vector diff = _dragStartPoint - currentPoint;
+
+                if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
+                    Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
+                {
+                    var paths = _viewModel.FileTrayService.StagedFiles.Select(f => f.FilePath).ToArray();
+                    if (paths.Length > 0)
+                    {
+                        _isDraggingOut = true;
+                        try
+                        {
+                            var data = new DataObject(DataFormats.FileDrop, paths);
+                            DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move);
+                        }
+                        catch { }
+                        finally
+                        {
+                            _isDraggingOut = false;
+                        }
+                        e.Handled = true;
+                    }
+                }
+            }
         }
 
         private void IslandBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1677,6 +1950,8 @@ namespace DynamicIsland
                 PomodoroView.Visibility = Visibility.Collapsed;
                 PomodoroExpandedView.Visibility = Visibility.Collapsed;
                 LauncherTrayView.Visibility = Visibility.Collapsed;
+                FileTrayView.Visibility = Visibility.Collapsed;
+                DropZoneView.Visibility = Visibility.Collapsed;
                 HudView.Visibility = Visibility.Collapsed;
                 NotificationBannerView.Visibility = Visibility.Visible;
                 NotificationBannerView.Opacity = 1.0;
@@ -1723,6 +1998,8 @@ namespace DynamicIsland
             PomodoroView.Visibility = Visibility.Collapsed;
             PomodoroExpandedView.Visibility = Visibility.Collapsed;
             LauncherTrayView.Visibility = Visibility.Collapsed;
+            FileTrayView.Visibility = Visibility.Collapsed;
+            DropZoneView.Visibility = Visibility.Collapsed;
             HudView.Visibility = Visibility.Collapsed;
             NotificationBannerView.Visibility = Visibility.Visible;
 
