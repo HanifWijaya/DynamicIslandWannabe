@@ -79,12 +79,17 @@ Kustomisasi tampilan pulau saat sedang *Standby / Idle* melalui menu Settings:
 * **4 Pilihan Tema**:
   1. **Dark Obsidian** (Aksen gelap khas Apple)
   2. **Apple Light Mode** (Putih mutiara semi-transparan dengan aksen charcoal)
-  3. **Frosted Glass / Aero** (Kaca transparan dengan border kristal)
-  4. **Pure OLED Black** (Hitam pekat 100% tanpa border untuk layar OLED)
+  3. **Dark Frosted Glass** (Kaca buram gelap dengan rim kristal dan blur halus)
+  4. **White Frosted Glass / Frosted White** (Kaca kristal es putih dengan efek frosted mist)
 
 ### 🍃 9. Eco Mode & Performa Ekstrem
 * **Konsumsi Memori Sangat Rendah**: < 20 MB pada mode normal dan **< 5 MB** pada *Low Memory Mode*.
 * **Manajemen Sumber Daya Pintar**: Pemangkasan *working set* agresif saat idle dan *throttling* otomatis saat layar monitor mati atau aplikasi fullscreen berjalan.
+
+### 📂 10. File Shelf & Drag-and-Drop Tray
+* **Tempat Penampungan File Sementara (*File Shelf*)**: Seret (*drag & drop*) file dari File Explorer ke Dynamic Island untuk menyimpannya sementara di rak pulau.
+* **Drag-out Langsung**: Seret file dari shelf langsung ke aplikasi lain (email, chat, browser, folder lain).
+* **Indikator & Kontrol**: Menampilkan jumlah file yang tersimpan, tombol buka/tutup cepat (`✕`), dan pembersihan rak instan.
 
 ---
 
@@ -101,6 +106,7 @@ Kustomisasi tampilan pulau saat sedang *Standby / Idle* melalui menu Settings:
 | **Klik Tombol `+15s` / `-15s` / `+1m` / `-1m`** | Menambah atau mengurangi durasi timer dengan tenang tanpa guncangan. |
 | **Klik Angka Jam Besar / Tombol `⚙ Atur`** | Membuka drawer custom waktu untuk mengatur menit dan detik secara presisi. |
 | **Klik Island saat "Time's up!"** | Langsung memberhentikan alarm getar dan mengembalikan status timer. |
+| **Drag & Drop File ke Island** | Membuka File Shelf dan menampung file sementara untuk dibagikan. |
 | **Klik & Drag Area Kosong** | Menggeser posisi Dynamic Island ke mana pun di layar monitor Anda. |
 | **Klik Kanan pada Island / Angka Timer** | Membuka menu konteks untuk opsi pengaturan cepat, tema, atau menutup aplikasi. |
 
@@ -111,7 +117,8 @@ Kustomisasi tampilan pulau saat sedang *Standby / Idle* melalui menu Settings:
 Akses menu pengaturan lewat klik kanan pada pulau -> **Settings / Control Panel** atau tombol gir di bilah Launcher:
 * **Mode Overlay**: *All Applications*, *Whitelist*, atau *Blacklist*.
 * **Auto-Fade on Fullscreen**: Menyembunyikan island secara otomatis saat bermain game layar penuh atau menonton video F11.
-* **Theme Selector**: Ganti tema visual (*Dark Obsidian, Apple Light, Frosted Glass, OLED Black*) secara instan.
+* **Theme Selector**: Ganti tema visual (*Dark Obsidian, Apple Light, Dark Frosted Glass, Frosted White*) secara instan.
+* **Font Personalization**: Pilihan tipografi antara font *Coolvetica* bawaan khas Dynamic Island atau font sistem Windows lokal dengan pratinjau langsung.
 * **Idle Widget Selector**: Pilih widget standby (*Clock, System CPU/RAM, Weather, Calendar Date*).
 * **24-Hour Clock Toggle**: Beralih antara format jam 24 jam dan 12 jam (AM/PM).
 * **Dual Activity Toggle**: Mengaktifkan tampilan ganda jam dan timer di mode idle.
