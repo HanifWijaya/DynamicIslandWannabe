@@ -51,5 +51,9 @@ namespace DynamicIsland.Models
         public bool IsNotificationBannerEnabled { get; set; } = true;
 
         public ThemePreset Theme { get; set; } = ThemePreset.DarkObsidian;
+
+        public string SelectedFontFamily { get; set; } = "Coolvetica";
+
+        public bool UseSystemFont { get; set; } = false;
     }
 }

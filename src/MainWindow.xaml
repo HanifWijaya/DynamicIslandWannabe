@@ -15,7 +15,7 @@
         ResizeMode="NoResize"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        FontFamily="{StaticResource AppFontFamily}"
+        FontFamily="{DynamicResource AppFontFamily}"
         Loaded="Window_Loaded">
 
     <Window.Resources>
@@ -265,7 +265,12 @@
                 MouseMove="IslandBorder_MouseMove"
                 MouseLeftButtonDown="IslandBorder_MouseLeftButtonDown"
                 MouseWheel="IslandBorder_MouseWheel"
-                Cursor="Hand">
+                Cursor="Hand"
+                AllowDrop="True"
+                DragEnter="IslandBorder_DragEnter"
+                DragOver="IslandBorder_DragOver"
+                DragLeave="IslandBorder_DragLeave"
+                Drop="IslandBorder_Drop">
             <Border.RenderTransform>
                 <TransformGroup>
                     <ScaleTransform x:Name="IslandScale" ScaleX="1" ScaleY="1"/>
@@ -1236,7 +1241,7 @@
                                                 <ScaleTransform x:Name="LineScale" ScaleX="1.0" ScaleY="1.0"/>
                                             </Border.RenderTransform>
                                             <TextBlock x:Name="LyricText"
-                                                       FontFamily="{StaticResource AppFontFamily}"
+                                                       FontFamily="{DynamicResource AppFontFamily}"
                                                        Text="{Binding Text}"
                                                        FontSize="13.5"
                                                        Foreground="{DynamicResource IslandPrimaryTextBrush}"
@@ -1542,6 +1547,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <!-- Tile 0: Standby / Idle (Digital Clock & Widgets) -->
@@ -1625,8 +1631,35 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Tile 3: Settings / Preferences -->
+                    <!-- Tile 3: File Shelf / Staging (Milestone 2.1) -->
                     <Border Grid.Column="3"
+                            Margin="5,0"
+                            Padding="8,10"
+                            CornerRadius="16"
+                            Background="#14FFFFFF"
+                            Cursor="Hand"
+                            MouseLeftButtonDown="FileShelfTile_Click"
+                            ToolTip="File Shelf (Tempat Singgah File)">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="#2AFFFFFF"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <!-- Amber / Gold App Icon Badge -->
+                            <Border Width="48" Height="48" CornerRadius="14" Background="#FF9F0A" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                <Path Data="{StaticResource FolderIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="File Shelf" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Tile 4: Settings / Preferences -->
+                    <Border Grid.Column="4"
                             Margin="6,0"
                             Padding="8,10"
                             CornerRadius="16"
@@ -1651,6 +1684,221 @@
                             <TextBlock Text="Settings" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
+                </Grid>
+
+                <!-- ================= STATE: DROP ZONE VIEW (Milestone 2.1 Drag-Over Morph) ================= -->
+                <Grid x:Name="DropZoneView"
+                      Visibility="Collapsed"
+                      Opacity="0"
+                      VerticalAlignment="Center"
+                      HorizontalAlignment="Center"
+                      IsHitTestVisible="False">
+                    <Border BorderBrush="{DynamicResource IslandAccentBrush}"
+                            BorderThickness="1.5"
+                            CornerRadius="18"
+                            Padding="16,8"
+                            Background="#22007AFF">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource IslandAccentBrush}" Margin="0,0,10,0">
+                                <Path Data="{StaticResource FolderIconGeometry}" Fill="#FFFFFF" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Drop files to stage here" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="12.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="Temporary shelf for dragging out to other apps" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- ================= STATE: FILE TRAY / SHELF VIEW (Milestone 2.1) ================= -->
+                <Grid x:Name="FileTrayView"
+                      Visibility="Collapsed"
+                      Opacity="0"
+                      Margin="16,10,16,12"
+                      VerticalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Header Row -->
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Folder icon + Title + Count Badge -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="#33FF9F0A" Margin="0,0,8,0">
+                                <Path Data="{StaticResource FolderIconGeometry}" Fill="#FF9F0A" Width="12" Height="12" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="File Shelf" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Border Background="#20FFFFFF" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding StagedFileCount, StringFormat='{}{0} files'}" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="Medium"/>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Right: Actions (Drag All, Clear All) -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Drag All Button -->
+                            <Button x:Name="DragAllButton"
+                                    Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    Height="24"
+                                    Padding="6,0"
+                                    Margin="0,0,6,0"
+                                    ToolTip="Seret Semua File ke Aplikasi Lain"
+                                    PreviewMouseLeftButtonDown="DragAllButton_PreviewMouseLeftButtonDown"
+                                    PreviewMouseMove="DragAllButton_PreviewMouseMove">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource FileDropIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Drag All" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="Medium"/>
+                                </StackPanel>
+                            </Button>
+
+                            <!-- Clear All Button -->
+                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    Command="{Binding ClearFileTrayCommand}"
+                                    Height="24"
+                                    Padding="6,0"
+                                    ToolTip="Kosongkan Semua File di Shelf">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource TrashIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Clear" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="Medium"/>
+                                </StackPanel>
+                            </Button>
+
+                            <!-- Close File Shelf Button -->
+                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    Command="{Binding CloseFileTrayCommand}"
+                                    Height="24"
+                                    Width="24"
+                                    Margin="6,0,0,0"
+                                    ToolTip="Tutup File Shelf">
+                                <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="7" Height="7" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Content: Empty State or Cards List -->
+                    <Grid Grid.Row="1" MinHeight="115">
+                        <!-- Empty State Placeholder -->
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,10">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasStagedFiles}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Path Data="{StaticResource FolderIconGeometry}" Fill="#40FFFFFF" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                            <TextBlock Text="Drop files here to stage them" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Drag them out anytime to Discord, Browser, or Explorer" Foreground="#66FFFFFF" FontSize="10.5" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <!-- Horizontal Scrollable File Cards -->
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      PanningMode="HorizontalOnly"
+                                      Focusable="False">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasStagedFiles}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
+                            <ItemsControl ItemsSource="{Binding FileTrayService.StagedFiles}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="100"
+                                                Height="114"
+                                                Margin="0,0,8,0"
+                                                CornerRadius="12"
+                                                Background="#1AFFFFFF"
+                                                BorderBrush="#20FFFFFF"
+                                                BorderThickness="1"
+                                                Cursor="Hand"
+                                                Tag="{Binding}"
+                                                PreviewMouseLeftButtonDown="FileCard_PreviewMouseLeftButtonDown"
+                                                PreviewMouseMove="FileCard_PreviewMouseMove"
+                                                MouseLeftButtonDown="FileCard_MouseLeftButtonDown"
+                                                ToolTip="{Binding FilePath}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Background" Value="#30FFFFFF"/>
+                                                            <Setter Property="BorderBrush" Value="#40FFFFFF"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid Margin="6">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="56"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+
+                                                <!-- Top: Delete/Remove Button (X) -->
+                                                <Button Grid.Row="0"
+                                                        HorizontalAlignment="Right"
+                                                        Width="16"
+                                                        Height="16"
+                                                        Style="{StaticResource IslandFlatIconButtonStyle}"
+                                                        Command="{Binding DataContext.RemoveFileTrayItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip="Hapus dari Shelf">
+                                                    <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="7" Height="7" Stretch="Uniform"/>
+                                                </Button>
+
+                                                <!-- Center: Thumbnail / Icon Preview -->
+                                                <Border Grid.Row="1" CornerRadius="6" ClipToBounds="True" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Image Source="{Binding ThumbnailOrIcon}"
+                                                           MaxHeight="52"
+                                                           MaxWidth="72"
+                                                           Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Border>
+
+                                                <!-- Bottom: File Name -->
+                                                <TextBlock Grid.Row="2"
+                                                           Text="{Binding FileName}"
+                                                           Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,4,0,0"/>
+
+                                                <!-- Formatted Size -->
+                                                <TextBlock Grid.Row="3"
+                                                           Text="{Binding FormattedSize}"
+                                                           Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                                           FontSize="9"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,1,0,0"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
                 </Grid>
             </Grid>
         </Border>
@@ -1691,6 +1939,12 @@
             <!-- Pomodoro Timer Button -->
             <Button Width="26" Height="22" Style="{StaticResource IslandFlatIconButtonStyle}" Command="{Binding SwitchToPomodoroCommand}" ToolTip="Pomodoro Focus Timer">
                 <Path Data="{StaticResource TimerIconGeometry}" Fill="#FF9500" Width="11" Height="11" Stretch="Uniform"/>
+            </Button>
+            <!-- File Shelf / Staging Button (Milestone 2.1) -->
+            <Button Width="26" Height="22" Style="{StaticResource IslandFlatIconButtonStyle}" Command="{Binding SwitchToFileTrayCommand}" ToolTip="File Shelf (Staging File)">
+                <Grid>
+                    <Path Data="{StaticResource FolderIconGeometry}" Fill="#FF9F0A" Width="11" Height="11" Stretch="Uniform"/>
+                </Grid>
             </Button>
         </StackPanel>
     </Border>

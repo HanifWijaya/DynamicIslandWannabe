@@ -15,6 +15,7 @@ Fondasi utama aplikasi telah dirilis secara resmi di **v1.0.0**:
 - [x] **Contextual Standby Widgets**: Pilihan widget idle (Jam Digital 12/24 jam, CPU & RAM monitor kernel P/Invoke, Cuaca Open-Meteo, Kalender).
 - [x] **Pin & Position Controls**: Fitur *Lock Expanded View* dan *Lock Position* anti-geser.
 - [x] **Visual Personalization & Theme Engine**: Dark Obsidian, Apple Light Mode, Frosted Glass / Aero, dan Pure OLED Black.
+- [x] **Advanced Typography & Dynamic Font Customization**: Dukungan pergantian font real-time (Coolvetica, Segoe UI Variable, Bahnschrift DIN, Cascadia Code, dan font sistem Windows) dengan live preview dan persistensi otomatis.
 - [x] **Eco Mode & Performance**: Konsumsi memori ultra-rendah (< 20 MB normal, < 5 MB Low Memory Mode).
 
 ---
@@ -31,20 +32,20 @@ flowchart LR
 
 ---
 
-## 🔥 Milestone 2.1: File Tray & Drag-and-Drop Staging Shelf *(Next Focus / Target Utama)*
+## 🔥 Milestone 2.1: File Tray & Drag-and-Drop Staging Shelf *(Selesai ✅)*
 
 Fokus: Menghadirkan **File Tray (Drop Shelf)** pada Dynamic Island sebagai tempat singgah sementara file saat berpindah jendela, workspace, atau aplikasi tanpa perlu membagi layar (*split screen*) atau mengotori desktop.
 
-| Fitur | Deskripsi | Prioritas | Target |
+| Fitur | Deskripsi | Prioritas | Status |
 | :--- | :--- | :---: | :---: |
-| **Interactive Drop Zone Morphing** | Saat kursor mouse membawa file di atas/mendekati Dynamic Island (`DragEnter` / `DragOver`), pulau bertransformasi elastis menampilkan zona *"Drop files here"* dengan border beranimasi halus. | **P0 (Kritis)** | v2.1.0 |
-| **File Staging Shelf UI (Carousel / Grid)** | Menampilkan kartu file sementara di expanded view: ikon sistem Windows (Shell32 / `SHGetFileInfo`), thumbnail mini gambar non-blocking, nama file terpotong rapi, dan ukuran terformat (KB/MB). | **P0 (Kritis)** | v2.1.0 |
-| **Smooth Drag-Out to External Apps** | Pengguna dapat menyeret file yang tertampung di tray keluar (`DoDragDrop`) langsung ke aplikasi target: browser (unggah form, ChatGPT, WhatsApp Web), email, Slack, Discord, atau folder Explorer. | **P0 (Kritis)** | v2.1.0 |
-| **Zero-Lock File Handling & Lazy Thumbnail** | Mengakses file dengan *read-only stream* dan melepaskan file handle seketika (`BitmapCacheOption.OnLoad`) agar file di disk tidak terkunci (*file in use*) dan RAM tetap < 20 MB. | **P0 (Kritis)** | v2.1.0 |
-| **Quick Actions per File** | Tombol aksi cepat pada tiap kartu file: Hapus dari tray (`✕`), Buka file (`Enter`), Salin path file (`Copy Path`), dan Tampilkan di File Explorer. | **P1 (Tinggi)** | v2.1.0 |
-| **Batch Management & Clear All** | Tombol *"Clear All"* untuk mengosongkan tray seketika, serta opsi drag-out multi-file secara serentak. | **P1 (Tinggi)** | v2.1.0 |
-| **Dual-Capsule & Dock Bar Indicator** | Saat tray berisi file, kapsul idle menampilkan badge counter (misal: `14:30 | 📁 3`) dan Floating Dock Bar menambahkan tombol akses cepat File Tray (`📁`). | **P1 (Tinggi)** | v2.1.0 |
-| **Launcher Tray & ViewMode Integration** | Menambahkan `ActiveViewMode.FileTray` dan ubin aplikasi baru di Launcher Tray untuk beralih langsung ke File Shelf kapan saja. | **P1 (Tinggi)** | v2.1.0 |
+| **Interactive Drop Zone Morphing** | Saat kursor mouse membawa file di atas/mendekati Dynamic Island (`DragEnter` / `DragOver`), pulau bertransformasi elastis menampilkan zona *"Drop files here"* dengan border beranimasi halus. | **P0 (Kritis)** | ✅ Selesai (v2.1.0) |
+| **File Staging Shelf UI (Carousel / Grid)** | Menampilkan kartu file sementara di expanded view: ikon sistem Windows (Shell32 / `SHGetFileInfo`), thumbnail mini gambar non-blocking, nama file terpotong rapi, dan ukuran terformat (KB/MB). | **P0 (Kritis)** | ✅ Selesai (v2.1.0) |
+| **Smooth Drag-Out to External Apps** | Pengguna dapat menyeret file yang tertampung di tray keluar (`DoDragDrop`) langsung ke aplikasi target: browser (unggah form, ChatGPT, WhatsApp Web), email, Slack, Discord, atau folder Explorer. | **P0 (Kritis)** | ✅ Selesai (v2.1.0) |
+| **Zero-Lock File Handling & Lazy Thumbnail** | Mengakses file dengan *read-only stream* dan melepaskan file handle seketika (`BitmapCacheOption.OnLoad`) agar file di disk tidak terkunci (*file in use*) dan RAM tetap < 20 MB. | **P0 (Kritis)** | ✅ Selesai (v2.1.0) |
+| **Quick Actions per File** | Tombol aksi cepat pada tiap kartu file: Hapus dari tray (`✕`), Buka file (`Enter`), Salin path file (`Copy Path`), dan Tampilkan di File Explorer. | **P1 (Tinggi)** | ✅ Selesai (v2.1.0) |
+| **Batch Management & Clear All** | Tombol *"Clear All"* untuk mengosongkan tray seketika, serta opsi drag-out multi-file secara serentak. | **P1 (Tinggi)** | ✅ Selesai (v2.1.0) |
+| **Dual-Capsule & Dock Bar Indicator** | Saat tray berisi file, kapsul idle menampilkan badge counter (misal: `14:30 | 📁 3`) dan Floating Dock Bar menambahkan tombol akses cepat File Tray (`📁`). | **P1 (Tinggi)** | ✅ Selesai (v2.1.0) |
+| **Launcher Tray & ViewMode Integration** | Menambahkan `ActiveViewMode.FileTray` dan ubin aplikasi baru di Launcher Tray untuk beralih langsung ke File Shelf kapan saja. | **P1 (Tinggi)** | ✅ Selesai (v2.1.0) |
 
 ---
 

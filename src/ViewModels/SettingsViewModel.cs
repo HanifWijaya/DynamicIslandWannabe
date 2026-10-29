@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows.Input;
 using DynamicIsland.Helpers;
@@ -19,6 +21,9 @@ namespace DynamicIsland.ViewModels
         private bool _isLowMemoryMode;
         private bool _isDualActivityEnabled;
         private ThemePreset _selectedTheme;
+        private string _selectedFontFamily = "Coolvetica";
+        private bool _useSystemFont;
+        private string _selectedSystemFont = "Segoe UI";
         private IdleWidgetType _selectedIdleWidget;
         private bool _isNotificationBannerEnabled;
         private readonly IWindowsNotificationService? _notificationService;
@@ -136,6 +141,143 @@ namespace DynamicIsland.ViewModels
             set { if (value) SelectedTheme = ThemePreset.PureGlass; }
         }
 
+        public string SelectedFontFamily
+        {
+            get => _selectedFontFamily;
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value)) return;
+                if (SetProperty(ref _selectedFontFamily, value))
+                {
+                    OnPropertyChanged(nameof(IsCoolveticaFont));
+                    OnPropertyChanged(nameof(IsSegoeUIFont));
+                    OnPropertyChanged(nameof(IsBahnschriftFont));
+                    OnPropertyChanged(nameof(IsCascadiaCodeFont));
+                    OnPropertyChanged(nameof(IsCustomSystemFont));
+                    OnPropertyChanged(nameof(FontPreviewFamily));
+                    OnPropertyChanged(nameof(FontPreviewTitle));
+                }
+            }
+        }
+
+        public string SelectedSystemFont
+        {
+            get => _selectedSystemFont;
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value)) return;
+                if (SetProperty(ref _selectedSystemFont, value))
+                {
+                    if (UseSystemFont)
+                    {
+                        SelectedFontFamily = value;
+                    }
+                }
+            }
+        }
+
+        public bool IsCoolveticaFont
+        {
+            get => !UseSystemFont && string.Equals(SelectedFontFamily, "Coolvetica", StringComparison.OrdinalIgnoreCase);
+            set
+            {
+                if (value)
+                {
+                    UseSystemFont = false;
+                    SelectedFontFamily = "Coolvetica";
+                }
+            }
+        }
+
+        public bool IsSegoeUIFont
+        {
+            get => !UseSystemFont && string.Equals(SelectedFontFamily, "Segoe UI", StringComparison.OrdinalIgnoreCase);
+            set
+            {
+                if (value)
+                {
+                    UseSystemFont = false;
+                    SelectedFontFamily = "Segoe UI";
+                }
+            }
+        }
+
+        public bool IsBahnschriftFont
+        {
+            get => !UseSystemFont && string.Equals(SelectedFontFamily, "Bahnschrift", StringComparison.OrdinalIgnoreCase);
+            set
+            {
+                if (value)
+                {
+                    UseSystemFont = false;
+                    SelectedFontFamily = "Bahnschrift";
+                }
+            }
+        }
+
+        public bool IsCascadiaCodeFont
+        {
+            get => !UseSystemFont && string.Equals(SelectedFontFamily, "Cascadia Code", StringComparison.OrdinalIgnoreCase);
+            set
+            {
+                if (value)
+                {
+                    UseSystemFont = false;
+                    SelectedFontFamily = "Cascadia Code";
+                }
+            }
+        }
+
+        public bool IsCustomSystemFont => UseSystemFont || (!IsCoolveticaFont && !IsSegoeUIFont && !IsBahnschriftFont && !IsCascadiaCodeFont);
+
+        public bool UseCuratedFont
+        {
+            get => !_useSystemFont;
+            set { UseSystemFont = !value; }
+        }
+
+        public bool UseSystemFont
+        {
+            get => _useSystemFont;
+            set
+            {
+                if (SetProperty(ref _useSystemFont, value))
+                {
+                    OnPropertyChanged(nameof(UseCuratedFont));
+                    OnPropertyChanged(nameof(IsCoolveticaFont));
+                    OnPropertyChanged(nameof(IsSegoeUIFont));
+                    OnPropertyChanged(nameof(IsBahnschriftFont));
+                    OnPropertyChanged(nameof(IsCascadiaCodeFont));
+                    OnPropertyChanged(nameof(IsCustomSystemFont));
+
+                    if (_useSystemFont)
+                    {
+                        if (!string.IsNullOrWhiteSpace(_selectedSystemFont))
+                        {
+                            SelectedFontFamily = _selectedSystemFont;
+                        }
+                        else if (AvailableSystemFonts.Count > 0)
+                        {
+                            SelectedSystemFont = AvailableSystemFonts[0];
+                        }
+                    }
+                    else
+                    {
+                        if (!FontService.CuratedFonts.Contains(_selectedFontFamily, StringComparer.OrdinalIgnoreCase))
+                        {
+                            SelectedFontFamily = "Coolvetica";
+                        }
+                    }
+                }
+            }
+        }
+
+        public string FontPreviewTitle => $"Pratinjau Font ({SelectedFontFamily}):";
+
+        public System.Windows.Media.FontFamily FontPreviewFamily => FontService.GetFontFamily(SelectedFontFamily);
+
+        public ObservableCollection<string> AvailableSystemFonts { get; } = new();
+
         public IdleWidgetType SelectedIdleWidget
         {
             get => _selectedIdleWidget;
@@ -212,6 +354,7 @@ namespace DynamicIsland.ViewModels
         public ICommand AddCustomCommand { get; }
         public ICommand SaveCommand { get; }
         public ICommand TestNotificationCommand { get; }
+        public ICommand OpenWindowsNotificationSettingsCommand { get; }
 
         public event EventHandler? RequestClose;
 
@@ -229,13 +372,47 @@ namespace DynamicIsland.ViewModels
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
             _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
             _selectedTheme = _settingsService.Settings.Theme;
+            _selectedFontFamily = _settingsService.Settings.SelectedFontFamily ?? "Coolvetica";
+            _useSystemFont = _settingsService.Settings.UseSystemFont;
+            if (_useSystemFont)
+            {
+                _selectedSystemFont = _selectedFontFamily;
+            }
+            else if (!string.IsNullOrWhiteSpace(_settingsService.Settings.SelectedFontFamily) && !FontService.CuratedFonts.Contains(_settingsService.Settings.SelectedFontFamily, StringComparer.OrdinalIgnoreCase))
+            {
+                _selectedSystemFont = _settingsService.Settings.SelectedFontFamily;
+            }
 
             RefreshCommand = new RelayCommand(LoadRunningApps);
             AddCustomCommand = new RelayCommand(AddCustomProcess);
             SaveCommand = new RelayCommand(SaveSettings);
             TestNotificationCommand = new RelayCommand(TriggerTestNotification);
+            OpenWindowsNotificationSettingsCommand = new RelayCommand(OpenWindowsNotificationSettings);
 
             LoadRunningApps();
+            LoadSystemFontsAsync();
+        }
+
+        private async void LoadSystemFontsAsync()
+        {
+            var fonts = await FontService.GetAvailableSystemFontsAsync();
+            AvailableSystemFonts.Clear();
+            foreach (var f in fonts)
+            {
+                AvailableSystemFonts.Add(f);
+            }
+
+            if (UseSystemFont && !string.IsNullOrWhiteSpace(_selectedFontFamily))
+            {
+                _selectedSystemFont = _selectedFontFamily;
+                OnPropertyChanged(nameof(SelectedSystemFont));
+            }
+            else if (string.IsNullOrWhiteSpace(_selectedSystemFont) && AvailableSystemFonts.Count > 0)
+            {
+                var defaultSys = AvailableSystemFonts.FirstOrDefault(f => f.StartsWith("Segoe UI", StringComparison.OrdinalIgnoreCase)) ?? AvailableSystemFonts[0];
+                _selectedSystemFont = defaultSys;
+                OnPropertyChanged(nameof(SelectedSystemFont));
+            }
         }
 
         private void TriggerTestNotification()
@@ -245,6 +422,22 @@ namespace DynamicIsland.ViewModels
                 "Hanif Wijaya",
                 "Halo! Ini adalah preview banner notifikasi Windows di Dynamic Island.");
             StatusMessage = "Notifikasi uji coba telah dikirim ke Dynamic Island!";
+        }
+
+        private void OpenWindowsNotificationSettings()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("ms-settings:privacy-notifications") { UseShellExecute = true });
+            }
+            catch
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true });
+                }
+                catch { }
+            }
         }
 
         public void LoadRunningApps()
@@ -321,10 +514,16 @@ namespace DynamicIsland.ViewModels
                 IsDualActivityEnabled = IsDualActivityEnabled,
                 IdleWidget = SelectedIdleWidget,
                 IsNotificationBannerEnabled = IsNotificationBannerEnabled,
-                Theme = SelectedTheme
+                Theme = SelectedTheme,
+                SelectedFontFamily = SelectedFontFamily,
+                UseSystemFont = UseSystemFont
             };
 
             _settingsService.Save(newSettings);
+
+            // Apply selected font globally to the application upon saving
+            FontService.ApplyFont(SelectedFontFamily);
+
             StatusMessage = "Settings saved successfully!";
             RequestClose?.Invoke(this, EventArgs.Empty);
         }

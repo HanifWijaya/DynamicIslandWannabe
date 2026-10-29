@@ -120,6 +120,10 @@
     <Geometry x:Key="CloseSmallIconGeometry">
         M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z
     </Geometry>
+    <!-- Close / Cross Icon (Alias) -->
+    <Geometry x:Key="CloseIconGeometry">
+        M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z
+    </Geometry>
 
     <!-- Home Icon for Switcher Dock -->
     <Geometry x:Key="HomeIconGeometry">
@@ -179,6 +183,16 @@
     <!-- Lightning Bolt / CPU Performance Icon -->
     <Geometry x:Key="LightningBoltIconGeometry">
         M7,2V13H10V22L17,10H13L17,2H7Z
+    </Geometry>
+
+    <!-- Trash / Delete Icon -->
+    <Geometry x:Key="TrashIconGeometry">
+        M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z
+    </Geometry>
+
+    <!-- File Drop / Upload Grip Icon -->
+    <Geometry x:Key="FileDropIconGeometry">
+        M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M13,9V3.5L18.5,9H13M16,15H13V18H11V15H8V13H11V10H13V13H16V15Z
     </Geometry>
 
 </ResourceDictionary>
