@@ -110,7 +110,7 @@ namespace DynamicIsland.Helpers
         /// Centers the window horizontally at the top of the monitor currently containing the window,
         /// fully supporting multi-monitor and per-monitor DPI scaling with physical pixel precision.
         /// </summary>
-        public static void CenterTop(Window window, double targetWidth, double topMargin = 10)
+        public static void CenterTop(Window window, double targetWidth, double topMargin = 0)
         {
             try
             {

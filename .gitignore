@@ -24,3 +24,4 @@ publish/
 
 # Antigravity artifacts
 artifacts/
+*.txt

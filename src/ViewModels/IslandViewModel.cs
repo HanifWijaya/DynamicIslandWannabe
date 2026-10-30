@@ -465,6 +465,56 @@ namespace DynamicIsland.ViewModels
         public Geometry TimerRingArcGeometry => GetProgressArcGeometry(_timerService.RemainingFraction, 20.0, 2.5);
         public IFocusTimerService TimerService => _timerService;
 
+        public Geometry NotchProgressRingArcGeometry
+        {
+            get
+            {
+                double fraction = 0.0;
+                if (HasActiveTrack && CurrentTrack != null && CurrentTrack.Duration.TotalSeconds > 0)
+                {
+                    fraction = CurrentTrack.Position.TotalSeconds / CurrentTrack.Duration.TotalSeconds;
+                }
+                else if (IsTimerActive)
+                {
+                    fraction = _timerService.RemainingFraction;
+                }
+                else
+                {
+                    // Full vibrant green status ring as seen in camera notch screenshot
+                    fraction = 1.0;
+                }
+                return GetProgressArcGeometry(Math.Clamp(fraction, 0.01, 1.0), 18.0, 2.2);
+            }
+        }
+
+        public string CompactRingToolTip
+        {
+            get
+            {
+                if (HasActiveTrack && CurrentTrack != null)
+                {
+                    return $"{CurrentTrack.Title} — {CurrentTrack.Artist}\nDurasi: {FormattedPosition} / {FormattedDuration}\nKlik untuk Jeda/Lanjut";
+                }
+                if (IsTimerActive)
+                {
+                    return $"Focus Timer: {TimerDisplayTime}\nKlik untuk Jeda/Lanjut";
+                }
+                return "Dynamic Island (Klik untuk Kontrol)";
+            }
+        }
+
+        public string NowPlayingTooltip
+        {
+            get
+            {
+                if (HasActiveTrack && CurrentTrack != null)
+                {
+                    return $"Sedang Memutar:\n{CurrentTrack.Title}\n{CurrentTrack.Artist}\n(Arahkan kursor untuk kontrol lengkap)";
+                }
+                return "Dynamic Island (Arahkan kursor untuk kontrol)";
+            }
+        }
+
         private int _customTimeMinutes = 25;
         public int CustomTimeMinutes
         {
@@ -1271,7 +1321,10 @@ namespace DynamicIsland.ViewModels
                 if (!_isSeeking)
                 {
                     OnPropertyChanged(nameof(ProgressPercentage));
+                    OnPropertyChanged(nameof(NotchProgressRingArcGeometry));
+                    OnPropertyChanged(nameof(CompactRingToolTip));
                 }
+                OnPropertyChanged(nameof(NowPlayingTooltip));
                 if (_isLyricsModeActive || isNewSong)
                 {
                     LoadLyricsForCurrentTrack();
@@ -1291,6 +1344,8 @@ namespace DynamicIsland.ViewModels
                 if (!_isSeeking)
                 {
                     OnPropertyChanged(nameof(ProgressPercentage));
+                    OnPropertyChanged(nameof(NotchProgressRingArcGeometry));
+                    OnPropertyChanged(nameof(CompactRingToolTip));
                 }
                 UpdateActiveLyric(position);
             });

@@ -44,13 +44,16 @@ namespace DynamicIsland
         private bool _isTimesUpAnimating;
         private IslandState? _currentState;
         private string? _lastTrackTitle;
+        private bool _isPeeking;
         private readonly DispatcherTimer _notificationTimer = new() { Interval = TimeSpan.FromSeconds(4.5) };
 
         private double _lastClipWidth = -1;
         private double _lastClipHeight = -1;
         private double _lastClipRadius = -1;
-        private RectangleGeometry? _cachedOuterClipGeom;
-        private RectangleGeometry? _cachedInnerClipGeom;
+        private Geometry? _cachedOuterClipGeom;
+        private Geometry? _cachedInnerClipGeom;
+        private Geometry? _cachedNotchStrokeGeom;
+        private Geometry? _cachedNotchClosedGeom;
         private WriteableBitmap? _backdropWriteableBitmap;
 
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
@@ -87,7 +90,7 @@ namespace DynamicIsland
             {
                 if (preset == ThemePreset.FrostedGlass || preset == ThemePreset.PureGlass)
                 {
-                    UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                    UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.BottomRight);
                     if (!_backdropTimer.IsEnabled) _backdropTimer.Start();
                     UpdateDesktopBackdrop();
                 }
@@ -121,9 +124,9 @@ namespace DynamicIsland
             };
             _visibilityCheckTimer.Tick += VisibilityCheckTimer_Tick;
 
-            _peekTimer = new DispatcherTimer
+            _peekTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
             {
-                Interval = TimeSpan.FromMilliseconds(2600)
+                Interval = TimeSpan.FromSeconds(5.0)
             };
             _peekTimer.Tick += PeekTimer_Tick;
 
@@ -197,10 +200,11 @@ namespace DynamicIsland
 
             IslandBorder.SizeChanged += (_, args) =>
             {
-                UpdateIslandClip(args.NewSize.Width, args.NewSize.Height, IslandBorder.CornerRadius.TopLeft);
+                UpdateIslandClip(args.NewSize.Width, args.NewSize.Height, IslandBorder.CornerRadius.BottomRight);
             };
 
             _visibilityCheckTimer.Start();
+            _lastTrackTitle = _viewModel.CurrentTrack?.Title;
             UpdateViewState();
             UpdateSoundWaveState();
             Dispatcher.InvokeAsync(UpdateDesktopBackdrop, DispatcherPriority.Background);
@@ -317,15 +321,25 @@ namespace DynamicIsland
             }
             else if (e.PropertyName == nameof(IslandViewModel.IsPlaying))
             {
-                Dispatcher.InvokeAsync(UpdateSoundWaveState);
+                Dispatcher.InvokeAsync(() =>
+                {
+                    UpdateSoundWaveState();
+                });
             }
-            else if (e.PropertyName == nameof(IslandViewModel.CurrentTrack) ||
-                     e.PropertyName == nameof(IslandViewModel.CurrentLyrics))
+            else if (e.PropertyName == nameof(IslandViewModel.CurrentTrack))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
                     ResetLyricsScroll();
                     HandleTrackChangePeek();
+                    MemoryHelper.TrimMemoryAsync(300);
+                });
+            }
+            else if (e.PropertyName == nameof(IslandViewModel.CurrentLyrics))
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    ResetLyricsScroll();
                     MemoryHelper.TrimMemoryAsync(300);
                 });
             }
@@ -335,13 +349,18 @@ namespace DynamicIsland
             }
         }
 
-        private void HandleTrackChangePeek()
+        private void HandleTrackChangePeek(bool force = false)
         {
             string? currentTitle = _viewModel.CurrentTrack?.Title;
             if (string.IsNullOrWhiteSpace(currentTitle)) return;
 
-            // Trigger peek only when a new song starts and island is currently in compact mode
-            if (!string.IsNullOrEmpty(_lastTrackTitle) && _lastTrackTitle != currentTitle && !_isExpanded && !_isAutoHidden)
+            bool isDifferentTrack = !string.Equals(_lastTrackTitle, currentTitle, StringComparison.OrdinalIgnoreCase);
+
+            // Avoid restarting timer or jittering if already peeking the exact same song
+            if (_isPeeking && !isDifferentTrack) return;
+
+            // Trigger peek when song starts or changes and island is currently in compact mode
+            if ((force || isDifferentTrack) && !_isExpanded && !_isAutoHidden)
             {
                 TriggerTrackPeekAnimation();
             }
@@ -352,59 +371,312 @@ namespace DynamicIsland
         private void TriggerTrackPeekAnimation()
         {
             _peekTimer.Stop();
+            _isPeeking = true;
 
-            double compactWidth = _viewModel.IsDualActive ? 338 : 270;
-            double peekWidth = Math.Max(320, compactWidth + 20);
+            // Ensure CompactView is active and conflicting views are collapsed
+            CompactView.Visibility = Visibility.Visible;
+            CompactView.Opacity = 1.0;
+            IdleView.Visibility = Visibility.Collapsed;
+            ExpandedView.Visibility = Visibility.Collapsed;
+            PomodoroView.Visibility = Visibility.Collapsed;
+            PomodoroExpandedView.Visibility = Visibility.Collapsed;
+            LauncherTrayView.Visibility = Visibility.Collapsed;
+            FileTrayView.Visibility = Visibility.Collapsed;
+            HudView.Visibility = Visibility.Collapsed;
+            NotificationBannerView.Visibility = Visibility.Collapsed;
+            _currentState = IslandState.Compact;
 
-            // Briefly expand pill width with a subtle green border glow
-            var springEase = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
-            var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : compactWidth, peekWidth, TimeSpan.FromMilliseconds(350))
+            double normalCompactWidth = _viewModel.IsDualActive ? 260 : 210;
+            double peekWidth = _viewModel.IsDualActive ? 360 : 320;
+
+            if (_settingsService?.Settings?.IsLowMemoryMode ?? false)
+            {
+                IslandBorder.BeginAnimation(WidthProperty, null);
+                IslandShadow.BeginAnimation(WidthProperty, null);
+                IslandBorder.Width = peekWidth;
+                IslandShadow.Width = peekWidth;
+                CompactClockContainer.Visibility = Visibility.Collapsed;
+                CompactClockContainer.Opacity = 0;
+                CompactTrackPeekContainer.Visibility = Visibility.Visible;
+                CompactTrackPeekContainer.Opacity = 1;
+
+                if (CompactAlbumArtContainer != null)
+                {
+                    CompactAlbumArtContainer.Visibility = Visibility.Visible;
+                    CompactAlbumArtContainer.Opacity = 1;
+                }
+                if (CompactProgressRingContainer != null)
+                {
+                    CompactProgressRingContainer.Visibility = Visibility.Collapsed;
+                    CompactProgressRingContainer.Opacity = 0;
+                }
+
+                _peekTimer.Interval = TimeSpan.FromSeconds(5.0);
+                _peekTimer.Start();
+                return;
+            }
+
+            // 1. Cross-fade Center: Clock out, Track Peek in
+            if (CompactClockContainer != null && CompactTrackPeekContainer != null)
+            {
+                CompactClockContainer.BeginAnimation(OpacityProperty, null);
+                CompactTrackPeekContainer.BeginAnimation(OpacityProperty, null);
+
+                var fadeOutClock = new DoubleAnimation(CompactClockContainer.Opacity, 0.0, TimeSpan.FromMilliseconds(180))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeOutClock.Completed += (_, _) =>
+                {
+                    if (_isPeeking)
+                    {
+                        CompactClockContainer.BeginAnimation(OpacityProperty, null);
+                        CompactClockContainer.Opacity = 0;
+                        CompactClockContainer.Visibility = Visibility.Collapsed;
+                    }
+                };
+                CompactClockContainer.BeginAnimation(OpacityProperty, fadeOutClock);
+
+                CompactTrackPeekContainer.Visibility = Visibility.Visible;
+                var fadeInTrack = new DoubleAnimation(CompactTrackPeekContainer.Opacity, 1.0, TimeSpan.FromMilliseconds(250))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeInTrack.Completed += (_, _) =>
+                {
+                    if (_isPeeking)
+                    {
+                        CompactTrackPeekContainer.BeginAnimation(OpacityProperty, null);
+                        CompactTrackPeekContainer.Opacity = 1;
+                    }
+                };
+                CompactTrackPeekContainer.BeginAnimation(OpacityProperty, fadeInTrack);
+            }
+
+            // 2. Cross-fade Left: Status Ring out, Mini Album Art in
+            if (CompactProgressRingContainer != null && CompactAlbumArtContainer != null)
+            {
+                CompactProgressRingContainer.BeginAnimation(OpacityProperty, null);
+                CompactAlbumArtContainer.BeginAnimation(OpacityProperty, null);
+
+                var fadeOutRing = new DoubleAnimation(CompactProgressRingContainer.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
+                fadeOutRing.Completed += (_, _) =>
+                {
+                    if (_isPeeking)
+                    {
+                        CompactProgressRingContainer.BeginAnimation(OpacityProperty, null);
+                        CompactProgressRingContainer.Opacity = 0;
+                        CompactProgressRingContainer.Visibility = Visibility.Collapsed;
+                    }
+                };
+                CompactProgressRingContainer.BeginAnimation(OpacityProperty, fadeOutRing);
+
+                CompactAlbumArtContainer.Visibility = Visibility.Visible;
+                var fadeInArt = new DoubleAnimation(CompactAlbumArtContainer.Opacity, 1.0, TimeSpan.FromMilliseconds(250));
+                fadeInArt.Completed += (_, _) =>
+                {
+                    if (_isPeeking)
+                    {
+                        CompactAlbumArtContainer.BeginAnimation(OpacityProperty, null);
+                        CompactAlbumArtContainer.Opacity = 1;
+                    }
+                };
+                CompactAlbumArtContainer.BeginAnimation(OpacityProperty, fadeInArt);
+            }
+
+            // 3. Briefly expand pill width with spring ease physics
+            var springEase = new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut };
+            double startWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : normalCompactWidth;
+            var widthAnim = new DoubleAnimation(startWidth, peekWidth, TimeSpan.FromMilliseconds(380))
             {
                 EasingFunction = springEase
+            };
+            widthAnim.Completed += (_, _) =>
+            {
+                if (_isPeeking)
+                {
+                    IslandBorder.BeginAnimation(WidthProperty, null);
+                    IslandBorder.Width = peekWidth;
+                    UpdateIslandClip(peekWidth, 36, 16);
+                }
             };
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
 
-            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : compactWidth, peekWidth, TimeSpan.FromMilliseconds(350))
+            var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : normalCompactWidth, peekWidth, TimeSpan.FromMilliseconds(380))
             {
                 EasingFunction = springEase
             };
+            shadowWidthAnim.Completed += (_, _) =>
+            {
+                if (_isPeeking)
+                {
+                    IslandShadow.BeginAnimation(WidthProperty, null);
+                    IslandShadow.Width = peekWidth;
+                }
+            };
             IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
 
-            if (IslandBorder.BorderBrush is SolidColorBrush)
-            {
-                var glowAnim = new ColorAnimation(
-                    Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF),
-                    Color.FromArgb(0x70, 0x1D, 0xB9, 0x54),
-                    new Duration(TimeSpan.FromMilliseconds(300)))
-                {
-                    AutoReverse = true
-                };
-                IslandBorder.BorderBrush.BeginAnimation(SolidColorBrush.ColorProperty, glowAnim);
-            }
-
+            // 4. Start 5.0 second countdown to return to compact clock
+            _peekTimer.Interval = TimeSpan.FromSeconds(5.0);
             _peekTimer.Start();
         }
 
         private void PeekTimer_Tick(object? sender, EventArgs e)
         {
-            _peekTimer.Stop();
+            EndTrackPeek(immediate: false);
+        }
 
-            // Return smoothly to compact size if user hasn't hovered
+        private void EndTrackPeek(bool immediate = false)
+        {
+            _peekTimer.Stop();
+            _isPeeking = false;
+
+            if (CompactTrackPeekContainer == null || CompactClockContainer == null) return;
+
+            bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+            double normalCompactWidth = _viewModel.IsDualActive ? 260 : 210;
+
+            if (immediate || isLowMemory)
+            {
+                CompactTrackPeekContainer.BeginAnimation(OpacityProperty, null);
+                CompactTrackPeekContainer.Opacity = 0;
+                CompactTrackPeekContainer.Visibility = Visibility.Collapsed;
+
+                CompactClockContainer.BeginAnimation(OpacityProperty, null);
+                CompactClockContainer.Opacity = 1;
+                CompactClockContainer.Visibility = Visibility.Visible;
+
+                if (CompactAlbumArtContainer != null)
+                {
+                    CompactAlbumArtContainer.BeginAnimation(OpacityProperty, null);
+                    CompactAlbumArtContainer.Opacity = 0;
+                    CompactAlbumArtContainer.Visibility = Visibility.Collapsed;
+                }
+
+                if (CompactProgressRingContainer != null)
+                {
+                    CompactProgressRingContainer.BeginAnimation(OpacityProperty, null);
+                    CompactProgressRingContainer.Opacity = 1;
+                    CompactProgressRingContainer.Visibility = Visibility.Visible;
+                }
+
+                if (!_isExpanded)
+                {
+                    IslandBorder.BeginAnimation(WidthProperty, null);
+                    IslandShadow.BeginAnimation(WidthProperty, null);
+                    IslandBorder.Width = normalCompactWidth;
+                    IslandShadow.Width = normalCompactWidth;
+                    UpdateIslandClip(normalCompactWidth, 36, 16);
+                }
+            }
+            else
+            {
+                // Smooth cross-fade back to clock and ring
+                CompactTrackPeekContainer.BeginAnimation(OpacityProperty, null);
+                var fadeOutTrack = new DoubleAnimation(CompactTrackPeekContainer.Opacity, 0.0, TimeSpan.FromMilliseconds(200));
+                fadeOutTrack.Completed += (_, _) =>
+                {
+                    if (!_isPeeking)
+                    {
+                        CompactTrackPeekContainer.BeginAnimation(OpacityProperty, null);
+                        CompactTrackPeekContainer.Opacity = 0;
+                        CompactTrackPeekContainer.Visibility = Visibility.Collapsed;
+                    }
+                };
+                CompactTrackPeekContainer.BeginAnimation(OpacityProperty, fadeOutTrack);
+
+                if (CompactAlbumArtContainer != null)
+                {
+                    CompactAlbumArtContainer.BeginAnimation(OpacityProperty, null);
+                    var fadeOutArt = new DoubleAnimation(CompactAlbumArtContainer.Opacity, 0.0, TimeSpan.FromMilliseconds(200));
+                    fadeOutArt.Completed += (_, _) =>
+                    {
+                        if (!_isPeeking)
+                        {
+                            CompactAlbumArtContainer.BeginAnimation(OpacityProperty, null);
+                            CompactAlbumArtContainer.Opacity = 0;
+                            CompactAlbumArtContainer.Visibility = Visibility.Collapsed;
+                        }
+                    };
+                    CompactAlbumArtContainer.BeginAnimation(OpacityProperty, fadeOutArt);
+                }
+
+                CompactClockContainer.Visibility = Visibility.Visible;
+                CompactClockContainer.BeginAnimation(OpacityProperty, null);
+                var fadeInClock = new DoubleAnimation(CompactClockContainer.Opacity, 1.0, TimeSpan.FromMilliseconds(250));
+                fadeInClock.Completed += (_, _) =>
+                {
+                    if (!_isPeeking)
+                    {
+                        CompactClockContainer.BeginAnimation(OpacityProperty, null);
+                        CompactClockContainer.Opacity = 1;
+                    }
+                };
+                CompactClockContainer.BeginAnimation(OpacityProperty, fadeInClock);
+
+                if (CompactProgressRingContainer != null)
+                {
+                    CompactProgressRingContainer.Visibility = Visibility.Visible;
+                    CompactProgressRingContainer.BeginAnimation(OpacityProperty, null);
+                    var fadeInRing = new DoubleAnimation(CompactProgressRingContainer.Opacity, 1.0, TimeSpan.FromMilliseconds(250));
+                    fadeInRing.Completed += (_, _) =>
+                    {
+                        if (!_isPeeking)
+                        {
+                            CompactProgressRingContainer.BeginAnimation(OpacityProperty, null);
+                            CompactProgressRingContainer.Opacity = 1;
+                        }
+                    };
+                    CompactProgressRingContainer.BeginAnimation(OpacityProperty, fadeInRing);
+                }
+
+                // Smooth width contraction back to normal compact size
+                if (!_isExpanded)
+                {
+                    var cubicEase = new CubicEase { EasingMode = EasingMode.EaseInOut };
+                    double startWidth = IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : (_viewModel.IsDualActive ? 360 : 320);
+                    var widthAnim = new DoubleAnimation(startWidth, normalCompactWidth, TimeSpan.FromMilliseconds(320))
+                    {
+                        EasingFunction = cubicEase
+                    };
+                    widthAnim.Completed += (_, _) =>
+                    {
+                        if (!_isPeeking && !_isExpanded)
+                        {
+                            IslandBorder.BeginAnimation(WidthProperty, null);
+                            IslandBorder.Width = normalCompactWidth;
+                            UpdateIslandClip(normalCompactWidth, 36, 16);
+                        }
+                    };
+                    IslandBorder.BeginAnimation(WidthProperty, widthAnim);
+
+                    double shadowStartWidth = IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : startWidth;
+                    var shadowWidthAnim = new DoubleAnimation(shadowStartWidth, normalCompactWidth, TimeSpan.FromMilliseconds(320))
+                    {
+                        EasingFunction = cubicEase
+                    };
+                    shadowWidthAnim.Completed += (_, _) =>
+                    {
+                        if (!_isPeeking && !_isExpanded)
+                        {
+                            IslandShadow.BeginAnimation(WidthProperty, null);
+                            IslandShadow.Width = normalCompactWidth;
+                        }
+                    };
+                    IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+                }
+            }
+        }
+
+        private void CompactTrackPeek_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
             if (!_isExpanded && _viewModel.HasActiveTrack)
             {
-                double compactWidth = _viewModel.IsDualActive ? 338 : 270;
-                var cubicEase = new CubicEase { EasingMode = EasingMode.EaseInOut };
-                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, compactWidth, TimeSpan.FromMilliseconds(300))
-                {
-                    EasingFunction = cubicEase
-                };
-                IslandBorder.BeginAnimation(WidthProperty, widthAnim);
-
-                var shadowWidthAnim = new DoubleAnimation(IslandShadow.ActualWidth > 0 ? IslandShadow.ActualWidth : compactWidth + 20, compactWidth, TimeSpan.FromMilliseconds(300))
-                {
-                    EasingFunction = cubicEase
-                };
-                IslandShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+                EndTrackPeek(immediate: true);
+                _isExpanded = true;
+                _viewModel.ExpandCommand.Execute(null);
+                AnimateToState(IslandState.Expanded);
+                e.Handled = true;
             }
         }
 
@@ -522,13 +794,13 @@ namespace DynamicIsland
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
-                IslandBorder.CornerRadius = new CornerRadius(targetRadius);
-                BackdropMaskBorder.CornerRadius = new CornerRadius(targetRadius);
-                GlassSheenOverlay.CornerRadius = new CornerRadius(targetRadius);
-                GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
+                IslandBorder.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                BackdropMaskBorder.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                GlassSheenOverlay.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                GlassFrostOverlay.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
-                IslandShadow.CornerRadius = new CornerRadius(targetRadius);
+                IslandShadow.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
                 UpdateIslandClip(targetWidth, targetHeight, targetRadius);
 
                 IdleNormalView.BeginAnimation(OpacityProperty, null);
@@ -559,7 +831,7 @@ namespace DynamicIsland
             var radiusAnim = new CornerRadiusAnimation
             {
                 From = currentRadius,
-                To = new CornerRadius(targetRadius),
+                To = new CornerRadius(0, 0, targetRadius, targetRadius),
                 Duration = duration,
                 EasingFunction = easing
             };
@@ -569,7 +841,7 @@ namespace DynamicIsland
 
             radiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
             {
-                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.BottomRight);
                 UpdateDesktopBackdrop();
                 MemoryHelper.TrimMemoryAsync(200);
             }, DispatcherPriority.Background);
@@ -824,17 +1096,17 @@ namespace DynamicIsland
                 Bar2.BeginAnimation(HeightProperty, null);
                 Bar3.BeginAnimation(HeightProperty, null);
                 Bar4.BeginAnimation(HeightProperty, null);
-                Bar1.Height = 4;
-                Bar2.Height = 8;
-                Bar3.Height = 5;
-                Bar4.Height = 4;
+                Bar1.Height = 5;
+                Bar2.Height = 9;
+                Bar3.Height = 14;
+                Bar4.Height = 12;
             }
             else
             {
-                ResetBar(Bar1, 4);
-                ResetBar(Bar2, 8);
-                ResetBar(Bar3, 5);
-                ResetBar(Bar4, 4);
+                ResetBar(Bar1, 5);
+                ResetBar(Bar2, 9);
+                ResetBar(Bar3, 14);
+                ResetBar(Bar4, 12);
             }
         }
 
@@ -914,6 +1186,15 @@ namespace DynamicIsland
 
         private void AnimateToState(IslandState targetState)
         {
+            if (_isPeeking)
+            {
+                if (targetState == IslandState.Compact)
+                {
+                    return; // Preserve active 5-second track peek animation
+                }
+                EndTrackPeek(immediate: true);
+            }
+
             double targetWidth;
             double targetHeight;
             double targetRadius;
@@ -943,37 +1224,15 @@ namespace DynamicIsland
                     break;
 
                 case IslandState.Pomodoro:
-                    targetWidth = 200;
-                    targetHeight = 38;
-                    targetRadius = 19;
+                    targetWidth = 210;
+                    targetHeight = 36;
+                    targetRadius = 16;
                     break;
 
                 case IslandState.Idle:
-                    bool is24H = _settingsService?.Settings?.Use24HourClock ?? true;
-                    if (_viewModel.IsDualActive)
-                    {
-                        targetWidth = _viewModel.CurrentIdleWidget switch
-                        {
-                            IdleWidgetType.SystemPerformance => 195,
-                            IdleWidgetType.Weather => 185,
-                            IdleWidgetType.CalendarDate => 175,
-                            _ => (is24H ? 165 : 205)
-                        };
-                        targetHeight = 32;
-                        targetRadius = 16;
-                    }
-                    else
-                    {
-                        targetWidth = _viewModel.CurrentIdleWidget switch
-                        {
-                            IdleWidgetType.SystemPerformance => 140,
-                            IdleWidgetType.Weather => 130,
-                            IdleWidgetType.CalendarDate => 125,
-                            _ => (is24H ? 88 : 132)
-                        };
-                        targetHeight = 30;
-                        targetRadius = 15;
-                    }
+                    targetWidth = _viewModel.IsDualActive ? 260 : 210;
+                    targetHeight = 36;
+                    targetRadius = 16;
                     break;
 
                 case IslandState.Expanded:
@@ -993,9 +1252,9 @@ namespace DynamicIsland
 
                 case IslandState.Compact:
                 default:
-                    targetWidth = _viewModel.IsDualActive ? 338 : 270;
-                    targetHeight = 42;
-                    targetRadius = 21;
+                    targetWidth = _viewModel.IsDualActive ? 260 : 210;
+                    targetHeight = 36;
+                    targetRadius = 16;
                     break;
             }
 
@@ -1057,14 +1316,14 @@ namespace DynamicIsland
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
-                IslandBorder.CornerRadius = new CornerRadius(targetRadius);
-                BackdropMaskBorder.CornerRadius = new CornerRadius(targetRadius);
-                GlassSheenOverlay.CornerRadius = new CornerRadius(targetRadius);
-                GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
+                IslandBorder.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                BackdropMaskBorder.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                GlassSheenOverlay.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                GlassFrostOverlay.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
 
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
-                IslandShadow.CornerRadius = new CornerRadius(targetRadius);
+                IslandShadow.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
                 UpdateIslandClip(targetWidth, targetHeight, targetRadius);
 
                 ExpandedView.BeginAnimation(OpacityProperty, null);
@@ -1160,7 +1419,7 @@ namespace DynamicIsland
             var radiusAnim = new CornerRadiusAnimation
             {
                 From = currentRadius,
-                To = new CornerRadius(targetRadius),
+                To = new CornerRadius(0, 0, targetRadius, targetRadius),
                 Duration = duration,
                 EasingFunction = easing
             };
@@ -1170,7 +1429,7 @@ namespace DynamicIsland
 
             radiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
             {
-                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.BottomRight);
                 UpdateDesktopBackdrop();
                 MemoryHelper.TrimMemoryAsync(200);
             }, DispatcherPriority.Background);
@@ -1276,6 +1535,11 @@ namespace DynamicIsland
         private void IslandBorder_MouseEnter(object sender, MouseEventArgs e)
         {
             _collapseTimer.Stop();
+
+            if (_isPeeking)
+            {
+                EndTrackPeek(immediate: true);
+            }
 
             if (_isShowingNotification)
             {
@@ -1737,12 +2001,17 @@ namespace DynamicIsland
                 if (e.ButtonState == MouseButtonState.Pressed)
                 {
                     DragMove();
+                    this.Top = 0;
                 }
             }
 
             // If in compact, click expands it immediately
             if (!_isExpanded)
             {
+                if (_isPeeking)
+                {
+                    EndTrackPeek(immediate: true);
+                }
                 if (_viewModel.IsIdleViewModeActive)
                 {
                     if (!_isIdleHovered)
@@ -1772,6 +2041,24 @@ namespace DynamicIsland
             }
         }
 
+        private void CompactRing_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (_viewModel.HasActiveTrack)
+            {
+                _viewModel.TogglePlayPauseCommand.Execute(null);
+            }
+            else if (_viewModel.IsTimerActive)
+            {
+                _viewModel.ToggleTimerCommand.Execute(null);
+            }
+            else
+            {
+                _viewModel.ExpandCommand.Execute(null);
+                AnimateToState(IslandState.Expanded);
+            }
+        }
+
         private void IslandBorder_MouseWheel(object sender, MouseWheelEventArgs e)
         {
             // Direct system audio volume control with real-time HUD feedback
@@ -1786,6 +2073,33 @@ namespace DynamicIsland
             e.Handled = true;
         }
 
+        private void UpdateHudProgress(double targetValue)
+        {
+            double val = Math.Clamp(targetValue, 0.0, 100.0);
+            bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+
+            if (HudView.Visibility != Visibility.Visible || HudView.Opacity < 0.1)
+            {
+                HudProgressBar.BeginAnimation(RangeBase.ValueProperty, null);
+                HudProgressBar.Value = val;
+                return;
+            }
+
+            if (isLowMemory)
+            {
+                HudProgressBar.BeginAnimation(RangeBase.ValueProperty, null);
+                HudProgressBar.Value = val;
+            }
+            else
+            {
+                var anim = new DoubleAnimation(HudProgressBar.Value, val, TimeSpan.FromMilliseconds(100))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                HudProgressBar.BeginAnimation(RangeBase.ValueProperty, anim);
+            }
+        }
+
         private void ShowHud(HudNotificationEventArgs e)
         {
             if (_isExpanded && e.Type == HudType.Volume)
@@ -1793,6 +2107,11 @@ namespace DynamicIsland
                 // The user is in Expanded player mode with a dedicated volume slider.
                 // Suppress small HUD pill morphing so the expanded player remains intact.
                 return;
+            }
+
+            if (_isPeeking)
+            {
+                EndTrackPeek(immediate: true);
             }
 
             _isShowingHud = true;
@@ -1812,7 +2131,7 @@ namespace DynamicIsland
 
                     HudBarContainer.Visibility = Visibility.Visible;
                     HudSubtitleText.Visibility = Visibility.Collapsed;
-                    HudProgressFill.Width = Math.Max(0, (e.ValuePercent / 100.0) * 110.0);
+                    UpdateHudProgress(e.IsMuted ? 0 : e.ValuePercent);
                     HudValueText.Text = e.Title;
                     break;
 
@@ -1820,7 +2139,7 @@ namespace DynamicIsland
                     HudIcon.Data = (Geometry)FindResource("BrightnessIconGeometry");
                     HudBarContainer.Visibility = Visibility.Visible;
                     HudSubtitleText.Visibility = Visibility.Collapsed;
-                    HudProgressFill.Width = Math.Max(0, (e.ValuePercent / 100.0) * 110.0);
+                    UpdateHudProgress(e.ValuePercent);
                     HudValueText.Text = e.Title;
                     break;
 
@@ -1865,13 +2184,13 @@ namespace DynamicIsland
             var hudCornerRadiusAnim = new CornerRadiusAnimation
             {
                 From = IslandBorder.CornerRadius,
-                To = new CornerRadius(targetRadius),
+                To = new CornerRadius(0, 0, targetRadius, targetRadius),
                 Duration = duration,
                 EasingFunction = easing
             };
             hudCornerRadiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
             {
-                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.BottomRight);
                 UpdateDesktopBackdrop();
             }, DispatcherPriority.Background);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, hudCornerRadiusAnim);
@@ -1913,6 +2232,12 @@ namespace DynamicIsland
         private void ShowNotificationBanner()
         {
             if (_viewModel.ActiveNotification == null) return;
+
+            if (_isPeeking)
+            {
+                EndTrackPeek(immediate: true);
+            }
+
             _isShowingNotification = true;
 
             // Target size for Notification Banner: 360 x 58 px, Corner Radius: 29
@@ -1935,13 +2260,13 @@ namespace DynamicIsland
 
                 IslandBorder.Width = targetWidth;
                 IslandBorder.Height = targetHeight;
-                IslandBorder.CornerRadius = new CornerRadius(targetRadius);
-                BackdropMaskBorder.CornerRadius = new CornerRadius(targetRadius);
-                GlassSheenOverlay.CornerRadius = new CornerRadius(targetRadius);
-                GlassFrostOverlay.CornerRadius = new CornerRadius(targetRadius);
+                IslandBorder.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                BackdropMaskBorder.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                GlassSheenOverlay.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
+                GlassFrostOverlay.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
                 IslandShadow.Width = targetWidth;
                 IslandShadow.Height = targetHeight;
-                IslandShadow.CornerRadius = new CornerRadius(targetRadius);
+                IslandShadow.CornerRadius = new CornerRadius(0, 0, targetRadius, targetRadius);
                 UpdateIslandClip(targetWidth, targetHeight, targetRadius);
 
                 IdleView.Visibility = Visibility.Collapsed;
@@ -1974,13 +2299,13 @@ namespace DynamicIsland
             var bannerRadiusAnim = new CornerRadiusAnimation
             {
                 From = IslandBorder.CornerRadius,
-                To = new CornerRadius(targetRadius),
+                To = new CornerRadius(0, 0, targetRadius, targetRadius),
                 Duration = duration,
                 EasingFunction = easing
             };
             bannerRadiusAnim.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
             {
-                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
+                UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.BottomRight);
                 UpdateDesktopBackdrop();
             }, DispatcherPriority.Background);
             IslandBorder.BeginAnimation(Border.CornerRadiusProperty, bannerRadiusAnim);
@@ -2466,6 +2791,72 @@ namespace DynamicIsland
         private const int SRCCOPY = 0x00CC0020;
         private const uint DIB_RGB_COLORS = 0;
 
+        private static (PathGeometry strokeGeom, PathGeometry closedGeom) CreateUnifiedNotchGeometries(double width, double height, double bottomRadius, double earRadius = 14.0)
+        {
+            double w = Math.Max(10.0, width);
+            double h = Math.Max(10.0, height);
+            double e = Math.Min(earRadius, Math.Max(4.0, h / 2.5));
+            double r = Math.Min(bottomRadius, Math.Min(w / 2.0, Math.Max(4.0, h - e)));
+
+            var strokeFig = new PathFigure
+            {
+                StartPoint = new Point(0, 0),
+                IsClosed = false
+            };
+            // 1. Left ear: from (0, 0) to (e, e)
+            strokeFig.Segments.Add(new ArcSegment(new Point(e, e), new Size(e, e), 0, false, SweepDirection.Clockwise, true));
+            // 2. Left vertical line: from (e, e) to (e, h - r)
+            strokeFig.Segments.Add(new LineSegment(new Point(e, h - r), true));
+            // 3. Bottom-left arc: from (e, h - r) to (e + r, h)
+            strokeFig.Segments.Add(new ArcSegment(new Point(e + r, h), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true));
+            // 4. Bottom horizontal line: from (e + r, h) to (e + w - r, h)
+            strokeFig.Segments.Add(new LineSegment(new Point(e + w - r, h), true));
+            // 5. Bottom-right arc: from (e + w - r, h) to (e + w, h - r)
+            strokeFig.Segments.Add(new ArcSegment(new Point(e + w, h - r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true));
+            // 6. Right vertical line: from (e + w, h - r) to (e + w, e)
+            strokeFig.Segments.Add(new LineSegment(new Point(e + w, e), true));
+            // 7. Right ear: from (e + w, e) to (e + w + e, 0)
+            strokeFig.Segments.Add(new ArcSegment(new Point(e + w + e, 0), new Size(e, e), 0, false, SweepDirection.Clockwise, true));
+
+            var strokeGeom = new PathGeometry();
+            strokeGeom.Figures.Add(strokeFig);
+            strokeGeom.Freeze();
+
+            var closedFig = new PathFigure
+            {
+                StartPoint = new Point(0, 0),
+                IsClosed = true
+            };
+            closedFig.Segments.Add(new ArcSegment(new Point(e, e), new Size(e, e), 0, false, SweepDirection.Clockwise, true));
+            closedFig.Segments.Add(new LineSegment(new Point(e, h - r), true));
+            closedFig.Segments.Add(new ArcSegment(new Point(e + r, h), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true));
+            closedFig.Segments.Add(new LineSegment(new Point(e + w - r, h), true));
+            closedFig.Segments.Add(new ArcSegment(new Point(e + w, h - r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, true));
+            closedFig.Segments.Add(new LineSegment(new Point(e + w, e), true));
+            closedFig.Segments.Add(new ArcSegment(new Point(e + w + e, 0), new Size(e, e), 0, false, SweepDirection.Clockwise, true));
+
+            var closedGeom = new PathGeometry();
+            closedGeom.Figures.Add(closedFig);
+            closedGeom.Freeze();
+
+            return (strokeGeom, closedGeom);
+        }
+
+        private static PathGeometry CreateNotchClipGeometry(double width, double height, double radius)
+        {
+            var geom = new PathGeometry();
+            var fig = new PathFigure { StartPoint = new Point(0, 0), IsClosed = true };
+            fig.Segments.Add(new LineSegment(new Point(width, 0), false));
+            double r = Math.Min(radius, Math.Min(width / 2.0, height));
+            fig.Segments.Add(new LineSegment(new Point(width, Math.Max(0, height - r)), false));
+            fig.Segments.Add(new ArcSegment(new Point(Math.Max(0, width - r), height), new Size(r, r), 0, false, SweepDirection.Clockwise, false));
+            fig.Segments.Add(new LineSegment(new Point(r, height), false));
+            fig.Segments.Add(new ArcSegment(new Point(0, Math.Max(0, height - r)), new Size(r, r), 0, false, SweepDirection.Clockwise, false));
+            geom.Figures.Add(fig);
+            geom.Freeze();
+            return geom;
+        }
+
         private void UpdateIslandClip(double width, double height, double radius)
         {
             if (width > 0 && height > 0 && radius > 0)
@@ -2474,13 +2865,16 @@ namespace DynamicIsland
                     Math.Abs(_lastClipHeight - height) < 0.001 &&
                     Math.Abs(_lastClipRadius - radius) < 0.001 &&
                     _cachedOuterClipGeom != null &&
-                    _cachedInnerClipGeom != null)
+                    _cachedInnerClipGeom != null &&
+                    _cachedNotchStrokeGeom != null)
                 {
                     IslandBorder.Clip = _cachedOuterClipGeom;
                     if (BackdropMaskBorder != null)
                     {
                         BackdropMaskBorder.Clip = _cachedInnerClipGeom;
                     }
+                    if (NotchOutlinePath != null) NotchOutlinePath.Data = _cachedNotchStrokeGeom;
+                    if (NotchBackgroundPath != null) NotchBackgroundPath.Data = _cachedNotchClosedGeom;
                     return;
                 }
 
@@ -2488,18 +2882,22 @@ namespace DynamicIsland
                 _lastClipHeight = height;
                 _lastClipRadius = radius;
 
-                var outerGeom = new RectangleGeometry(new Rect(0, 0, width, height), radius, radius);
-                outerGeom.Freeze();
+                var outerGeom = CreateNotchClipGeometry(width, height, radius);
                 _cachedOuterClipGeom = outerGeom;
                 IslandBorder.Clip = outerGeom;
+
+                var (strokeGeom, closedGeom) = CreateUnifiedNotchGeometries(width, height, radius);
+                _cachedNotchStrokeGeom = strokeGeom;
+                _cachedNotchClosedGeom = closedGeom;
+                if (NotchOutlinePath != null) NotchOutlinePath.Data = strokeGeom;
+                if (NotchBackgroundPath != null) NotchBackgroundPath.Data = closedGeom;
 
                 if (BackdropMaskBorder != null)
                 {
                     double innerW = Math.Max(0, width - 2);
                     double innerH = Math.Max(0, height - 2);
                     double innerR = Math.Max(0, radius - 1);
-                    var innerGeom = new RectangleGeometry(new Rect(0, 0, innerW, innerH), innerR, innerR);
-                    innerGeom.Freeze();
+                    var innerGeom = CreateNotchClipGeometry(innerW, innerH, innerR);
                     _cachedInnerClipGeom = innerGeom;
                     BackdropMaskBorder.Clip = innerGeom;
                 }
