@@ -55,5 +55,9 @@ namespace DynamicIsland.Models
         public string SelectedFontFamily { get; set; } = "Coolvetica";
 
         public bool UseSystemFont { get; set; } = false;
+
+        public string ICalFeedUrl { get; set; } = string.Empty;
+
+        public int CalendarReminderMinutesBefore { get; set; } = 5;
     }
 }

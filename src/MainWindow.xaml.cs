@@ -250,7 +250,7 @@ namespace DynamicIsland
                             _isExpanded = false;
                             _isIdleHovered = false;
                         }
-                        else if (_viewModel.CurrentViewMode == ActiveViewMode.FileTray)
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.FileTray || _viewModel.CurrentViewMode == ActiveViewMode.Schedule)
                         {
                             _isExpanded = true;
                             _isIdleHovered = false;
@@ -467,7 +467,10 @@ namespace DynamicIsland
             LauncherTrayView.Visibility = Visibility.Collapsed;
             LauncherTrayView.Opacity = 0.0;
             FileTrayView.Visibility = Visibility.Collapsed;
+            ScheduleView.Visibility = Visibility.Collapsed;
             FileTrayView.Opacity = 0.0;
+            ScheduleView.Visibility = Visibility.Collapsed;
+            ScheduleView.Opacity = 0.0;
             DropZoneView.Visibility = Visibility.Collapsed;
             DropZoneView.Opacity = 0.0;
             CompactView.Visibility = Visibility.Collapsed;
@@ -873,6 +876,10 @@ namespace DynamicIsland
             {
                 AnimateToState(IslandState.FileTray);
             }
+            else if (_viewModel.IsScheduleActive)
+            {
+                AnimateToState(IslandState.Schedule);
+            }
             else if (_viewModel.IsLauncherTrayActive)
             {
                 AnimateToState(IslandState.LauncherTray);
@@ -920,10 +927,17 @@ namespace DynamicIsland
             bool isExpanding = targetState == IslandState.Expanded || 
                                targetState == IslandState.PomodoroExpanded || 
                                targetState == IslandState.LauncherTray ||
-                               targetState == IslandState.FileTray;
+                               targetState == IslandState.FileTray ||
+                               targetState == IslandState.Schedule;
 
             switch (targetState)
             {
+                case IslandState.Schedule:
+                    targetWidth = 440;
+                    targetHeight = 270;
+                    targetRadius = 26;
+                    break;
+
                 case IslandState.FileTray:
                     targetWidth = 420;
                     targetHeight = 185;
@@ -1013,6 +1027,7 @@ namespace DynamicIsland
                                targetState == IslandState.PomodoroExpanded || 
                                targetState == IslandState.LauncherTray ||
                                targetState == IslandState.FileTray ||
+                               targetState == IslandState.Schedule ||
                                (targetState == IslandState.Idle && _isIdleHovered);
 
             if (isExpandMode)
@@ -1079,6 +1094,7 @@ namespace DynamicIsland
                 PomodoroExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
                 LauncherTrayView.BeginAnimation(OpacityProperty, null);
                 FileTrayView.BeginAnimation(OpacityProperty, null);
+                ScheduleView.BeginAnimation(OpacityProperty, null);
                 DropZoneView.BeginAnimation(OpacityProperty, null);
 
                 HudView.Visibility = Visibility.Collapsed;
@@ -1091,6 +1107,7 @@ namespace DynamicIsland
                 PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
                 LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
                 FileTrayView.Visibility = targetState == IslandState.FileTray ? Visibility.Visible : Visibility.Collapsed;
+                ScheduleView.Visibility = targetState == IslandState.Schedule ? Visibility.Visible : Visibility.Collapsed;
 
                 if (targetState == IslandState.Idle)
                 {
@@ -1128,6 +1145,10 @@ namespace DynamicIsland
                 else if (targetState == IslandState.FileTray)
                 {
                     FileTrayView.Opacity = 1.0;
+                }
+                else if (targetState == IslandState.Schedule)
+                {
+                    ScheduleView.Opacity = 1.0;
                 }
 
                 MemoryHelper.TrimWorkingSet();
@@ -1198,6 +1219,7 @@ namespace DynamicIsland
             PomodoroExpandedView.Visibility = targetState == IslandState.PomodoroExpanded ? Visibility.Visible : Visibility.Collapsed;
             LauncherTrayView.Visibility = targetState == IslandState.LauncherTray ? Visibility.Visible : Visibility.Collapsed;
             FileTrayView.Visibility = targetState == IslandState.FileTray ? Visibility.Visible : Visibility.Collapsed;
+            ScheduleView.Visibility = targetState == IslandState.Schedule ? Visibility.Visible : Visibility.Collapsed;
 
             var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
             {
@@ -1207,6 +1229,10 @@ namespace DynamicIsland
             if (targetState == IslandState.FileTray)
             {
                 FileTrayView.BeginAnimation(OpacityProperty, fadeAnim);
+            }
+            else if (targetState == IslandState.Schedule)
+            {
+                ScheduleView.BeginAnimation(OpacityProperty, fadeAnim);
             }
             else if (targetState == IslandState.LauncherTray)
             {
@@ -1283,7 +1309,7 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive)
+            if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive || _viewModel.IsScheduleActive)
             {
                 return;
             }
@@ -1329,6 +1355,11 @@ namespace DynamicIsland
                 return;
             }
 
+            if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive || _viewModel.IsScheduleActive)
+            {
+                return;
+            }
+
             if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
             {
                 if (!_settingsService.Settings.IsExpandLocked)
@@ -1346,7 +1377,7 @@ namespace DynamicIsland
 
         private void IslandBorder_MouseMove(object sender, MouseEventArgs e)
         {
-            if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && !_viewModel.IsPomodoroViewActive && !_viewModel.IsLauncherTrayActive && !_viewModel.IsFileTrayActive)
+            if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && !_viewModel.IsPomodoroViewActive && !_viewModel.IsLauncherTrayActive && !_viewModel.IsFileTrayActive && !_viewModel.IsScheduleActive)
             {
                 if (!_isIdleHovered)
                 {
@@ -1369,7 +1400,12 @@ namespace DynamicIsland
 
             if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
             {
-                if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
+                if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive || _viewModel.IsScheduleActive)
+            {
+                return;
+            }
+
+            if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
                 {
                     _isExpanded = false;
                     _viewModel.CollapseCommand.Execute(null);
@@ -1504,6 +1540,22 @@ namespace DynamicIsland
             _viewModel.CurrentViewMode = ActiveViewMode.Auto;
         }
 
+        private void CalendarWidget_Click(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.CurrentViewMode = ActiveViewMode.Schedule;
+            _isExpanded = true;
+            _isIdleHovered = false;
+            UpdateViewState();
+        }
+
+        private void CalendarTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            _viewModel.CurrentViewMode = ActiveViewMode.Schedule;
+            _isExpanded = true;
+            _isIdleHovered = false;
+            UpdateViewState();
+        }
+
         private void FileShelfTile_Click(object sender, MouseButtonEventArgs e)
         {
             _viewModel.CurrentViewMode = ActiveViewMode.FileTray;
@@ -1602,6 +1654,8 @@ namespace DynamicIsland
                 PomodoroExpandedView.Visibility = Visibility.Collapsed;
                 LauncherTrayView.Visibility = Visibility.Collapsed;
                 FileTrayView.Visibility = Visibility.Collapsed;
+            ScheduleView.Visibility = Visibility.Collapsed;
+                ScheduleView.Visibility = Visibility.Collapsed;
 
                 DropZoneView.Visibility = Visibility.Visible;
                 var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180));
@@ -1951,6 +2005,8 @@ namespace DynamicIsland
                 PomodoroExpandedView.Visibility = Visibility.Collapsed;
                 LauncherTrayView.Visibility = Visibility.Collapsed;
                 FileTrayView.Visibility = Visibility.Collapsed;
+            ScheduleView.Visibility = Visibility.Collapsed;
+                ScheduleView.Visibility = Visibility.Collapsed;
                 DropZoneView.Visibility = Visibility.Collapsed;
                 HudView.Visibility = Visibility.Collapsed;
                 NotificationBannerView.Visibility = Visibility.Visible;
@@ -1999,6 +2055,7 @@ namespace DynamicIsland
             PomodoroExpandedView.Visibility = Visibility.Collapsed;
             LauncherTrayView.Visibility = Visibility.Collapsed;
             FileTrayView.Visibility = Visibility.Collapsed;
+            ScheduleView.Visibility = Visibility.Collapsed;
             DropZoneView.Visibility = Visibility.Collapsed;
             HudView.Visibility = Visibility.Collapsed;
             NotificationBannerView.Visibility = Visibility.Visible;

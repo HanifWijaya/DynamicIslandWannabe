@@ -24,6 +24,7 @@ namespace DynamicIsland.ViewModels
         private string _selectedFontFamily = "Coolvetica";
         private bool _useSystemFont;
         private string _selectedSystemFont = "Segoe UI";
+        private string _iCalFeedUrl = string.Empty;
         private IdleWidgetType _selectedIdleWidget;
         private bool _isNotificationBannerEnabled;
         private readonly IWindowsNotificationService? _notificationService;
@@ -341,6 +342,12 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _customProcessInput, value);
         }
 
+        public string ICalFeedUrl
+        {
+            get => _iCalFeedUrl;
+            set => SetProperty(ref _iCalFeedUrl, value);
+        }
+
         public string StatusMessage
         {
             get => _statusMessage;
@@ -371,6 +378,7 @@ namespace DynamicIsland.ViewModels
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
             _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
+            _iCalFeedUrl = _settingsService.Settings.ICalFeedUrl ?? string.Empty;
             _selectedTheme = _settingsService.Settings.Theme;
             _selectedFontFamily = _settingsService.Settings.SelectedFontFamily ?? "Coolvetica";
             _useSystemFont = _settingsService.Settings.UseSystemFont;
@@ -516,7 +524,8 @@ namespace DynamicIsland.ViewModels
                 IsNotificationBannerEnabled = IsNotificationBannerEnabled,
                 Theme = SelectedTheme,
                 SelectedFontFamily = SelectedFontFamily,
-                UseSystemFont = UseSystemFont
+                UseSystemFont = UseSystemFont,
+                ICalFeedUrl = ICalFeedUrl
             };
 
             _settingsService.Save(newSettings);

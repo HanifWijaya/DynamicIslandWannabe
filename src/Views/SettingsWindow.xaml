@@ -528,6 +528,39 @@
                         </RadioButton>
                     </Grid>
 
+                    <!-- Section: Cloud Calendar Sync (Milestone 2.6) -->
+                    <TextBlock Text="SINKRONISASI KALENDER CLOUD (ICAL / WEBCAL)"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,16,0,6"/>
+
+                    <Border Background="#1F1F24"
+                            BorderBrush="#2E2E36"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,10"
+                            Margin="0,2,0,4">
+                        <StackPanel>
+                            <TextBlock Text="🔗 URL Rahasia iCal (.ics) dari Google Calendar / Outlook"
+                                       Foreground="#DDDDDF"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"/>
+                            <TextBlock Text="Jadwal meeting eksternal akan otomatis ditampilkan di timeline Today's Schedule."
+                                       Foreground="#888892"
+                                       FontSize="10"
+                                       Margin="0,1,0,6"/>
+                            <TextBox Text="{Binding ICalFeedUrl, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="#121215"
+                                     BorderBrush="#33333E"
+                                     BorderThickness="1"
+                                     Foreground="#FFFFFF"
+                                     CaretBrush="#0A84FF"
+                                     FontSize="11"
+                                     Padding="8,6"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Section: Windows Notifications (Fase 3) -->
                     <TextBlock Text="NOTIFIKASI WINDOWS (NOTIFICATION BANNER)"
                                Foreground="#888892"

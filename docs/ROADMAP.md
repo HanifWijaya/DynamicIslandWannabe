@@ -28,6 +28,7 @@ flowchart LR
     M22 --> M23["Milestone 2.3<br><b>Split-Island Architecture</b>"]
     M23 --> M24["Milestone 2.4<br><b>Download Progress Tracker</b>"]
     M24 --> M25["Milestone 2.5<br><b>Binary Trimming & Distribution</b>"]
+    M25 --> M26["Milestone 2.6<br><b>Calendar & Productivity Scheduler</b><br>(Hybrid)"]
 ```
 
 ---
@@ -92,6 +93,28 @@ Fokus: Optimalisasi ukuran file binary executable `.exe` agar semakin portabel d
 | **Safe Partial BCL Trimming** | Menguji pemangkasan assembly Base Class Library (BCL) yang tidak terpakai pada mode *self-contained*, memangkas binary mandiri dari ~68 MB tanpa membutuhkan instalasi runtime eksternal. | **~38 MB – 48 MB** | 📦 Backlog |
 | **Framework-Dependent Single-File Variant** | Menyediakan varian alternatif ultra-ringan yang memanfaatkan .NET 8 Desktop Runtime bawaan Windows pengguna. | **~2.5 MB – 4 MB** | 📦 Backlog |
 | **Automated GitHub Actions Release Pipeline** | Workflow build CI/CD otomatis untuk kompilasi release, penandatanganan biner, dan pembuatan checksum SHA256. | — | 📦 Backlog |
+
+---
+
+## 📅 Milestone 2.6: Dynamic Calendar & Productivity Scheduler (Opsi 3: Hybrid)
+
+Fokus: Menghadirkan pusat agenda, jadwal harian, to-do list, dan pengingat waktu langsung pada Dynamic Island desktop dengan pendekatan hibrida offline & cloud.
+
+### 🚀 Fase 1: Local Agenda & Interactive Schedule Card (Sedang Dikerjakan 🚀)
+| Fitur | Deskripsi | Prioritas | Status |
+| :--- | :--- | :---: | :---: |
+| **Local Schedule Persistence** | Penyimpanan agenda/to-do lokal dalam format JSON (`schedules.json`) yang persisten antar-sesi. | **P0 (Kritis)** | 🟡 In Progress |
+| **Schedule Expanded View UI** | Tampilan Island saat diperluas (`IslandState.Schedule`) memuat header tanggal, timeline card kegiatan, pill kategori, dan status to-do. | **P0 (Kritis)** | 🟡 In Progress |
+| **Inline Quick-Add Bar** | Input cepat di dalam kartu Island untuk menambah agenda baru (Judul + Jam pelaksanaan) tanpa membuka jendela terpisah. | **P0 (Kritis)** | 🟡 In Progress |
+| **Proactive Island Reminder Banner** | Pengingat otomatis di Island beberapa menit sebelum kegiatan berlangsung dengan banner notifikasi dan peringatan visual. | **P1 (Tinggi)** | 🟡 In Progress |
+| **Idle Date Widget & Dock Button** | Klik pada widget tanggal di mode standby langsung membuka kartu jadwal; tombol akses cepat `📅` di Floating Dock Bar. | **P1 (Tinggi)** | 🟡 In Progress |
+
+### 🔮 Fase 2: iCal / WebCal Cloud Sync (Planned 🔮)
+| Fitur | Deskripsi | Prioritas | Status |
+| :--- | :--- | :---: | :---: |
+| **Calendar Feed URL Integration** | Input URL rahasia `.ics` dari Google Calendar / Outlook di menu Settings. | P1 | 📦 Planned |
+| **Background VEVENT Parser** | Pengambilan dan parsing berkala jadwal cloud tanpa memblokir UI thread, otomatis menggabungkan event ke timeline hari ini. | P1 | 📦 Planned |
+| **Read-Only Cloud Indicator** | Badge visual pembeda antara agenda lokal manual dan event kalender eksternal. | P2 | 📦 Planned |
 
 ---
 

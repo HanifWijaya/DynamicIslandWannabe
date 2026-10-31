@@ -19,7 +19,8 @@ namespace DynamicIsland.ViewModels
         Pomodoro = 2,
         LauncherTray = 3,
         Idle = 4,
-        FileTray = 5
+        FileTray = 5,
+        Schedule = 6
     }
 
     public class IslandViewModel : ViewModelBase
@@ -32,7 +33,12 @@ namespace DynamicIsland.ViewModels
         private readonly IWeatherService _weatherService;
         private readonly IWindowsNotificationService _notificationService;
         private readonly IFileTrayService _fileTrayService;
+        private readonly IScheduleService _scheduleService;
         private readonly AudioEndpointService _audioService;
+
+        private string _newEventTitle = string.Empty;
+        private string _newEventTimeString = DateTime.Now.AddHours(1).ToString("HH:00");
+        private string _newEventCategory = "General";
 
         private int _volumePercent = 50;
         private bool _isMuted;
@@ -329,6 +335,13 @@ namespace DynamicIsland.ViewModels
         public ICommand RemoveFileTrayItemCommand { get; }
         public ICommand OpenFileTrayItemCommand { get; }
         public ICommand ExploreFileTrayItemCommand { get; }
+        public ICommand SwitchToScheduleCommand { get; }
+        public ICommand CloseScheduleCommand { get; }
+        public ICommand AddScheduleItemCommand { get; }
+        public ICommand RemoveScheduleItemCommand { get; }
+        public ICommand ToggleScheduleCompleteCommand { get; }
+        public ICommand ClearCompletedScheduleCommand { get; }
+        public ICommand SyncICalCommand { get; }
         public ICommand ToggleMuteCommand { get; }
         public ICommand ToggleLockExpandCommand { get; }
 
@@ -450,7 +463,9 @@ namespace DynamicIsland.ViewModels
         {
             IdleWidgetType.SystemPerformance => $"⚡ {_systemMonitorService.CpuPercent}%",
             IdleWidgetType.Weather => _weatherService.WeatherSummary,
-            IdleWidgetType.CalendarDate => DateTime.Now.ToString("dd MMM"),
+            IdleWidgetType.CalendarDate => _scheduleService.NextUpcomingItem != null 
+                ? $"📅 {_scheduleService.NextUpcomingItem.StartTime:HH:mm}" 
+                : DateTime.Now.ToString("dd MMM"),
             _ => IdleTimeText
         };
 
@@ -591,6 +606,7 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsNowPlayingViewActive));
                     OnPropertyChanged(nameof(IsIdleViewModeActive));
                     OnPropertyChanged(nameof(IsFileTrayActive));
+                    OnPropertyChanged(nameof(IsScheduleActive));
                 }
             }
         }
@@ -598,6 +614,34 @@ namespace DynamicIsland.ViewModels
         public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray;
         public bool IsIdleViewModeActive => _currentViewMode == ActiveViewMode.Idle;
         public bool IsFileTrayActive => _currentViewMode == ActiveViewMode.FileTray;
+        public bool IsScheduleActive => _currentViewMode == ActiveViewMode.Schedule;
+
+        public IScheduleService ScheduleService => _scheduleService;
+        public ObservableCollection<ScheduleItem> TodayScheduleItems => _scheduleService.TodayItems;
+        public bool HasTodayScheduleItems => _scheduleService.TodayItems.Count > 0;
+        public int TodayScheduleCount => _scheduleService.TodayItems.Count;
+        public string ScheduleCountBadge => _scheduleService.TodayItems.Count > 0 ? _scheduleService.TodayItems.Count.ToString() : "";
+        public string NextUpcomingEventText => _scheduleService.NextUpcomingItem != null
+            ? $"{_scheduleService.NextUpcomingItem.FormattedTimeRange} {_scheduleService.NextUpcomingItem.Title}"
+            : "Tidak ada jadwal lagi";
+
+        public string NewEventTitle
+        {
+            get => _newEventTitle;
+            set => SetProperty(ref _newEventTitle, value);
+        }
+
+        public string NewEventTimeString
+        {
+            get => _newEventTimeString;
+            set => SetProperty(ref _newEventTimeString, value);
+        }
+
+        public string NewEventCategory
+        {
+            get => _newEventCategory;
+            set => SetProperty(ref _newEventCategory, value);
+        }
         public IFileTrayService FileTrayService => _fileTrayService;
         public bool HasStagedFiles => _fileTrayService.HasFiles;
         public int StagedFileCount => _fileTrayService.Count;
@@ -706,7 +750,8 @@ namespace DynamicIsland.ViewModels
             IWeatherService? weatherService = null,
             IWindowsNotificationService? notificationService = null,
             AudioEndpointService? audioService = null,
-            IFileTrayService? fileTrayService = null)
+            IFileTrayService? fileTrayService = null,
+            IScheduleService? scheduleService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
@@ -717,6 +762,42 @@ namespace DynamicIsland.ViewModels
             _notificationService = notificationService ?? new WindowsNotificationService();
             _audioService = audioService ?? new AudioEndpointService();
             _fileTrayService = fileTrayService ?? new FileTrayService();
+            _scheduleService = scheduleService ?? new ScheduleService();
+
+            _scheduleService.ItemsChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(HasTodayScheduleItems));
+                OnPropertyChanged(nameof(TodayScheduleCount));
+                OnPropertyChanged(nameof(ScheduleCountBadge));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+                OnPropertyChanged(nameof(DualCapsuleWidgetText));
+            });
+
+            _scheduleService.EventReminderTriggered += (s, item) => RunOnUIThread(() =>
+            {
+                if (!(_settingsService?.Settings?.IsNotificationBannerEnabled ?? true)) return;
+                var notif = new WindowsNotification
+                {
+                    AppName = "Calendar",
+                    Title = item.Title,
+                    Message = $"Dimulai pukul {item.FormattedTimeRange}",
+                    Timestamp = DateTime.Now
+                };
+                if (Application.Current?.Resources["CalendarIconGeometry"] is Geometry geo)
+                {
+                    notif.IconGeometry = geo;
+                }
+                try
+                {
+                    notif.AccentBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(item.ColorHex ?? "#0A84FF"));
+                }
+                catch
+                {
+                    notif.AccentBrush = Brushes.DodgerBlue;
+                }
+                ActiveNotification = notif;
+            });
 
             _fileTrayService.StagedFilesChanged += (_, _) => RunOnUIThread(() =>
             {
@@ -1059,6 +1140,111 @@ namespace DynamicIsland.ViewModels
                 }
             });
 
+            SwitchToScheduleCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.Schedule;
+                CurrentState = IslandState.Schedule;
+            });
+
+            CloseScheduleCommand = new RelayCommand(() =>
+            {
+                CurrentViewMode = ActiveViewMode.Auto;
+                CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
+            });
+
+            AddScheduleItemCommand = new RelayCommand(() =>
+            {
+                if (string.IsNullOrWhiteSpace(NewEventTitle)) return;
+
+                DateTime startTime = DateTime.Today.AddHours(DateTime.Now.Hour + 1);
+                if (TimeSpan.TryParse(NewEventTimeString, out var timeSpan))
+                {
+                    startTime = DateTime.Today.Add(timeSpan);
+                }
+
+                string color = NewEventCategory switch
+                {
+                    "Work" => "#0A84FF",
+                    "Meeting" => "#FF9F0A",
+                    "Focus" => "#30D158",
+                    "Personal" => "#BF5AF2",
+                    _ => "#0A84FF"
+                };
+
+                var item = new ScheduleItem
+                {
+                    Title = NewEventTitle.Trim(),
+                    StartTime = startTime,
+                    EndTime = startTime.AddMinutes(45),
+                    Category = NewEventCategory,
+                    ColorHex = color,
+                    IsCompleted = false
+                };
+
+                _scheduleService.AddItem(item);
+                NewEventTitle = string.Empty;
+                NewEventTimeString = DateTime.Now.AddHours(1).ToString("HH:00");
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(HasTodayScheduleItems));
+                OnPropertyChanged(nameof(TodayScheduleCount));
+                OnPropertyChanged(nameof(ScheduleCountBadge));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+            });
+
+            RemoveScheduleItemCommand = new RelayCommand(param =>
+            {
+                if (param is ScheduleItem item)
+                {
+                    _scheduleService.RemoveItem(item.Id);
+                }
+                else if (param is string id)
+                {
+                    _scheduleService.RemoveItem(id);
+                }
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(HasTodayScheduleItems));
+                OnPropertyChanged(nameof(TodayScheduleCount));
+                OnPropertyChanged(nameof(ScheduleCountBadge));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+            });
+
+            ToggleScheduleCompleteCommand = new RelayCommand(param =>
+            {
+                if (param is ScheduleItem item)
+                {
+                    _scheduleService.ToggleComplete(item.Id);
+                }
+                else if (param is string id)
+                {
+                    _scheduleService.ToggleComplete(id);
+                }
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+            });
+
+            ClearCompletedScheduleCommand = new RelayCommand(() =>
+            {
+                _scheduleService.ClearCompleted();
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(HasTodayScheduleItems));
+                OnPropertyChanged(nameof(TodayScheduleCount));
+                OnPropertyChanged(nameof(ScheduleCountBadge));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+            });
+
+            SyncICalCommand = new RelayCommand(async () =>
+            {
+                string url = _settingsService.Settings.ICalFeedUrl;
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    await _scheduleService.SyncICalFeedAsync(url);
+                    OnPropertyChanged(nameof(TodayScheduleItems));
+                    OnPropertyChanged(nameof(HasTodayScheduleItems));
+                    OnPropertyChanged(nameof(TodayScheduleCount));
+                    OnPropertyChanged(nameof(NextUpcomingEventText));
+                }
+            });
+
             ToggleMuteCommand = new RelayCommand(() =>
             {
                 _audioService.ToggleMute();
@@ -1101,7 +1287,7 @@ namespace DynamicIsland.ViewModels
             CollapseCommand = new RelayCommand(() =>
             {
                 CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
-                if (CurrentViewMode == ActiveViewMode.NowPlaying || CurrentViewMode == ActiveViewMode.FileTray)
+                if (CurrentViewMode == ActiveViewMode.NowPlaying || CurrentViewMode == ActiveViewMode.FileTray || CurrentViewMode == ActiveViewMode.Schedule)
                 {
                     CurrentViewMode = ActiveViewMode.Auto;
                 }
