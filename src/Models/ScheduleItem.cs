@@ -1,11 +1,16 @@
 using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 
 namespace DynamicIsland.Models
 {
     public class ScheduleItem : INotifyPropertyChanged
     {
+        private static readonly Regex MeetingUrlRegex = new(
+            @"(https?://(?:[a-zA-Z0-9\-]+\.)?(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com|discord\.gg|chime\.aws)/[^\s""'<>\)]+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private string _id = Guid.NewGuid().ToString("N");
         private string _title = string.Empty;
         private string _description = string.Empty;
@@ -16,6 +21,10 @@ namespace DynamicIsland.Models
         private string _colorHex = "#0A84FF";
         private bool _isExternal;
         private bool _hasReminded;
+        private DateTime? _snoozedUntil;
+        private string _location = string.Empty;
+        private string _cloudSource = string.Empty;
+        private string _uid = string.Empty;
 
         public string Id
         {
@@ -26,13 +35,27 @@ namespace DynamicIsland.Models
         public string Title
         {
             get => _title;
-            set => SetProperty(ref _title, value);
+            set
+            {
+                if (SetProperty(ref _title, value))
+                {
+                    OnPropertyChanged(nameof(MeetingUrl));
+                    OnPropertyChanged(nameof(HasMeetingUrl));
+                }
+            }
         }
 
         public string Description
         {
             get => _description;
-            set => SetProperty(ref _description, value);
+            set
+            {
+                if (SetProperty(ref _description, value))
+                {
+                    OnPropertyChanged(nameof(MeetingUrl));
+                    OnPropertyChanged(nameof(HasMeetingUrl));
+                }
+            }
         }
 
         public DateTime StartTime
@@ -97,6 +120,81 @@ namespace DynamicIsland.Models
             get => _hasReminded;
             set => SetProperty(ref _hasReminded, value);
         }
+
+        public DateTime? SnoozedUntil
+        {
+            get => _snoozedUntil;
+            set => SetProperty(ref _snoozedUntil, value);
+        }
+
+        public string Location
+        {
+            get => _location;
+            set
+            {
+                if (SetProperty(ref _location, value))
+                {
+                    OnPropertyChanged(nameof(HasLocation));
+                    OnPropertyChanged(nameof(MeetingUrl));
+                    OnPropertyChanged(nameof(HasMeetingUrl));
+                }
+            }
+        }
+
+        public bool HasLocation => !string.IsNullOrWhiteSpace(_location);
+
+        public string? MeetingUrl
+        {
+            get
+            {
+                // 1. Check if location has meeting link or is valid URL
+                if (!string.IsNullOrWhiteSpace(_location))
+                {
+                    var matchLoc = MeetingUrlRegex.Match(_location);
+                    if (matchLoc.Success) return matchLoc.Value;
+
+                    if (Uri.TryCreate(_location.Trim(), UriKind.Absolute, out var uriLoc) &&
+                        (uriLoc.Scheme == Uri.UriSchemeHttp || uriLoc.Scheme == Uri.UriSchemeHttps))
+                    {
+                        return uriLoc.ToString();
+                    }
+                }
+
+                // 2. Check description for meeting links
+                if (!string.IsNullOrWhiteSpace(_description))
+                {
+                    var matchDesc = MeetingUrlRegex.Match(_description);
+                    if (matchDesc.Success) return matchDesc.Value;
+                }
+
+                // 3. Check title
+                if (!string.IsNullOrWhiteSpace(_title))
+                {
+                    var matchTitle = MeetingUrlRegex.Match(_title);
+                    if (matchTitle.Success) return matchTitle.Value;
+                }
+
+                return null;
+            }
+        }
+
+        public bool HasMeetingUrl => !string.IsNullOrEmpty(MeetingUrl);
+
+        public bool IsHappeningNow => !IsCompleted && DateTime.Now >= StartTime && DateTime.Now <= (EndTime ?? StartTime.AddMinutes(30));
+
+        public string CloudSource
+        {
+            get => _cloudSource;
+            set => SetProperty(ref _cloudSource, value);
+        }
+
+        public string Uid
+        {
+            get => _uid;
+            set => SetProperty(ref _uid, value);
+        }
+
+        public bool IsReadOnly => IsExternal;
 
         public string FormattedTimeRange
         {

@@ -528,7 +528,7 @@
                         </RadioButton>
                     </Grid>
 
-                    <!-- Section: Cloud Calendar Sync (Milestone 2.6) -->
+                    <!-- Section: Cloud Calendar Sync (Milestone 2.6 Fase 2) -->
                     <TextBlock Text="SINKRONISASI KALENDER CLOUD (ICAL / WEBCAL)"
                                Foreground="#888892"
                                FontSize="10.5"
@@ -539,17 +539,17 @@
                             BorderBrush="#2E2E36"
                             BorderThickness="1"
                             CornerRadius="10"
-                            Padding="12,10"
+                            Padding="12,12"
                             Margin="0,2,0,4">
                         <StackPanel>
-                            <TextBlock Text="🔗 URL Rahasia iCal (.ics) dari Google Calendar / Outlook"
+                            <TextBlock Text="🔗 URL Rahasia Kalender iCal (.ics)"
                                        Foreground="#DDDDDF"
                                        FontSize="11.5"
                                        FontWeight="Medium"/>
-                            <TextBlock Text="Jadwal meeting eksternal akan otomatis ditampilkan di timeline Today's Schedule."
+                            <TextBlock Text="Mendukung Google Calendar, Microsoft Outlook, Apple iCloud, Nextcloud, dan Yahoo Calendar."
                                        Foreground="#888892"
                                        FontSize="10"
-                                       Margin="0,1,0,6"/>
+                                       Margin="0,2,0,6"/>
                             <TextBox Text="{Binding ICalFeedUrl, UpdateSourceTrigger=PropertyChanged}"
                                      Background="#121215"
                                      BorderBrush="#33333E"
@@ -558,6 +558,63 @@
                                      CaretBrush="#0A84FF"
                                      FontSize="11"
                                      Padding="8,6"/>
+
+                            <CheckBox IsChecked="{Binding AutoSyncCalendarOnStartup}"
+                                      Margin="0,10,0,4"
+                                      Cursor="Hand">
+                                <StackPanel Margin="6,-1,0,0">
+                                    <TextBlock Text="⚡ Sinkronisasi Otomatis saat Aplikasi Berjalan"
+                                               Foreground="#DDDDDF"
+                                               FontSize="11"
+                                               FontWeight="Medium"/>
+                                    <TextBlock Text="Otomatis memperbarui agenda cloud tiap kali Dynamic Island dibuka."
+                                               Foreground="#888892"
+                                               FontSize="9.5"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <!-- Sync Action and Live Status Row -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Button Grid.Column="0"
+                                        Command="{Binding TestSyncCalendarCommand}"
+                                        Background="#24242D"
+                                        Foreground="#FFFFFF"
+                                        BorderThickness="0"
+                                        Padding="12,6"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="🔄 " FontSize="11"/>
+                                                    <TextBlock Text="Uji &amp; Sinkronkan Sekarang" Foreground="#FFFFFF" FontSize="11" FontWeight="Medium"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding CalendarSyncStatusText}"
+                                           Foreground="#A0A0B0"
+                                           FontSize="10"
+                                           VerticalAlignment="Center"
+                                           Margin="10,0,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+
+                            <!-- Help hint banner -->
+                            <Border Background="#121216" CornerRadius="6" Padding="8,6" Margin="0,10,0,0">
+                                <TextBlock Text="💡 Tips: Di Google Calendar, buka Pengaturan Kalender > Integrasikan Kalender > salin 'Alamat rahasia dalam format iCal'."
+                                           Foreground="#777785"
+                                           FontSize="9.5"
+                                           TextWrapping="Wrap"/>
+                            </Border>
                         </StackPanel>
                     </Border>
 

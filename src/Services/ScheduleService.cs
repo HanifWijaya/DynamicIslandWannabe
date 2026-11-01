@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
-using System.Threading;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -23,14 +25,37 @@ namespace DynamicIsland.Services
 
         private readonly string _scheduleFilePath;
         private readonly DispatcherTimer _reminderTimer;
-        private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(15) };
+        private DispatcherTimer? _periodicSyncTimer;
+        private Func<string>? _feedUrlProvider;
+
+        private static readonly HttpClient HttpClient;
+
+        static ScheduleService()
+        {
+            var handler = new HttpClientHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+            };
+            HttpClient = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(20)
+            };
+            HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd("DynamicIsland/2.0 (Windows NT 10.0; Win64; x64) ProductivitySuite/1.0");
+        }
 
         public ObservableCollection<ScheduleItem> Items { get; } = new();
         public ObservableCollection<ScheduleItem> TodayItems { get; } = new();
         public ScheduleItem? NextUpcomingItem { get; private set; }
+        public ScheduleItem? CurrentOngoingItem { get; private set; }
+
+        public bool IsSyncing { get; private set; }
+        public DateTime? LastSyncTime { get; private set; }
+        public string? LastSyncStatus { get; private set; }
+        public int ExternalEventsCount => Items.Count(i => i.IsExternal);
 
         public event EventHandler? ItemsChanged;
         public event EventHandler<ScheduleItem>? EventReminderTriggered;
+        public event EventHandler? SyncStatusChanged;
 
         public ScheduleService(string? customPath = null)
         {
@@ -65,6 +90,37 @@ namespace DynamicIsland.Services
             else
             {
                 action();
+            }
+        }
+
+        public void StartPeriodicSync(int intervalMinutes, Func<string> getFeedUrl)
+        {
+            _feedUrlProvider = getFeedUrl;
+            StopPeriodicSync();
+
+            if (intervalMinutes <= 0) return;
+
+            _periodicSyncTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMinutes(intervalMinutes)
+            };
+            _periodicSyncTimer.Tick += async (_, _) =>
+            {
+                string url = _feedUrlProvider?.Invoke() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    await SyncICalFeedAsync(url);
+                }
+            };
+            _periodicSyncTimer.Start();
+        }
+
+        public void StopPeriodicSync()
+        {
+            if (_periodicSyncTimer != null)
+            {
+                _periodicSyncTimer.Stop();
+                _periodicSyncTimer = null;
             }
         }
 
@@ -210,6 +266,7 @@ namespace DynamicIsland.Services
                     existing.Category = item.Category;
                     existing.ColorHex = item.ColorHex;
                     existing.IsCompleted = item.IsCompleted;
+                    existing.Location = item.Location;
                     RefreshTodayItems();
                     Save();
                     ItemsChanged?.Invoke(this, EventArgs.Empty);
@@ -232,6 +289,21 @@ namespace DynamicIsland.Services
             });
         }
 
+        public void SnoozeItem(string id, int minutes = 5)
+        {
+            RunOnUI(() =>
+            {
+                var existing = Items.FirstOrDefault(i => i.Id == id);
+                if (existing != null)
+                {
+                    existing.SnoozedUntil = DateTime.Now.AddMinutes(minutes);
+                    existing.HasReminded = false;
+                    Save();
+                    ItemsChanged?.Invoke(this, EventArgs.Empty);
+                }
+            });
+        }
+
         private void RefreshTodayItems()
         {
             TodayItems.Clear();
@@ -245,8 +317,11 @@ namespace DynamicIsland.Services
                 TodayItems.Add(item);
             }
 
-            // Find next upcoming non-completed item for today
+            // Find ongoing and next upcoming non-completed item for today
             var now = DateTime.Now;
+            CurrentOngoingItem = TodayItems
+                .FirstOrDefault(i => i.IsHappeningNow);
+
             NextUpcomingItem = TodayItems
                 .FirstOrDefault(i => !i.IsCompleted && (i.EndTime ?? i.StartTime.AddMinutes(30)) >= now);
         }
@@ -260,7 +335,22 @@ namespace DynamicIsland.Services
 
             foreach (var item in TodayItems)
             {
-                if (!item.IsCompleted && !item.HasReminded)
+                if (item.IsCompleted) continue;
+
+                // Check snoozed item
+                if (item.SnoozedUntil.HasValue)
+                {
+                    if (now >= item.SnoozedUntil.Value)
+                    {
+                        item.SnoozedUntil = null;
+                        item.HasReminded = true;
+                        Save();
+                        EventReminderTriggered?.Invoke(this, item);
+                    }
+                    continue;
+                }
+
+                if (!item.HasReminded)
                 {
                     var timeUntil = item.StartTime - now;
                     // Trigger reminder when between 0 and 10 minutes before event start
@@ -274,24 +364,46 @@ namespace DynamicIsland.Services
             }
         }
 
-        public async Task SyncICalFeedAsync(string feedUrl)
+        public async Task<bool> SyncICalFeedAsync(string feedUrl)
         {
-            if (string.IsNullOrWhiteSpace(feedUrl)) return;
+            if (string.IsNullOrWhiteSpace(feedUrl))
+            {
+                LastSyncStatus = "URL kalender belum dikonfigurasi.";
+                SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                return false;
+            }
+
+            IsSyncing = true;
+            LastSyncStatus = "Menghubungkan ke server kalender...";
+            SyncStatusChanged?.Invoke(this, EventArgs.Empty);
 
             try
             {
-                // Normalize webcal:// to https://
                 string url = feedUrl.Trim();
                 if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase))
                 {
                     url = "https://" + url.Substring(9);
                 }
+                else if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.Contains("localhost"))
+                {
+                    // Prefer https if possible
+                    url = "https://" + url.Substring(7);
+                }
 
-                string icsContent = await HttpClient.GetStringAsync(url);
+                using var response = await HttpClient.GetAsync(url);
+                response.EnsureSuccessStatusCode();
+
+                string icsContent = await response.Content.ReadAsStringAsync();
                 var parsedEvents = ParseIcsContent(icsContent);
 
                 RunOnUI(() =>
                 {
+                    // Retain completed state of previously synced items matching same UID or Title+Time
+                    var existingCompletedUids = Items
+                        .Where(i => i.IsExternal && i.IsCompleted)
+                        .Select(i => !string.IsNullOrEmpty(i.Uid) ? i.Uid : $"{i.Title}_{i.StartTime:s}")
+                        .ToHashSet();
+
                     // Remove previously synced external events
                     var externalItems = Items.Where(i => i.IsExternal).ToList();
                     foreach (var old in externalItems)
@@ -302,6 +414,11 @@ namespace DynamicIsland.Services
                     // Add freshly parsed external events
                     foreach (var item in parsedEvents)
                     {
+                        string key = !string.IsNullOrEmpty(item.Uid) ? item.Uid : $"{item.Title}_{item.StartTime:s}";
+                        if (existingCompletedUids.Contains(key))
+                        {
+                            item.IsCompleted = true;
+                        }
                         Items.Add(item);
                     }
 
@@ -309,78 +426,118 @@ namespace DynamicIsland.Services
                     Save();
                     ItemsChanged?.Invoke(this, EventArgs.Empty);
                 });
+
+                LastSyncTime = DateTime.Now;
+                LastSyncStatus = $"Berhasil! {parsedEvents.Count} event dimuat ({LastSyncTime:HH:mm})";
+                IsSyncing = false;
+                SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                return true;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[ScheduleService] iCal sync error: {ex.Message}");
+                LastSyncStatus = $"Gagal: {ex.Message}";
+                IsSyncing = false;
+                SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                return false;
             }
         }
 
-        private static List<ScheduleItem> ParseIcsContent(string ics)
+        /// <summary>
+        /// RFC 5545 iCalendar format parser with line unfolding and recurrence rule evaluation.
+        /// </summary>
+        public static List<ScheduleItem> ParseIcsContent(string ics)
         {
             var result = new List<ScheduleItem>();
             if (string.IsNullOrWhiteSpace(ics)) return result;
 
-            var lines = ics.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+            // 1. Unfold lines according to RFC 5545 (lines beginning with space or tab continue previous line)
+            string unfolded = Regex.Replace(ics, @"(\r\n|\r|\n)[ \t]", "");
+            var lines = unfolded.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+
             bool inEvent = false;
             string title = string.Empty;
             string description = string.Empty;
-            DateTime startTime = DateTime.MinValue;
-            DateTime? endTime = null;
+            string location = string.Empty;
+            string uid = string.Empty;
+            string status = string.Empty;
+            string rrule = string.Empty;
+            DateTime rawStartTime = DateTime.MinValue;
+            DateTime? rawEndTime = null;
+            bool isAllDay = false;
+
+            var today = DateTime.Today;
 
             foreach (var rawLine in lines)
             {
                 var line = rawLine.Trim();
+
                 if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
                     inEvent = true;
                     title = "Scheduled Event";
                     description = string.Empty;
-                    startTime = DateTime.MinValue;
-                    endTime = null;
+                    location = string.Empty;
+                    uid = string.Empty;
+                    status = string.Empty;
+                    rrule = string.Empty;
+                    rawStartTime = DateTime.MinValue;
+                    rawEndTime = null;
+                    isAllDay = false;
                 }
                 else if (line.Equals("END:VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (inEvent && startTime != DateTime.MinValue)
+                    if (inEvent && rawStartTime != DateTime.MinValue && !status.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase))
                     {
-                        result.Add(new ScheduleItem
+                        var eventInstances = EvaluateEventInstances(
+                            title, description, location, uid, rrule, rawStartTime, rawEndTime, isAllDay, today);
+
+                        foreach (var inst in eventInstances)
                         {
-                            Title = title,
-                            Description = description,
-                            StartTime = startTime,
-                            EndTime = endTime,
-                            Category = "Calendar",
-                            ColorHex = "#BF5AF2",
-                            IsExternal = true,
-                            IsCompleted = false
-                        });
+                            result.Add(inst);
+                        }
                     }
                     inEvent = false;
                 }
                 else if (inEvent)
                 {
-                    if (line.StartsWith("SUMMARY:", StringComparison.OrdinalIgnoreCase))
+                    if (line.StartsWith("SUMMARY", StringComparison.OrdinalIgnoreCase))
                     {
-                        title = line.Substring(8).Trim();
+                        title = ExtractPropertyValue(line);
                     }
-                    else if (line.StartsWith("DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
+                    else if (line.StartsWith("DESCRIPTION", StringComparison.OrdinalIgnoreCase))
                     {
-                        description = line.Substring(12).Trim();
+                        description = ExtractPropertyValue(line);
+                    }
+                    else if (line.StartsWith("LOCATION", StringComparison.OrdinalIgnoreCase))
+                    {
+                        location = ExtractPropertyValue(line);
+                    }
+                    else if (line.StartsWith("UID", StringComparison.OrdinalIgnoreCase))
+                    {
+                        uid = ExtractPropertyValue(line);
+                    }
+                    else if (line.StartsWith("STATUS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        status = ExtractPropertyValue(line);
+                    }
+                    else if (line.StartsWith("RRULE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rrule = ExtractPropertyValue(line);
                     }
                     else if (line.StartsWith("DTSTART", StringComparison.OrdinalIgnoreCase))
                     {
-                        var parts = line.Split(':');
-                        if (parts.Length > 1 && TryParseIcsDate(parts[1], out var dt))
+                        if (TryParseIcsDateTime(line, out var dt, out bool allDay))
                         {
-                            startTime = dt;
+                            rawStartTime = dt;
+                            isAllDay = allDay;
                         }
                     }
                     else if (line.StartsWith("DTEND", StringComparison.OrdinalIgnoreCase))
                     {
-                        var parts = line.Split(':');
-                        if (parts.Length > 1 && TryParseIcsDate(parts[1], out var dt))
+                        if (TryParseIcsDateTime(line, out var dt, out _))
                         {
-                            endTime = dt;
+                            rawEndTime = dt;
                         }
                     }
                 }
@@ -389,19 +546,200 @@ namespace DynamicIsland.Services
             return result;
         }
 
-        private static bool TryParseIcsDate(string raw, out DateTime date)
+        private static string ExtractPropertyValue(string line)
+        {
+            int colonIndex = line.IndexOf(':');
+            if (colonIndex < 0 || colonIndex >= line.Length - 1) return string.Empty;
+
+            string value = line.Substring(colonIndex + 1).Trim();
+            // Unescape iCalendar characters
+            return value
+                .Replace(@"\,", ",")
+                .Replace(@"\;", ";")
+                .Replace(@"\\", @"\")
+                .Replace(@"\n", Environment.NewLine)
+                .Replace(@"\N", Environment.NewLine);
+        }
+
+        private static bool TryParseIcsDateTime(string line, out DateTime date, out bool isAllDay)
         {
             date = DateTime.MinValue;
-            raw = raw.Trim().Replace("Z", "");
-            if (DateTime.TryParseExact(raw, "yyyyMMddTHHmmss", null, System.Globalization.DateTimeStyles.AssumeLocal, out date))
+            isAllDay = false;
+
+            int colonIndex = line.IndexOf(':');
+            if (colonIndex < 0 || colonIndex >= line.Length - 1) return false;
+
+            string header = line.Substring(0, colonIndex).ToUpperInvariant();
+            string raw = line.Substring(colonIndex + 1).Trim();
+
+            if (header.Contains("VALUE=DATE") || raw.Length == 8)
             {
+                isAllDay = true;
+                if (DateTime.TryParseExact(raw, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+                {
+                    date = d;
+                    return true;
+                }
+            }
+
+            if (raw.EndsWith("Z", StringComparison.OrdinalIgnoreCase))
+            {
+                string utcString = raw.TrimEnd('Z', 'z');
+                if (DateTime.TryParseExact(utcString, "yyyyMMddTHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dtUtc))
+                {
+                    date = DateTime.SpecifyKind(dtUtc, DateTimeKind.Utc).ToLocalTime();
+                    return true;
+                }
+            }
+
+            if (DateTime.TryParseExact(raw, "yyyyMMddTHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dtLocal))
+            {
+                date = dtLocal;
                 return true;
             }
-            if (DateTime.TryParseExact(raw, "yyyyMMdd", null, System.Globalization.DateTimeStyles.AssumeLocal, out date))
+
+            return DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out date);
+        }
+
+        private static List<ScheduleItem> EvaluateEventInstances(
+            string title,
+            string description,
+            string location,
+            string uid,
+            string rrule,
+            DateTime startTime,
+            DateTime? endTime,
+            bool isAllDay,
+            DateTime today)
+        {
+            var list = new List<ScheduleItem>();
+            TimeSpan duration = endTime.HasValue && endTime > startTime ? endTime.Value - startTime : TimeSpan.FromMinutes(30);
+
+            // 1. Single non-recurring event
+            if (string.IsNullOrWhiteSpace(rrule))
             {
-                return true;
+                // Accept event if it's for today, or upcoming within the current week
+                if (startTime.Date >= today && startTime.Date <= today.AddDays(7))
+                {
+                    list.Add(CreateScheduleItem(title, description, location, uid, startTime, endTime, isAllDay));
+                }
+                return list;
             }
-            return DateTime.TryParse(raw, out date);
+
+            // 2. Recurring event with RRULE
+            var ruleMap = ParseRrule(rrule);
+            if (!ruleMap.TryGetValue("FREQ", out string? freq)) return list;
+
+            // Check UNTIL date if defined
+            if (ruleMap.TryGetValue("UNTIL", out string? untilRaw))
+            {
+                if (TryParseIcsDateTime("UNTIL:" + untilRaw, out var untilDate, out _))
+                {
+                    if (untilDate < today)
+                    {
+                        // Recurrence has already ended
+                        return list;
+                    }
+                }
+            }
+
+            bool occursToday = false;
+            string freqUpper = freq.ToUpperInvariant();
+
+            if (freqUpper == "DAILY")
+            {
+                occursToday = startTime.Date <= today;
+            }
+            else if (freqUpper == "WEEKLY")
+            {
+                if (ruleMap.TryGetValue("BYDAY", out string? byDay))
+                {
+                    string currentDayAbbr = GetDayOfWeekAbbr(today.DayOfWeek);
+                    occursToday = startTime.Date <= today && byDay.ToUpperInvariant().Contains(currentDayAbbr);
+                }
+                else
+                {
+                    occursToday = startTime.Date <= today && startTime.DayOfWeek == today.DayOfWeek;
+                }
+            }
+            else if (freqUpper == "MONTHLY")
+            {
+                occursToday = startTime.Date <= today && startTime.Day == today.Day;
+            }
+
+            if (occursToday)
+            {
+                DateTime projectedStart = isAllDay ? today : today.Add(startTime.TimeOfDay);
+                DateTime projectedEnd = projectedStart.Add(duration);
+                list.Add(CreateScheduleItem(title, description, location, uid, projectedStart, projectedEnd, isAllDay));
+            }
+
+            return list;
+        }
+
+        private static ScheduleItem CreateScheduleItem(
+            string title,
+            string description,
+            string location,
+            string uid,
+            DateTime start,
+            DateTime? end,
+            bool isAllDay)
+        {
+            string color = "#BF5AF2"; // iOS / Mac calendar purple
+            if (title.IndexOf("Meeting", StringComparison.OrdinalIgnoreCase) >= 0 || title.IndexOf("Sync", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                color = "#FF9F0A"; // Meeting amber
+            }
+            else if (title.IndexOf("Deadline", StringComparison.OrdinalIgnoreCase) >= 0 || title.IndexOf("Quiz", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                color = "#FF453A"; // Coral Red
+            }
+
+            return new ScheduleItem
+            {
+                Title = title,
+                Description = description,
+                Location = location,
+                Uid = uid,
+                StartTime = start,
+                EndTime = end,
+                Category = isAllDay ? "All-Day" : "Calendar",
+                ColorHex = color,
+                IsExternal = true,
+                CloudSource = "Cloud Calendar",
+                IsCompleted = false
+            };
+        }
+
+        private static Dictionary<string, string> ParseRrule(string rrule)
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var pairs = rrule.Split(';');
+            foreach (var pair in pairs)
+            {
+                var kv = pair.Split('=');
+                if (kv.Length == 2)
+                {
+                    dict[kv[0].Trim()] = kv[1].Trim();
+                }
+            }
+            return dict;
+        }
+
+        private static string GetDayOfWeekAbbr(DayOfWeek day)
+        {
+            return day switch
+            {
+                DayOfWeek.Monday => "MO",
+                DayOfWeek.Tuesday => "TU",
+                DayOfWeek.Wednesday => "WE",
+                DayOfWeek.Thursday => "TH",
+                DayOfWeek.Friday => "FR",
+                DayOfWeek.Saturday => "SA",
+                DayOfWeek.Sunday => "SU",
+                _ => ""
+            };
         }
     }
 }

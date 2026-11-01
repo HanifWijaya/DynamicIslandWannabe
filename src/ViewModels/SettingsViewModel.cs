@@ -13,6 +13,7 @@ namespace DynamicIsland.ViewModels
     public class SettingsViewModel : ViewModelBase
     {
         private readonly ISettingsService _settingsService;
+        private readonly IScheduleService? _scheduleService;
         private OverlayMode _selectedMode;
         private bool _autoFadeFullscreen;
         private bool _use24HourClock;
@@ -25,6 +26,10 @@ namespace DynamicIsland.ViewModels
         private bool _useSystemFont;
         private string _selectedSystemFont = "Segoe UI";
         private string _iCalFeedUrl = string.Empty;
+        private int _calendarSyncIntervalMinutes = 30;
+        private bool _autoSyncCalendarOnStartup = true;
+        private string _calendarSyncStatusText = string.Empty;
+        private bool _isSyncingCalendar;
         private IdleWidgetType _selectedIdleWidget;
         private bool _isNotificationBannerEnabled;
         private readonly IWindowsNotificationService? _notificationService;
@@ -348,6 +353,30 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _iCalFeedUrl, value);
         }
 
+        public int CalendarSyncIntervalMinutes
+        {
+            get => _calendarSyncIntervalMinutes;
+            set => SetProperty(ref _calendarSyncIntervalMinutes, value);
+        }
+
+        public bool AutoSyncCalendarOnStartup
+        {
+            get => _autoSyncCalendarOnStartup;
+            set => SetProperty(ref _autoSyncCalendarOnStartup, value);
+        }
+
+        public string CalendarSyncStatusText
+        {
+            get => _calendarSyncStatusText;
+            set => SetProperty(ref _calendarSyncStatusText, value);
+        }
+
+        public bool IsSyncingCalendar
+        {
+            get => _isSyncingCalendar;
+            set => SetProperty(ref _isSyncingCalendar, value);
+        }
+
         public string StatusMessage
         {
             get => _statusMessage;
@@ -362,13 +391,18 @@ namespace DynamicIsland.ViewModels
         public ICommand SaveCommand { get; }
         public ICommand TestNotificationCommand { get; }
         public ICommand OpenWindowsNotificationSettingsCommand { get; }
+        public ICommand TestSyncCalendarCommand { get; }
 
         public event EventHandler? RequestClose;
 
-        public SettingsViewModel(ISettingsService settingsService, IWindowsNotificationService? notificationService = null)
+        public SettingsViewModel(
+            ISettingsService settingsService,
+            IWindowsNotificationService? notificationService = null,
+            IScheduleService? scheduleService = null)
         {
             _settingsService = settingsService;
             _notificationService = notificationService;
+            _scheduleService = scheduleService;
             _selectedMode = _settingsService.Settings.Mode;
             _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
             _use24HourClock = _settingsService.Settings.Use24HourClock;
@@ -379,6 +413,12 @@ namespace DynamicIsland.ViewModels
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
             _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
             _iCalFeedUrl = _settingsService.Settings.ICalFeedUrl ?? string.Empty;
+            _calendarSyncIntervalMinutes = _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30;
+            _autoSyncCalendarOnStartup = _settingsService.Settings.AutoSyncCalendarOnStartup;
+            if (_scheduleService != null && !string.IsNullOrEmpty(_scheduleService.LastSyncStatus))
+            {
+                _calendarSyncStatusText = _scheduleService.LastSyncStatus;
+            }
             _selectedTheme = _settingsService.Settings.Theme;
             _selectedFontFamily = _settingsService.Settings.SelectedFontFamily ?? "Coolvetica";
             _useSystemFont = _settingsService.Settings.UseSystemFont;
@@ -396,6 +436,32 @@ namespace DynamicIsland.ViewModels
             SaveCommand = new RelayCommand(SaveSettings);
             TestNotificationCommand = new RelayCommand(TriggerTestNotification);
             OpenWindowsNotificationSettingsCommand = new RelayCommand(OpenWindowsNotificationSettings);
+            TestSyncCalendarCommand = new RelayCommand(async () =>
+            {
+                if (string.IsNullOrWhiteSpace(ICalFeedUrl))
+                {
+                    CalendarSyncStatusText = "⚠️ Masukkan URL iCal (.ics) terlebih dahulu.";
+                    return;
+                }
+
+                IsSyncingCalendar = true;
+                CalendarSyncStatusText = "⏳ Menghubungkan dan memuat event...";
+
+                try
+                {
+                    var svc = _scheduleService ?? new ScheduleService();
+                    bool success = await svc.SyncICalFeedAsync(ICalFeedUrl);
+                    CalendarSyncStatusText = svc.LastSyncStatus ?? (success ? "✅ Sinkronisasi berhasil!" : "❌ Sinkronisasi gagal.");
+                }
+                catch (Exception ex)
+                {
+                    CalendarSyncStatusText = $"❌ Error: {ex.Message}";
+                }
+                finally
+                {
+                    IsSyncingCalendar = false;
+                }
+            });
 
             LoadRunningApps();
             LoadSystemFontsAsync();
@@ -525,7 +591,9 @@ namespace DynamicIsland.ViewModels
                 Theme = SelectedTheme,
                 SelectedFontFamily = SelectedFontFamily,
                 UseSystemFont = UseSystemFont,
-                ICalFeedUrl = ICalFeedUrl
+                ICalFeedUrl = ICalFeedUrl,
+                CalendarSyncIntervalMinutes = CalendarSyncIntervalMinutes,
+                AutoSyncCalendarOnStartup = AutoSyncCalendarOnStartup
             };
 
             _settingsService.Save(newSettings);

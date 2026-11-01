@@ -100,21 +100,30 @@ Fokus: Optimalisasi ukuran file binary executable `.exe` agar semakin portabel d
 
 Fokus: Menghadirkan pusat agenda, jadwal harian, to-do list, dan pengingat waktu langsung pada Dynamic Island desktop dengan pendekatan hibrida offline & cloud.
 
-### 🚀 Fase 1: Local Agenda & Interactive Schedule Card (Sedang Dikerjakan 🚀)
+### 🚀 Fase 1: Local Agenda & Interactive Schedule Card (Selesai ✅)
 | Fitur | Deskripsi | Prioritas | Status |
 | :--- | :--- | :---: | :---: |
-| **Local Schedule Persistence** | Penyimpanan agenda/to-do lokal dalam format JSON (`schedules.json`) yang persisten antar-sesi. | **P0 (Kritis)** | 🟡 In Progress |
-| **Schedule Expanded View UI** | Tampilan Island saat diperluas (`IslandState.Schedule`) memuat header tanggal, timeline card kegiatan, pill kategori, dan status to-do. | **P0 (Kritis)** | 🟡 In Progress |
-| **Inline Quick-Add Bar** | Input cepat di dalam kartu Island untuk menambah agenda baru (Judul + Jam pelaksanaan) tanpa membuka jendela terpisah. | **P0 (Kritis)** | 🟡 In Progress |
-| **Proactive Island Reminder Banner** | Pengingat otomatis di Island beberapa menit sebelum kegiatan berlangsung dengan banner notifikasi dan peringatan visual. | **P1 (Tinggi)** | 🟡 In Progress |
-| **Idle Date Widget & Dock Button** | Klik pada widget tanggal di mode standby langsung membuka kartu jadwal; tombol akses cepat `📅` di Floating Dock Bar. | **P1 (Tinggi)** | 🟡 In Progress |
+| **Local Schedule Persistence** | Penyimpanan agenda/to-do lokal dalam format JSON (`schedules.json`) yang persisten antar-sesi. | **P0 (Kritis)** | ✅ Selesai (v2.6.0) |
+| **Schedule Expanded View UI** | Tampilan Island saat diperluas (`IslandState.Schedule`) memuat header tanggal, timeline card kegiatan, pill kategori, dan status to-do. | **P0 (Kritis)** | ✅ Selesai (v2.6.0) |
+| **Inline Quick-Add Bar** | Input cepat di dalam kartu Island untuk menambah agenda baru (Judul + Jam pelaksanaan) tanpa membuka jendela terpisah. | **P0 (Kritis)** | ✅ Selesai (v2.6.0) |
+| **Proactive Island Reminder Banner** | Pengingat otomatis di Island beberapa menit sebelum kegiatan berlangsung dengan banner notifikasi dan peringatan visual. | **P1 (Tinggi)** | ✅ Selesai (v2.6.0) |
+| **Idle Date Widget & Dock Button** | Klik pada widget tanggal di mode standby langsung membuka kartu jadwal; tombol akses cepat `📅` di Floating Dock Bar. | **P1 (Tinggi)** | ✅ Selesai (v2.6.0) |
 
-### 🔮 Fase 2: iCal / WebCal Cloud Sync (Planned 🔮)
+### 🔮 Fase 2: iCal / WebCal Cloud Sync (Selesai ✅)
 | Fitur | Deskripsi | Prioritas | Status |
 | :--- | :--- | :---: | :---: |
-| **Calendar Feed URL Integration** | Input URL rahasia `.ics` dari Google Calendar / Outlook di menu Settings. | P1 | 📦 Planned |
-| **Background VEVENT Parser** | Pengambilan dan parsing berkala jadwal cloud tanpa memblokir UI thread, otomatis menggabungkan event ke timeline hari ini. | P1 | 📦 Planned |
-| **Read-Only Cloud Indicator** | Badge visual pembeda antara agenda lokal manual dan event kalender eksternal. | P2 | 📦 Planned |
+| **Calendar Feed URL Integration** | Input URL rahasia `.ics` dari Google Calendar / Outlook di menu Settings. | P1 | ✅ Selesai (v2.6.1) |
+| **Background VEVENT Parser** | Pengambilan dan parsing berkala jadwal cloud tanpa memblokir UI thread, otomatis menggabungkan event ke timeline hari ini. | P1 | ✅ Selesai (v2.6.1) |
+| **Read-Only Cloud Indicator** | Badge visual pembeda antara agenda lokal manual dan event kalender eksternal. | P2 | ✅ Selesai (v2.6.1) |
+
+### ⚡ Fase 3: Smart Meeting Launcher, Focus Timer Bridge & Live Schedule Island (Selesai ✅)
+| Fitur | Deskripsi | Prioritas | Status |
+| :--- | :--- | :---: | :---: |
+| **Meeting Link Auto-Detector & 1-Click Join** | Deteksi otomatis link rapat online (Google Meet, Zoom, Microsoft Teams, Webex, Discord) dari lokasi/deskripsi dengan tombol cepat `[ 🚀 Gabung ]` yang langsung membuka browser. | **P0 (Kritis)** | ✅ Selesai (v2.6.2) |
+| **Direct Pomodoro / Focus Timer Bridge** | Tombol `[ ⏱️ Fokus ]` di tiap kartu agenda untuk langsung menyinkronkan tugas ke Pomodoro Focus Timer dan memulai sesi produktivitas. | **P0 (Kritis)** | ✅ Selesai (v2.6.2) |
+| **Actionable Reminder Banner (Join & Snooze)** | Banner notifikasi pulau kini dilengkapi tombol interaktif: langsung gabung ke meeting (`🚀 Gabung`) atau tunda pengingat 5 menit (`⏰ Tunda`). | **P1 (Tinggi)** | ✅ Selesai (v2.6.2) |
+| **Ongoing Event Live Capsule Pill** | Indikator visual real-time pada kapsul Standby/Idle saat ada kegiatan yang sedang berlangsung (*happening now*) dengan badge aktif. | **P1 (Tinggi)** | ✅ Selesai (v2.6.2) |
+| **Schedule Category & Filter Tabs** | Navigasi tab/filter instan di kartu jadwal (`Semua`, `📅 Event`, `☑️ To-Do`, `☁️ Cloud`) untuk menyortir agenda harian dengan cepat. | **P1 (Tinggi)** | ✅ Selesai (v2.6.2) |
 
 ---
 

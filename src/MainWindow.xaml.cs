@@ -773,7 +773,7 @@ namespace DynamicIsland
                 return;
             }
 
-            var vm = new SettingsViewModel(_settingsService, _viewModel.NotificationService);
+            var vm = new SettingsViewModel(_settingsService, _viewModel.NotificationService, _viewModel.ScheduleService);
             _settingsWindow = new SettingsWindow(vm)
             {
                 Owner = this

@@ -15,5 +15,12 @@ namespace DynamicIsland.Models
         public Geometry? IconGeometry { get; set; }
         public Brush? AccentBrush { get; set; }
         public string FormattedHeader => string.IsNullOrWhiteSpace(AppName) ? Title : $"{AppName} • {Title}";
+
+        public string? ActionUrl { get; set; }
+        public string? ActionText { get; set; }
+        public string? ScheduleItemId { get; set; }
+        public bool HasAction => !string.IsNullOrEmpty(ActionUrl) || !string.IsNullOrEmpty(ScheduleItemId);
+        public bool HasMeetingAction => !string.IsNullOrEmpty(ActionUrl);
+        public bool HasSnoozeAction => !string.IsNullOrEmpty(ScheduleItemId);
     }
 }

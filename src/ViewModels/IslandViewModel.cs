@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,6 +24,14 @@ namespace DynamicIsland.ViewModels
         Schedule = 6
     }
 
+    public enum ScheduleFilterType
+    {
+        All = 0,
+        Events = 1,
+        Tasks = 2,
+        Cloud = 3
+    }
+
     public class IslandViewModel : ViewModelBase
     {
         private readonly ISpotifyMediaService _mediaService;
@@ -35,6 +44,9 @@ namespace DynamicIsland.ViewModels
         private readonly IFileTrayService _fileTrayService;
         private readonly IScheduleService _scheduleService;
         private readonly AudioEndpointService _audioService;
+
+        private ScheduleFilterType _activeScheduleFilter = ScheduleFilterType.All;
+        private readonly ObservableCollection<ScheduleItem> _filteredTodayScheduleItems = new();
 
         private string _newEventTitle = string.Empty;
         private string _newEventTimeString = DateTime.Now.AddHours(1).ToString("HH:00");
@@ -342,6 +354,11 @@ namespace DynamicIsland.ViewModels
         public ICommand ToggleScheduleCompleteCommand { get; }
         public ICommand ClearCompletedScheduleCommand { get; }
         public ICommand SyncICalCommand { get; }
+        public ICommand SetScheduleFilterCommand { get; }
+        public ICommand OpenMeetingLinkCommand { get; }
+        public ICommand StartFocusForScheduleCommand { get; }
+        public ICommand SnoozeScheduleItemCommand { get; }
+        public ICommand OpenNotificationActionCommand { get; }
         public ICommand ToggleMuteCommand { get; }
         public ICommand ToggleLockExpandCommand { get; }
 
@@ -457,15 +474,19 @@ namespace DynamicIsland.ViewModels
         public string IdleCpuRamText => _systemMonitorService.SummaryText;
         public string IdleWeatherText => _weatherService.WeatherSummary;
         public string IdleWeatherLocation => _weatherService.LocationName;
-        public string IdleCalendarDateText => DateTime.Now.ToString("ddd, dd MMM");
+        public string IdleCalendarDateText => _scheduleService.CurrentOngoingItem != null
+            ? $"🔴 {_scheduleService.CurrentOngoingItem.Title}"
+            : DateTime.Now.ToString("ddd, dd MMM");
 
         public string DualCapsuleWidgetText => CurrentIdleWidget switch
         {
             IdleWidgetType.SystemPerformance => $"⚡ {_systemMonitorService.CpuPercent}%",
             IdleWidgetType.Weather => _weatherService.WeatherSummary,
-            IdleWidgetType.CalendarDate => _scheduleService.NextUpcomingItem != null 
-                ? $"📅 {_scheduleService.NextUpcomingItem.StartTime:HH:mm}" 
-                : DateTime.Now.ToString("dd MMM"),
+            IdleWidgetType.CalendarDate => _scheduleService.CurrentOngoingItem != null
+                ? $"🔴 {_scheduleService.CurrentOngoingItem.Title}"
+                : (_scheduleService.NextUpcomingItem != null 
+                    ? $"📅 {_scheduleService.NextUpcomingItem.StartTime:HH:mm}" 
+                    : DateTime.Now.ToString("dd MMM")),
             _ => IdleTimeText
         };
 
@@ -618,12 +639,74 @@ namespace DynamicIsland.ViewModels
 
         public IScheduleService ScheduleService => _scheduleService;
         public ObservableCollection<ScheduleItem> TodayScheduleItems => _scheduleService.TodayItems;
+        public ObservableCollection<ScheduleItem> FilteredTodayScheduleItems => _filteredTodayScheduleItems;
         public bool HasTodayScheduleItems => _scheduleService.TodayItems.Count > 0;
+        public bool HasFilteredScheduleItems => _filteredTodayScheduleItems.Count > 0;
         public int TodayScheduleCount => _scheduleService.TodayItems.Count;
+        public int TodayEventsCount => _scheduleService.TodayItems.Count(i => i.EndTime.HasValue || i.Category == "Meeting" || i.HasMeetingUrl);
+        public int TodayTasksCount => _scheduleService.TodayItems.Count(i => !i.EndTime.HasValue && i.Category != "Meeting" && !i.HasMeetingUrl);
+        public int TodayCloudCount => _scheduleService.TodayItems.Count(i => i.IsExternal);
+        public int TodayCompletedCount => _scheduleService.TodayItems.Count(i => i.IsCompleted);
+        public int TodayPendingCount => _scheduleService.TodayItems.Count(i => !i.IsCompleted);
+        public string TodayScheduleSummaryText => $"{TodayCompletedCount} selesai • {TodayPendingCount} tersisa";
+
+        public ScheduleFilterType ActiveScheduleFilter
+        {
+            get => _activeScheduleFilter;
+            set
+            {
+                if (SetProperty(ref _activeScheduleFilter, value))
+                {
+                    ApplyScheduleFilter();
+                    OnPropertyChanged(nameof(IsFilterAll));
+                    OnPropertyChanged(nameof(IsFilterEvents));
+                    OnPropertyChanged(nameof(IsFilterTasks));
+                    OnPropertyChanged(nameof(IsFilterCloud));
+                }
+            }
+        }
+
+        public bool IsFilterAll => _activeScheduleFilter == ScheduleFilterType.All;
+        public bool IsFilterEvents => _activeScheduleFilter == ScheduleFilterType.Events;
+        public bool IsFilterTasks => _activeScheduleFilter == ScheduleFilterType.Tasks;
+        public bool IsFilterCloud => _activeScheduleFilter == ScheduleFilterType.Cloud;
+
+        public bool HasOngoingSchedule => _scheduleService.CurrentOngoingItem != null;
+        public string OngoingScheduleText => _scheduleService.CurrentOngoingItem != null ? $"🔴 {_scheduleService.CurrentOngoingItem.Title}" : string.Empty;
+
         public string ScheduleCountBadge => _scheduleService.TodayItems.Count > 0 ? _scheduleService.TodayItems.Count.ToString() : "";
+        public bool IsSyncingSchedule => _scheduleService.IsSyncing;
+        public string ScheduleSyncStatusText => _scheduleService.LastSyncStatus ?? "Sinkronkan Kalender Eksternal";
         public string NextUpcomingEventText => _scheduleService.NextUpcomingItem != null
             ? $"{_scheduleService.NextUpcomingItem.FormattedTimeRange} {_scheduleService.NextUpcomingItem.Title}"
             : "Tidak ada jadwal lagi";
+
+        public void ApplyScheduleFilter()
+        {
+            RunOnUIThread(() =>
+            {
+                _filteredTodayScheduleItems.Clear();
+                IEnumerable<ScheduleItem> query = _scheduleService.TodayItems;
+                switch (_activeScheduleFilter)
+                {
+                    case ScheduleFilterType.Events:
+                        query = query.Where(i => i.EndTime.HasValue || i.Category == "Meeting" || i.HasMeetingUrl);
+                        break;
+                    case ScheduleFilterType.Tasks:
+                        query = query.Where(i => !i.EndTime.HasValue && i.Category != "Meeting" && !i.HasMeetingUrl);
+                        break;
+                    case ScheduleFilterType.Cloud:
+                        query = query.Where(i => i.IsExternal);
+                        break;
+                }
+                foreach (var item in query)
+                {
+                    _filteredTodayScheduleItems.Add(item);
+                }
+                OnPropertyChanged(nameof(FilteredTodayScheduleItems));
+                OnPropertyChanged(nameof(HasFilteredScheduleItems));
+            });
+        }
 
         public string NewEventTitle
         {
@@ -764,15 +847,49 @@ namespace DynamicIsland.ViewModels
             _fileTrayService = fileTrayService ?? new FileTrayService();
             _scheduleService = scheduleService ?? new ScheduleService();
 
+            ApplyScheduleFilter();
+
             _scheduleService.ItemsChanged += (_, _) => RunOnUIThread(() =>
             {
+                ApplyScheduleFilter();
                 OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(FilteredTodayScheduleItems));
                 OnPropertyChanged(nameof(HasTodayScheduleItems));
+                OnPropertyChanged(nameof(HasFilteredScheduleItems));
                 OnPropertyChanged(nameof(TodayScheduleCount));
+                OnPropertyChanged(nameof(TodayEventsCount));
+                OnPropertyChanged(nameof(TodayTasksCount));
+                OnPropertyChanged(nameof(TodayCloudCount));
+                OnPropertyChanged(nameof(TodayCompletedCount));
+                OnPropertyChanged(nameof(TodayPendingCount));
+                OnPropertyChanged(nameof(TodayScheduleSummaryText));
                 OnPropertyChanged(nameof(ScheduleCountBadge));
                 OnPropertyChanged(nameof(NextUpcomingEventText));
+                OnPropertyChanged(nameof(HasOngoingSchedule));
+                OnPropertyChanged(nameof(OngoingScheduleText));
                 OnPropertyChanged(nameof(DualCapsuleWidgetText));
             });
+
+            _scheduleService.SyncStatusChanged += (_, _) => RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IsSyncingSchedule));
+                OnPropertyChanged(nameof(ScheduleSyncStatusText));
+            });
+
+            // Start periodic calendar sync if interval is set
+            _scheduleService.StartPeriodicSync(
+                _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30,
+                () => _settingsService.Settings.ICalFeedUrl);
+
+            // Automatically sync cloud calendar on startup if configured
+            if (_settingsService.Settings.AutoSyncCalendarOnStartup && !string.IsNullOrWhiteSpace(_settingsService.Settings.ICalFeedUrl))
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(2500);
+                    await _scheduleService.SyncICalFeedAsync(_settingsService.Settings.ICalFeedUrl);
+                });
+            }
 
             _scheduleService.EventReminderTriggered += (s, item) => RunOnUIThread(() =>
             {
@@ -782,8 +899,19 @@ namespace DynamicIsland.ViewModels
                     AppName = "Calendar",
                     Title = item.Title,
                     Message = $"Dimulai pukul {item.FormattedTimeRange}",
-                    Timestamp = DateTime.Now
+                    Timestamp = DateTime.Now,
+                    ScheduleItemId = item.Id
                 };
+                if (item.HasMeetingUrl)
+                {
+                    notif.ActionUrl = item.MeetingUrl;
+                    notif.ActionText = "Gabung Meeting";
+                }
+                else
+                {
+                    notif.ActionText = "Buka Jadwal";
+                }
+
                 if (Application.Current?.Resources["CalendarIconGeometry"] is Geometry geo)
                 {
                     notif.IconGeometry = geo;
@@ -844,6 +972,10 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsExpandLocked));
                 OnPropertyChanged(nameof(LockExpandTooltip));
                 OnPropertyChanged(nameof(LockExpandIconBrush));
+
+                _scheduleService.StartPeriodicSync(
+                    _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30,
+                    () => _settingsService.Settings.ICalFeedUrl);
             });
 
             _systemMonitorService.StatsUpdated += (_, _) => RunOnUIThread(() =>
@@ -1235,13 +1367,131 @@ namespace DynamicIsland.ViewModels
             SyncICalCommand = new RelayCommand(async () =>
             {
                 string url = _settingsService.Settings.ICalFeedUrl;
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    ActiveNotification = new WindowsNotification
+                    {
+                        AppName = "Calendar",
+                        Title = "Sinkronisasi Kalender",
+                        Message = "URL kalender (.ics) belum diatur di Settings.",
+                        Timestamp = DateTime.Now
+                    };
+                    return;
+                }
+
+                bool success = await _scheduleService.SyncICalFeedAsync(url);
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(HasTodayScheduleItems));
+                OnPropertyChanged(nameof(TodayScheduleCount));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+            });
+
+            SetScheduleFilterCommand = new RelayCommand(param =>
+            {
+                if (param is ScheduleFilterType filterType)
+                {
+                    ActiveScheduleFilter = filterType;
+                }
+                else if (param is string str && Enum.TryParse<ScheduleFilterType>(str, true, out var parsed))
+                {
+                    ActiveScheduleFilter = parsed;
+                }
+            });
+
+            OpenMeetingLinkCommand = new RelayCommand(param =>
+            {
+                string? url = null;
+                if (param is ScheduleItem item)
+                {
+                    url = item.MeetingUrl;
+                }
+                else if (param is string str)
+                {
+                    url = str;
+                }
+
                 if (!string.IsNullOrWhiteSpace(url))
                 {
-                    await _scheduleService.SyncICalFeedAsync(url);
-                    OnPropertyChanged(nameof(TodayScheduleItems));
-                    OnPropertyChanged(nameof(HasTodayScheduleItems));
-                    OnPropertyChanged(nameof(TodayScheduleCount));
-                    OnPropertyChanged(nameof(NextUpcomingEventText));
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = url,
+                            UseShellExecute = true
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[IslandViewModel] OpenMeetingLink error: {ex.Message}");
+                    }
+                }
+            });
+
+            StartFocusForScheduleCommand = new RelayCommand(param =>
+            {
+                if (param is ScheduleItem item)
+                {
+                    TimeSpan duration = TimeSpan.FromMinutes(25);
+                    if (item.EndTime.HasValue && item.EndTime.Value > DateTime.Now)
+                    {
+                        var remaining = item.EndTime.Value - DateTime.Now;
+                        if (remaining.TotalMinutes >= 5 && remaining.TotalMinutes <= 180)
+                        {
+                            duration = remaining;
+                        }
+                    }
+                    _timerService.StartCountdown(duration);
+                    CurrentViewMode = ActiveViewMode.Pomodoro;
+                    if (CurrentState != IslandState.Expanded)
+                    {
+                        CurrentState = IslandState.Expanded;
+                    }
+                }
+            });
+
+            SnoozeScheduleItemCommand = new RelayCommand(param =>
+            {
+                string? id = param as string;
+                if (string.IsNullOrEmpty(id) && ActiveNotification != null)
+                {
+                    id = ActiveNotification.ScheduleItemId;
+                }
+
+                if (!string.IsNullOrEmpty(id))
+                {
+                    _scheduleService.SnoozeItem(id, 5);
+                }
+                DismissNotification();
+            });
+
+            OpenNotificationActionCommand = new RelayCommand(() =>
+            {
+                if (ActiveNotification != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(ActiveNotification.ActionUrl))
+                    {
+                        try
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                            {
+                                FileName = ActiveNotification.ActionUrl,
+                                UseShellExecute = true
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[IslandViewModel] Notification action open error: {ex.Message}");
+                        }
+                    }
+                    else
+                    {
+                        CurrentViewMode = ActiveViewMode.Schedule;
+                        if (CurrentState != IslandState.Expanded)
+                        {
+                            CurrentState = IslandState.Expanded;
+                        }
+                    }
+                    DismissNotification();
                 }
             });
 

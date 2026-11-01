@@ -59,5 +59,9 @@ namespace DynamicIsland.Models
         public string ICalFeedUrl { get; set; } = string.Empty;
 
         public int CalendarReminderMinutesBefore { get; set; } = 5;
+
+        public int CalendarSyncIntervalMinutes { get; set; } = 30;
+
+        public bool AutoSyncCalendarOnStartup { get; set; } = true;
     }
 }
