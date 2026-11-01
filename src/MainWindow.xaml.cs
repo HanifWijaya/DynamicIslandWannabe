@@ -175,6 +175,7 @@ namespace DynamicIsland
                     UpdateSoundWaveState();
                 }
             });
+            InitializeLauncherFeatures();
             Closed += MainWindow_Closed;
         }
 
@@ -250,9 +251,16 @@ namespace DynamicIsland
                             _isExpanded = false;
                             _isIdleHovered = false;
                         }
-                        else if (_viewModel.CurrentViewMode == ActiveViewMode.FileTray || _viewModel.CurrentViewMode == ActiveViewMode.Schedule)
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.FileTray ||
+                                 _viewModel.CurrentViewMode == ActiveViewMode.Schedule ||
+                                 _viewModel.CurrentViewMode == ActiveViewMode.LauncherTray)
                         {
                             _isExpanded = true;
+                            _isIdleHovered = false;
+                        }
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.Pomodoro)
+                        {
+                            _isExpanded = _viewModel.TimerService.IsActive || _settingsService.Settings.IsExpandLocked;
                             _isIdleHovered = false;
                         }
                         else if (_viewModel.CurrentViewMode == ActiveViewMode.Auto)
@@ -492,7 +500,7 @@ namespace DynamicIsland
                 {
                     IdleWidgetType.SystemPerformance => 195,
                     IdleWidgetType.Weather => 185,
-                    IdleWidgetType.CalendarDate => 175,
+                    IdleWidgetType.CalendarDate => (is24H ? 190 : 210),
                     _ => (is24H ? 165 : 205)
                 };
             }
@@ -502,7 +510,7 @@ namespace DynamicIsland
                 {
                     IdleWidgetType.SystemPerformance => 140,
                     IdleWidgetType.Weather => 130,
-                    IdleWidgetType.CalendarDate => 125,
+                    IdleWidgetType.CalendarDate => 150,
                     _ => (is24H ? 88 : 132)
                 };
             }
@@ -773,7 +781,7 @@ namespace DynamicIsland
                 return;
             }
 
-            var vm = new SettingsViewModel(_settingsService, _viewModel.NotificationService, _viewModel.ScheduleService);
+            var vm = new SettingsViewModel(_settingsService, _viewModel.NotificationService, _viewModel.ScheduleService, _viewModel.GoogleAuthService, _viewModel.GoogleApiService);
             _settingsWindow = new SettingsWindow(vm)
             {
                 Owner = this
@@ -933,8 +941,8 @@ namespace DynamicIsland
             switch (targetState)
             {
                 case IslandState.Schedule:
-                    targetWidth = 440;
-                    targetHeight = 270;
+                    targetWidth = 510;
+                    targetHeight = 250;
                     targetRadius = 26;
                     break;
 
@@ -970,7 +978,7 @@ namespace DynamicIsland
                         {
                             IdleWidgetType.SystemPerformance => 195,
                             IdleWidgetType.Weather => 185,
-                            IdleWidgetType.CalendarDate => 175,
+                            IdleWidgetType.CalendarDate => (is24H ? 190 : 210),
                             _ => (is24H ? 165 : 205)
                         };
                         targetHeight = 32;
@@ -982,7 +990,7 @@ namespace DynamicIsland
                         {
                             IdleWidgetType.SystemPerformance => 140,
                             IdleWidgetType.Weather => 130,
-                            IdleWidgetType.CalendarDate => 125,
+                            IdleWidgetType.CalendarDate => 150,
                             _ => (is24H ? 88 : 132)
                         };
                         targetHeight = 30;
@@ -1289,6 +1297,20 @@ namespace DynamicIsland
             }
             else
             {
+                ScheduleView.BeginAnimation(OpacityProperty, null);
+                ScheduleView.Visibility = Visibility.Collapsed;
+                ScheduleView.Opacity = 0.0;
+                FileTrayView.BeginAnimation(OpacityProperty, null);
+                FileTrayView.Visibility = Visibility.Collapsed;
+                FileTrayView.Opacity = 0.0;
+                LauncherTrayView.BeginAnimation(OpacityProperty, null);
+                LauncherTrayView.Visibility = Visibility.Collapsed;
+                LauncherTrayView.Opacity = 0.0;
+
+                HomeDockBar.BeginAnimation(OpacityProperty, null);
+                HomeDockBar.Visibility = Visibility.Collapsed;
+                HomeDockBar.Opacity = 0.0;
+
                 IdleNormalView.BeginAnimation(OpacityProperty, null);
                 IdleHoverView.BeginAnimation(OpacityProperty, null);
                 IdleNormalView.Visibility = Visibility.Visible;
@@ -1504,6 +1526,235 @@ namespace DynamicIsland
                 }
             }
         }
+
+        #region Launcher Carousel (Max 5 Features with Circular Seamless Looping)
+
+        private class LauncherFeature
+        {
+            public string Title { get; set; } = "";
+            public string ToolTip { get; set; } = "";
+            public string BadgeBg { get; set; } = "#007AFF";
+            public string? BadgeBorder { get; set; }
+            public string IconGeometryKey { get; set; } = "";
+            public string IconFill { get; set; } = "#FFFFFF";
+            public double IconWidth { get; set; } = 24;
+            public double IconHeight { get; set; } = 24;
+            public Action ClickAction { get; set; } = () => { };
+        }
+
+        private List<LauncherFeature> _allFeatures = new();
+        private int _launcherStartIndex = 0;
+        private Point _carouselDragStart;
+        private bool _isCarouselDragging = false;
+        private bool _hasDraggedCarousel = false;
+
+        private void InitializeLauncherFeatures()
+        {
+            _allFeatures = new List<LauncherFeature>
+            {
+                new LauncherFeature
+                {
+                    Title = "Standby",
+                    ToolTip = "Mode Standby (Jam & Widget)",
+                    BadgeBg = "#007AFF",
+                    IconGeometryKey = "PomodoroClockIconGeometry",
+                    IconFill = "#FFFFFF",
+                    IconWidth = 24,
+                    IconHeight = 24,
+                    ClickAction = () => IdleTile_Click(this, null!)
+                },
+                new LauncherFeature
+                {
+                    Title = "Now Playing",
+                    ToolTip = "Now Playing (Pemutar Musik)",
+                    BadgeBg = "#FA2D48",
+                    IconGeometryKey = "GenericMusicIconGeometry",
+                    IconFill = "#FFFFFF",
+                    IconWidth = 24,
+                    IconHeight = 24,
+                    ClickAction = () => NowPlayingTile_Click(this, null!)
+                },
+                new LauncherFeature
+                {
+                    Title = "Pomodoro",
+                    ToolTip = "Mulai Pomodoro Focus Timer",
+                    BadgeBg = "#1C1C1E",
+                    BadgeBorder = "#33FFFFFF",
+                    IconGeometryKey = "TimerIconGeometry",
+                    IconFill = "#FF9500",
+                    IconWidth = 24,
+                    IconHeight = 24,
+                    ClickAction = () => PomodoroTile_Click(this, null!)
+                },
+                new LauncherFeature
+                {
+                    Title = "File Shelf",
+                    ToolTip = "File Shelf (Tempat Singgah File)",
+                    BadgeBg = "#FF9F0A",
+                    IconGeometryKey = "FolderIconGeometry",
+                    IconFill = "#FFFFFF",
+                    IconWidth = 24,
+                    IconHeight = 24,
+                    ClickAction = () => FileShelfTile_Click(this, null!)
+                },
+                new LauncherFeature
+                {
+                    Title = "Schedule",
+                    ToolTip = "Kalender & Agenda Harian",
+                    BadgeBg = "#0A84FF",
+                    IconGeometryKey = "CalendarIconGeometry",
+                    IconFill = "#FFFFFF",
+                    IconWidth = 24,
+                    IconHeight = 24,
+                    ClickAction = () => CalendarTile_Click(this, null!)
+                },
+                new LauncherFeature
+                {
+                    Title = "Settings",
+                    ToolTip = "Buka Pengaturan Dynamic Island",
+                    BadgeBg = "#2C2C2E",
+                    IconGeometryKey = "SettingsIconGeometry",
+                    IconFill = "#FFFFFF",
+                    IconWidth = 24,
+                    IconHeight = 24,
+                    ClickAction = () => SettingsTile_Click(this, null!)
+                }
+            };
+
+            UpdateLauncherSlots(false);
+        }
+
+        private void UpdateLauncherSlots(bool animate = true)
+        {
+            if (_allFeatures.Count == 0 || LauncherSlot0 == null) return;
+
+            var brushConv = new BrushConverter();
+            var slots = new[]
+            {
+                (LauncherSlot0, LauncherBadge0, LauncherIcon0, LauncherText0),
+                (LauncherSlot1, LauncherBadge1, LauncherIcon1, LauncherText1),
+                (LauncherSlot2, LauncherBadge2, LauncherIcon2, LauncherText2),
+                (LauncherSlot3, LauncherBadge3, LauncherIcon3, LauncherText3),
+                (LauncherSlot4, LauncherBadge4, LauncherIcon4, LauncherText4)
+            };
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                int featIdx = (_launcherStartIndex + i) % _allFeatures.Count;
+                var feat = _allFeatures[featIdx];
+                var (slotBorder, badgeBorder, iconPath, titleText) = slots[i];
+
+                slotBorder.ToolTip = feat.ToolTip;
+                titleText.Text = feat.Title;
+
+                badgeBorder.Background = (Brush)brushConv.ConvertFromString(feat.BadgeBg)!;
+                if (!string.IsNullOrEmpty(feat.BadgeBorder))
+                {
+                    badgeBorder.BorderBrush = (Brush)brushConv.ConvertFromString(feat.BadgeBorder)!;
+                    badgeBorder.BorderThickness = new Thickness(1);
+                }
+                else
+                {
+                    badgeBorder.BorderThickness = new Thickness(0);
+                }
+
+                iconPath.Data = (Geometry)FindResource(feat.IconGeometryKey);
+                iconPath.Fill = (Brush)brushConv.ConvertFromString(feat.IconFill)!;
+                iconPath.Width = feat.IconWidth;
+                iconPath.Height = feat.IconHeight;
+            }
+
+            if (animate && LauncherSlotsGrid != null)
+            {
+                var fade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(160))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                LauncherSlotsGrid.BeginAnimation(OpacityProperty, fade);
+            }
+        }
+
+        private void ScrollCarousel(int direction)
+        {
+            if (_allFeatures.Count == 0) return;
+            _launcherStartIndex = (_launcherStartIndex + direction + _allFeatures.Count) % _allFeatures.Count;
+            UpdateLauncherSlots(true);
+        }
+
+        private void LauncherSlot_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (_hasDraggedCarousel || _isCarouselDragging) return;
+            if (sender is FrameworkElement fe && fe.Tag is string tagStr && int.TryParse(tagStr, out int slotIndex))
+            {
+                int featureIndex = (_launcherStartIndex + slotIndex) % _allFeatures.Count;
+                _allFeatures[featureIndex].ClickAction?.Invoke();
+            }
+        }
+
+        private void LauncherPrevButton_Click(object sender, RoutedEventArgs e)
+        {
+            ScrollCarousel(-1);
+        }
+
+        private void LauncherNextButton_Click(object sender, RoutedEventArgs e)
+        {
+            ScrollCarousel(1);
+        }
+
+        private void LauncherTray_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Delta < 0)
+            {
+                ScrollCarousel(1);
+            }
+            else if (e.Delta > 0)
+            {
+                ScrollCarousel(-1);
+            }
+            e.Handled = true;
+        }
+
+        private void LauncherTray_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _carouselDragStart = e.GetPosition(this);
+            _isCarouselDragging = false;
+            _hasDraggedCarousel = false;
+        }
+
+        private void LauncherTray_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton == MouseButtonState.Pressed)
+            {
+                var cur = e.GetPosition(this);
+                double deltaX = cur.X - _carouselDragStart.X;
+                if (Math.Abs(deltaX) > 20 && !_isCarouselDragging)
+                {
+                    _isCarouselDragging = true;
+                    _hasDraggedCarousel = true;
+                    if (deltaX < 0)
+                    {
+                        ScrollCarousel(1);
+                    }
+                    else
+                    {
+                        ScrollCarousel(-1);
+                    }
+                    _carouselDragStart = cur;
+                }
+            }
+        }
+
+        private void LauncherTray_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            _isCarouselDragging = false;
+            Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(120);
+                _hasDraggedCarousel = false;
+            });
+        }
+
+        #endregion
 
         private void IdleTile_Click(object sender, MouseButtonEventArgs e)
         {
@@ -1840,13 +2091,63 @@ namespace DynamicIsland
             e.Handled = true;
         }
 
+        private bool IsAnyExpandedMode()
+        {
+            if (_isExpanded || _viewModel.IsExpanded || _isIdleHovered)
+                return true;
+
+            if (_settingsService?.Settings?.IsExpandLocked == true)
+                return true;
+
+            if (_currentState == IslandState.Expanded ||
+                _currentState == IslandState.PomodoroExpanded ||
+                _currentState == IslandState.Schedule ||
+                _currentState == IslandState.LauncherTray ||
+                _currentState == IslandState.FileTray)
+                return true;
+
+            if (_viewModel.IsScheduleActive ||
+                _viewModel.IsFileTrayActive ||
+                _viewModel.IsLauncherTrayActive ||
+                _viewModel.IsPomodoroViewActive ||
+                _viewModel.CurrentState == IslandState.Expanded ||
+                _viewModel.CurrentState == IslandState.PomodoroExpanded ||
+                _viewModel.CurrentState == IslandState.Schedule ||
+                _viewModel.CurrentState == IslandState.LauncherTray ||
+                _viewModel.CurrentState == IslandState.FileTray)
+                return true;
+
+            return false;
+        }
+
         private void ShowHud(HudNotificationEventArgs e)
         {
-            if (_isExpanded && e.Type == HudType.Volume)
+            bool isExpandedMode = IsAnyExpandedMode();
+
+            if (isExpandedMode && e.Type == HudType.Volume)
             {
-                // The user is in Expanded player mode with a dedicated volume slider.
-                // Suppress small HUD pill morphing so the expanded player remains intact.
+                // In any expanded mode (player, calendar, pomodoro, etc.),
+                // suppress small HUD pill morphing so the expanded player/card remains intact.
                 return;
+            }
+
+            if (e.Type == HudType.CapsLock)
+            {
+                // CapsLock notification is ONLY displayed in compact Standby (Idle) or compact Playing mode.
+                // It is strictly suppressed in ANY expanded mode (player, pomodoro, calendar, tray, locked, hovered),
+                // or when a notification banner is active, preventing UI overlap/merge bugs.
+                if (isExpandedMode || _isShowingNotification)
+                {
+                    return;
+                }
+
+                bool isStandby = (_currentState == IslandState.Idle) || (_viewModel.CurrentState == IslandState.Idle);
+                bool isPlayingCompact = (_currentState == IslandState.Compact || _viewModel.CurrentState == IslandState.Compact) && _viewModel.HasActiveTrack;
+
+                if (!isStandby && !isPlayingCompact)
+                {
+                    return;
+                }
             }
 
             _isShowingHud = true;
@@ -1940,6 +2241,13 @@ namespace DynamicIsland
             IdleView.Visibility = Visibility.Collapsed;
             CompactView.Visibility = Visibility.Collapsed;
             ExpandedView.Visibility = Visibility.Collapsed;
+            PomodoroView.Visibility = Visibility.Collapsed;
+            PomodoroExpandedView.Visibility = Visibility.Collapsed;
+            LauncherTrayView.Visibility = Visibility.Collapsed;
+            FileTrayView.Visibility = Visibility.Collapsed;
+            ScheduleView.Visibility = Visibility.Collapsed;
+            HomeDockBar.Visibility = Visibility.Collapsed;
+            DropZoneView.Visibility = Visibility.Collapsed;
             HudView.Visibility = Visibility.Visible;
 
             var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160));

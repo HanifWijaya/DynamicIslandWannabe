@@ -608,6 +608,8 @@
                                            Foreground="{DynamicResource IslandPrimaryTextBrush}"
                                            FontSize="12"
                                            FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxWidth="120"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
@@ -621,6 +623,8 @@
                                        Foreground="{DynamicResource IslandPrimaryTextBrush}"
                                        FontSize="12.5"
                                        FontWeight="Normal"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="95"
                                        VerticalAlignment="Center"/>
 
                             <!-- Hairline Divider -->
@@ -1583,155 +1587,156 @@
                     </Grid>
                 </Grid>
 
-                <!-- ================= STATE: LAUNCHER TRAY VIEW (from example.png) ================= -->
+                <!-- ================= STATE: LAUNCHER TRAY VIEW (Carousel Max 5 Features with Circular Loop) ================= -->
                 <Grid x:Name="LauncherTrayView"
                       Visibility="Collapsed"
                       Opacity="0"
-                      Margin="16,12,16,14"
+                      Margin="6,8,6,8"
                       VerticalAlignment="Center"
-                      HorizontalAlignment="Center">
+                      HorizontalAlignment="Center"
+                      PreviewMouseWheel="LauncherTray_PreviewMouseWheel"
+                      PreviewMouseLeftButtonDown="LauncherTray_PreviewMouseLeftButtonDown"
+                      PreviewMouseMove="LauncherTray_PreviewMouseMove"
+                      PreviewMouseLeftButtonUp="LauncherTray_PreviewMouseLeftButtonUp">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Tile 0: Standby / Idle (Digital Clock & Widgets) -->
-                    <Border Grid.Column="0"
-                            Margin="6,0"
-                            Padding="8,10"
-                            CornerRadius="16"
-                            Background="#14FFFFFF"
+                    <!-- Prev Button (‹) -->
+                    <Button Grid.Column="0"
+                            x:Name="LauncherPrevButton"
+                            Click="LauncherPrevButton_Click"
+                            Width="20"
+                            Height="40"
+                            Margin="0,0,4,0"
+                            VerticalAlignment="Center"
                             Cursor="Hand"
-                            MouseLeftButtonDown="IdleTile_Click"
-                            ToolTip="Mode Standby (Jam &amp; Widget)">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2AFFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Blue App Icon Badge (Apple Blue) -->
-                            <Border Width="48" Height="48" CornerRadius="14" Background="#007AFF" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="Standby" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                            ToolTip="Geser Kiri (Fitur Sebelumnya)"
+                            Style="{StaticResource IslandFlatIconButtonStyle}">
+                        <TextBlock Text="‹" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="20" FontWeight="Bold" Margin="0,-4,0,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
 
-                    <!-- Tile 1: Now Playing (Music Player) -->
-                    <Border Grid.Column="1"
-                            Margin="6,0"
-                            Padding="8,10"
-                            CornerRadius="16"
-                            Background="#14FFFFFF"
-                            Cursor="Hand"
-                            MouseLeftButtonDown="NowPlayingTile_Click"
-                            ToolTip="Now Playing (Pemutar Musik)">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2AFFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Red / Crimson App Icon Badge (matching example.png) -->
-                            <Border Width="48" Height="48" CornerRadius="14" Background="#FA2D48" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource GenericMusicIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="Now Playing" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                    <!-- 5 Visible Feature Slots -->
+                    <Grid Grid.Column="1" x:Name="LauncherSlotsGrid" Width="426" Height="106" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
 
-                    <!-- Tile 2: Pomodoro (Focus Timer) -->
-                    <Border Grid.Column="2"
-                            Margin="6,0"
-                            Padding="8,10"
-                            CornerRadius="16"
-                            Background="#14FFFFFF"
-                            Cursor="Hand"
-                            MouseLeftButtonDown="PomodoroTile_Click"
-                            ToolTip="Mulai Pomodoro Focus Timer">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2AFFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Black & Orange Clock Icon Badge (matching example.png) -->
-                            <Border Width="48" Height="48" CornerRadius="14" Background="#1C1C1E" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource PomodoroClockIconGeometry}" Fill="#FF9500" Width="26" Height="26" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="Pomodoro" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                        <!-- Slot 0 -->
+                        <Border Grid.Column="0" x:Name="LauncherSlot0" Margin="3,0" Padding="6,8" CornerRadius="16" Background="{DynamicResource IslandTileBackgroundBrush}" Cursor="Hand" MouseLeftButtonUp="LauncherSlot_Click" Tag="0">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource IslandTileHoverBackgroundBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border x:Name="LauncherBadge0" Width="48" Height="48" CornerRadius="14" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                    <Path x:Name="LauncherIcon0" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="LauncherText0" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Tile 3: File Shelf / Staging (Milestone 2.1) -->
-                    <Border Grid.Column="3"
-                            Margin="5,0"
-                            Padding="8,10"
-                            CornerRadius="16"
-                            Background="#14FFFFFF"
-                            Cursor="Hand"
-                            MouseLeftButtonDown="FileShelfTile_Click"
-                            ToolTip="File Shelf (Tempat Singgah File)">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2AFFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Amber / Gold App Icon Badge -->
-                            <Border Width="48" Height="48" CornerRadius="14" Background="#FF9F0A" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource FolderIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="File Shelf" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                        <!-- Slot 1 -->
+                        <Border Grid.Column="1" x:Name="LauncherSlot1" Margin="3,0" Padding="6,8" CornerRadius="16" Background="{DynamicResource IslandTileBackgroundBrush}" Cursor="Hand" MouseLeftButtonUp="LauncherSlot_Click" Tag="1">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource IslandTileHoverBackgroundBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border x:Name="LauncherBadge1" Width="48" Height="48" CornerRadius="14" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                    <Path x:Name="LauncherIcon1" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="LauncherText1" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Tile 4: Settings / Preferences -->
-                    <Border Grid.Column="4"
-                            Margin="6,0"
-                            Padding="8,10"
-                            CornerRadius="16"
-                            Background="#14FFFFFF"
+                        <!-- Slot 2 -->
+                        <Border Grid.Column="2" x:Name="LauncherSlot2" Margin="3,0" Padding="6,8" CornerRadius="16" Background="{DynamicResource IslandTileBackgroundBrush}" Cursor="Hand" MouseLeftButtonUp="LauncherSlot_Click" Tag="2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource IslandTileHoverBackgroundBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border x:Name="LauncherBadge2" Width="48" Height="48" CornerRadius="14" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                    <Path x:Name="LauncherIcon2" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="LauncherText2" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Slot 3 -->
+                        <Border Grid.Column="3" x:Name="LauncherSlot3" Margin="3,0" Padding="6,8" CornerRadius="16" Background="{DynamicResource IslandTileBackgroundBrush}" Cursor="Hand" MouseLeftButtonUp="LauncherSlot_Click" Tag="3">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource IslandTileHoverBackgroundBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border x:Name="LauncherBadge3" Width="48" Height="48" CornerRadius="14" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                    <Path x:Name="LauncherIcon3" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="LauncherText3" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Slot 4 -->
+                        <Border Grid.Column="4" x:Name="LauncherSlot4" Margin="3,0" Padding="6,8" CornerRadius="16" Background="{DynamicResource IslandTileBackgroundBrush}" Cursor="Hand" MouseLeftButtonUp="LauncherSlot_Click" Tag="4">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource IslandTileHoverBackgroundBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border x:Name="LauncherBadge4" Width="48" Height="48" CornerRadius="14" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                    <Path x:Name="LauncherIcon4" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="LauncherText4" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Next Button (›) -->
+                    <Button Grid.Column="2"
+                            x:Name="LauncherNextButton"
+                            Click="LauncherNextButton_Click"
+                            Width="20"
+                            Height="40"
+                            Margin="4,0,0,0"
+                            VerticalAlignment="Center"
                             Cursor="Hand"
-                            MouseLeftButtonDown="SettingsTile_Click"
-                            ToolTip="Buka Pengaturan Dynamic Island">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#2AFFFFFF"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <!-- Charcoal / Slate App Icon Badge (matching example.png) -->
-                            <Border Width="48" Height="48" CornerRadius="14" Background="#2C2C2E" Margin="0,0,0,8" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource SettingsIconGeometry}" Fill="#FFFFFF" Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="Settings" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                            ToolTip="Geser Kanan (Fitur Berikutnya)"
+                            Style="{StaticResource IslandFlatIconButtonStyle}">
+                        <TextBlock Text="›" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="20" FontWeight="Bold" Margin="0,-4,0,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
                 </Grid>
 
                 <!-- ================= STATE: DROP ZONE VIEW (Milestone 2.1 Drag-Over Morph) ================= -->
@@ -1949,520 +1954,576 @@
                     </Grid>
                 </Grid>
 
-                <!-- ================= STATE: SCHEDULE & AGENDA VIEW (Milestone 2.6) ================= -->
+                <!-- ================= STATE: SCHEDULE & AGENDA VIEW (Milestone 2.6 - Apple Widget Calendar ala uiex.png & ex2.png) ================= -->
                 <Grid x:Name="ScheduleView"
                       Visibility="Collapsed"
                       Opacity="0"
                       Margin="16,8,16,10"
                       VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Top Header Row -->
+                    <!-- Main 2-Column Calendar & Agenda Layout -->
                     <Grid Grid.Row="0" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="1.18*"/>
+                            <ColumnDefinition Width="14"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left: Calendar icon + Title + Today's Date Badge + Summary -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="22" Height="22" CornerRadius="11" Background="#330A84FF" Margin="0,0,8,0">
-                                <Path Data="{StaticResource CalendarIconGeometry}" Fill="#0A84FF" Width="12" Height="12" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="Today's Schedule" Foreground="{DynamicResource IslandPrimaryTextBrush}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <Border Background="#20FFFFFF" CornerRadius="8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding IdleCalendarDateText}" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="Medium"/>
-                            </Border>
-                            <!-- Live status summary -->
-                            <TextBlock Text="{Binding TodayScheduleSummaryText}"
-                                       Foreground="{DynamicResource IslandMutedTextBrush}"
-                                       FontSize="10"
-                                       Margin="8,0,0,0"
-                                       VerticalAlignment="Center"/>
-                        </StackPanel>
+                        <!-- ================= LEFT COLUMN: SELECTED DAY & AGENDA (ala uiex.png) ================= -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
-                        <!-- Right: Actions (Sync, Clear Done, Close) -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- Sync iCal (if configured) -->
-                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
-                                    Command="{Binding SyncICalCommand}"
-                                    Height="24"
-                                    Padding="6,0"
-                                    Margin="0,0,4,0"
-                                    ToolTip="{Binding ScheduleSyncStatusText}">
-                                <Path Data="{StaticResource ShuffleIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="10" Height="10" Stretch="Uniform"/>
-                            </Button>
-
-                            <!-- Clear Completed Button -->
-                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
-                                    Command="{Binding ClearCompletedScheduleCommand}"
-                                    Height="24"
-                                    Padding="6,0"
-                                    ToolTip="Bersihkan Jadwal yang Selesai">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Path Data="{StaticResource TrashIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="10" Height="10" Stretch="Uniform" Margin="0,0,4,0"/>
-                                    <TextBlock Text="Clear Done" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="Medium"/>
+                            <!-- Day Header: Day of Week in Red & Big Date Number (ala uiex.png) -->
+                            <StackPanel Grid.Row="0" Margin="0,0,0,4">
+                                <!-- Red Day Name (e.g. WEDNESDAY / RABU) -->
+                                <TextBlock Text="{Binding SelectedDayName}"
+                                           Foreground="#FF453A"
+                                           FontSize="11"
+                                           FontWeight="Bold"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,-2,0,0">
+                                    <!-- Big Date Number (e.g. 17) -->
+                                    <TextBlock Text="{Binding SelectedDayNumber}"
+                                               Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                               FontSize="30"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding SelectedDateFormatted}"
+                                               Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                               FontSize="10"
+                                               FontWeight="Medium"
+                                               Margin="8,4,0,0"
+                                               VerticalAlignment="Center"/>
                                 </StackPanel>
-                            </Button>
+                            </StackPanel>
 
-                            <!-- Close Schedule Button -->
-                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
-                                    Command="{Binding CloseScheduleCommand}"
-                                    Height="24"
-                                    Width="24"
-                                    Margin="6,0,0,0"
-                                    ToolTip="Tutup Kalender">
-                                <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="7" Height="7" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Filter Tabs Row (Milestone 2.6 Fase 3) -->
-                    <Border Grid.Row="1" Margin="0,0,0,6" Background="#10FFFFFF" CornerRadius="8" Padding="2">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <!-- All Filter Button -->
-                            <Button Grid.Column="0"
-                                    Command="{Binding SetScheduleFilterCommand}"
-                                    CommandParameter="All"
-                                    Height="20"
-                                    BorderThickness="0"
-                                    Cursor="Hand">
-                                <Button.Style>
-                                    <Style TargetType="Button">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsFilterAll}" Value="True">
-                                                <Setter Property="Background" Value="#330A84FF"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="6" Background="{TemplateBinding Background}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <TextBlock Text="{Binding TodayScheduleCount, StringFormat='Semua ({0})'}"
-                                                       FontSize="9.5"
-                                                       FontWeight="Medium"
-                                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-
-                            <!-- Events / Meeting Filter Button -->
-                            <Button Grid.Column="1"
-                                    Command="{Binding SetScheduleFilterCommand}"
-                                    CommandParameter="Events"
-                                    Height="20"
-                                    BorderThickness="0"
-                                    Cursor="Hand">
-                                <Button.Style>
-                                    <Style TargetType="Button">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsFilterEvents}" Value="True">
-                                                <Setter Property="Background" Value="#33FF9F0A"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="6" Background="{TemplateBinding Background}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <TextBlock Text="{Binding TodayEventsCount, StringFormat='📅 Event ({0})'}"
-                                                       FontSize="9.5"
-                                                       FontWeight="Medium"
-                                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-
-                            <!-- Tasks Filter Button -->
-                            <Button Grid.Column="2"
-                                    Command="{Binding SetScheduleFilterCommand}"
-                                    CommandParameter="Tasks"
-                                    Height="20"
-                                    BorderThickness="0"
-                                    Cursor="Hand">
-                                <Button.Style>
-                                    <Style TargetType="Button">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsFilterTasks}" Value="True">
-                                                <Setter Property="Background" Value="#3330D158"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="6" Background="{TemplateBinding Background}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <TextBlock Text="{Binding TodayTasksCount, StringFormat='☑️ Tugas ({0})'}"
-                                                       FontSize="9.5"
-                                                       FontWeight="Medium"
-                                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-
-                            <!-- Cloud Sync Filter Button -->
-                            <Button Grid.Column="3"
-                                    Command="{Binding SetScheduleFilterCommand}"
-                                    CommandParameter="Cloud"
-                                    Height="20"
-                                    BorderThickness="0"
-                                    Cursor="Hand">
-                                <Button.Style>
-                                    <Style TargetType="Button">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsFilterCloud}" Value="True">
-                                                <Setter Property="Background" Value="#33BF5AF2"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="6" Background="{TemplateBinding Background}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                            <TextBlock Text="{Binding TodayCloudCount, StringFormat='☁️ Cloud ({0})'}"
-                                                       FontSize="9.5"
-                                                       FontWeight="Medium"
-                                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-                        </Grid>
-                    </Border>
-
-                    <!-- Main Agenda Items List / Empty State -->
-                    <Grid Grid.Row="2" Margin="0,2,0,6" Height="140">
-                        <!-- Empty State -->
-                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,15">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasFilteredScheduleItems}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <Path Data="{StaticResource CalendarIconGeometry}" Fill="#40FFFFFF" Width="26" Height="26" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <TextBlock Text="Tidak ada kegiatan sesuai filter" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Gunakan input cepat di bawah untuk membuat agenda baru" Foreground="#66FFFFFF" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
-
-                        <!-- Scrollable Agenda Timeline List -->
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled"
-                                      Focusable="False">
-                            <ScrollViewer.Style>
-                                <Style TargetType="ScrollViewer">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasFilteredScheduleItems}" Value="False">
+                            <!-- Agenda Cards List (ala uiex.png) -->
+                            <Grid Grid.Row="1">
+                                <!-- Empty State when no events for selected day -->
+                                <Border Background="{DynamicResource IslandCardBackgroundBrush}" BorderBrush="{DynamicResource IslandCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,12" VerticalAlignment="Top" Margin="0,2,0,0">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
                                             <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ScrollViewer.Style>
-                            <ItemsControl ItemsSource="{Binding FilteredTodayScheduleItems}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasSelectedDateItems}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="Tidak ada kegiatan" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Ketik di bawah untuk menambah" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Scrollable Agenda Cards -->
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                    <ScrollViewer.Style>
+                                        <Style TargetType="ScrollViewer">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasSelectedDateItems}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ScrollViewer.Style>
+                                    <ItemsControl ItemsSource="{Binding SelectedDateItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Margin="0,0,0,4"
+                                                        Padding="7,5"
+                                                        CornerRadius="7"
+                                                        Background="{DynamicResource IslandCardBackgroundBrush}"
+                                                        BorderBrush="{DynamicResource IslandCardBorderBrush}"
+                                                        BorderThickness="1">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Vertical Accent Bar (ala uiex.png) -->
+                                                        <Border Grid.Column="0"
+                                                                Width="3"
+                                                                CornerRadius="1.5"
+                                                                Background="{Binding ColorHex}"
+                                                                Margin="0,1,6,1"/>
+
+                                                        <!-- Title + Time -->
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,4,0">
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                                                       FontSize="10.5"
+                                                                       FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                                <Setter Property="Opacity" Value="0.45"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                                <TextBlock Text="{Binding FormattedTimeRange}"
+                                                                           Foreground="#FF453A"
+                                                                           FontSize="9"
+                                                                           FontWeight="Medium"
+                                                                           TextTrimming="CharacterEllipsis"/>
+                                                                <!-- Google Calendar Badge -->
+                                                                <Border Background="#204285F4"
+                                                                        CornerRadius="4"
+                                                                        Padding="3,0.5"
+                                                                        Margin="4,0,0,0"
+                                                                        VerticalAlignment="Center"
+                                                                        ToolTip="Tersinkronisasi dengan Google Calendar">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasGoogleSync}" Value="True">
+                                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="Google" Foreground="#70A5FF" FontSize="7.5" FontWeight="SemiBold"/>
+                                                                </Border>
+
+                                                                <!-- Cloud Indicator Badge for External Sync (iCal) -->
+                                                                <Border Background="#25BF5AF2"
+                                                                        CornerRadius="4"
+                                                                        Padding="3,0.5"
+                                                                        Margin="4,0,0,0"
+                                                                        VerticalAlignment="Center"
+                                                                        ToolTip="Sinkronisasi iCal External">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            <Style.Triggers>
+                                                                                <MultiDataTrigger>
+                                                                                    <MultiDataTrigger.Conditions>
+                                                                                        <Condition Binding="{Binding IsExternal}" Value="True"/>
+                                                                                        <Condition Binding="{Binding HasGoogleSync}" Value="False"/>
+                                                                                    </MultiDataTrigger.Conditions>
+                                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                                </MultiDataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="iCal" Foreground="#DDA0FF" FontSize="7.5" FontWeight="SemiBold"/>
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </StackPanel>
+
+                                                        <!-- Quick Action Buttons -->
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <!-- Join Meeting Button -->
+                                                            <Button Command="{Binding DataContext.OpenMeetingLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Height="18"
+                                                                    Margin="0,0,3,0"
+                                                                    ToolTip="Gabung Link Meeting"
+                                                                    Cursor="Hand"
+                                                                    Background="Transparent"
+                                                                    BorderThickness="0"
+                                                                    Padding="0">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasMeetingLink}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                                <Border Background="#3330D158" CornerRadius="5" Padding="5,1">
+                                                                    <TextBlock Text="Join" Foreground="#30D158" FontSize="8.5" FontWeight="SemiBold"/>
+                                                                </Border>
+                                                            </Button>
+
+                                                            <!-- Focus Pomodoro Button -->
+                                                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                                                    Command="{Binding DataContext.StartFocusForScheduleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Height="18"
+                                                                    Width="18"
+                                                                    Margin="0,0,2,0"
+                                                                    ToolTip="Mulai Fokus Pomodoro"
+                                                                    Cursor="Hand">
+                                                                <Border Background="#1AFFFFFF" CornerRadius="4" Padding="2,1">
+                                                                    <TextBlock Text="⏱️" FontSize="8"/>
+                                                                </Border>
+                                                            </Button>
+
+                                                            <!-- Complete Checkbox -->
+                                                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                                                    Command="{Binding DataContext.ToggleScheduleCompleteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Width="18"
+                                                                    Height="18"
+                                                                    ToolTip="Tandai Selesai">
+                                                                <Border Width="13" Height="13" CornerRadius="6.5" BorderThickness="1" BorderBrush="{Binding ColorHex}">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                    <Setter Property="Background" Value="#30D158"/>
+                                                                                    <Setter Property="BorderBrush" Value="#30D158"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <Path Data="M3,6L5,9L9,3" Stroke="#FFFFFF" StrokeThickness="1.2" Width="7" Height="7" Stretch="Uniform">
+                                                                        <Path.Style>
+                                                                            <Style TargetType="Path">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Path.Style>
+                                                                    </Path>
+                                                                </Border>
+                                                            </Button>
+
+                                                            <!-- Delete Button -->
+                                                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                                                    Width="16"
+                                                                    Height="16"
+                                                                    Margin="2,0,0,0"
+                                                                    Command="{Binding DataContext.RemoveScheduleItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    ToolTip="Hapus Agenda">
+                                                                <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="6.5" Height="6.5" Stretch="Uniform"/>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Grid>
+
+                        <!-- Subtle Column Divider -->
+                        <Rectangle Grid.Column="1" Width="1" Fill="#12FFFFFF" HorizontalAlignment="Center"/>
+
+                        <!-- ================= RIGHT COLUMN: MONTH & CALENDAR GRID (ala uiex.png & ex2.png) ================= -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Header: Month Name in Red & Nav Arrows (ala uiex.png) -->
+                            <Grid Grid.Row="0" Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Month Name & Year in Accent Red -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DisplayMonthName}"
+                                               Foreground="#FF453A"
+                                               FontSize="11"
+                                               FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding DisplayYear}"
+                                               Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Margin="4,0,0,0"/>
+                                </StackPanel>
+
+                                <!-- Right: Sync & Month Navigation -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Sync Calendar Button -->
+                                    <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                            Command="{Binding SyncICalCommand}"
+                                            Height="20"
+                                            Padding="4,0"
+                                            Margin="0,0,2,0"
+                                            ToolTip="{Binding ScheduleSyncStatusText}">
+                                        <Path Data="{StaticResource SyncIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="9.5" Height="9.5" Stretch="Uniform"/>
+                                    </Button>
+
+                                    <!-- Previous Month (‹) -->
+                                    <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                            Command="{Binding PrevMonthCommand}"
+                                            Width="20"
+                                            Height="20"
+                                            ToolTip="Bulan Sebelumnya">
+                                        <TextBlock Text="‹" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="14" FontWeight="Bold" Margin="0,-3,0,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+
+                                    <!-- Next Month (›) -->
+                                    <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                            Command="{Binding NextMonthCommand}"
+                                            Width="20"
+                                            Height="20"
+                                            Margin="2,0,0,0"
+                                            ToolTip="Bulan Berikutnya">
+                                        <TextBlock Text="›" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="14" FontWeight="Bold" Margin="0,-3,0,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Weekday Headers (M T W T F S S) -->
+                            <UniformGrid Grid.Row="1" Columns="7" Margin="0,2,0,2">
+                                <TextBlock Text="M" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock Text="T" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock Text="W" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock Text="T" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock Text="F" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock Text="S" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock Text="S" Foreground="{DynamicResource IslandMutedTextBrush}" FontSize="8.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            </UniformGrid>
+
+                            <!-- 7-Column Calendar Day Grid (ala uiex.png & ex2.png) -->
+                            <ItemsControl Grid.Row="2" ItemsSource="{Binding CalendarDays}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="7"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Margin="0,0,0,5"
-                                                Padding="9,6"
-                                                CornerRadius="10"
-                                                Background="#14FFFFFF"
-                                                BorderThickness="1">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="BorderBrush" Value="#18FFFFFF"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsHappeningNow}" Value="True">
-                                                            <Setter Property="BorderBrush" Value="#8030D158"/>
-                                                            <Setter Property="Background" Value="#1C30D158"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
+                                        <Button Command="{Binding SelectCommand}"
+                                                CommandParameter="{Binding}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="0"
+                                                Margin="0,1"
+                                                Cursor="Hand"
+                                                Focusable="False">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="22" Height="22">
+                                                        <!-- Selection Circle in Vibrant Red (ala uiex.png) -->
+                                                        <Ellipse x:Name="SelectedCircle"
+                                                                 Width="20"
+                                                                 Height="20"
+                                                                 Fill="#FF453A"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center"
+                                                                 Visibility="Collapsed"/>
 
-                                                <!-- Checkbox / Toggle Button -->
-                                                <Button Grid.Column="0"
-                                                        Style="{StaticResource IslandFlatIconButtonStyle}"
-                                                        Width="18"
-                                                        Height="18"
-                                                        Margin="0,0,8,0"
-                                                        Command="{Binding DataContext.ToggleScheduleCompleteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip="Tandai Selesai / Belum Selesai">
-                                                    <Border Width="15" Height="15" CornerRadius="7.5" BorderThickness="1.5"
-                                                            BorderBrush="{Binding ColorHex}">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                        <Setter Property="Background" Value="#30D158"/>
-                                                                        <Setter Property="BorderBrush" Value="#30D158"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <!-- Checkmark when completed -->
-                                                        <Path Data="M4,9L7,12L12,5" Stroke="#FFFFFF" StrokeThickness="1.5"
-                                                              Width="8" Height="8" Stretch="Uniform"
-                                                              HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <Path.Style>
-                                                                <Style TargetType="Path">
-                                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Path.Style>
-                                                        </Path>
-                                                    </Border>
-                                                </Button>
+                                                        <!-- Today Ring Indicator (if not selected) -->
+                                                        <Ellipse x:Name="TodayRing"
+                                                                 Width="20"
+                                                                 Height="20"
+                                                                 Stroke="#66FF453A"
+                                                                 StrokeThickness="1"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center"
+                                                                 Visibility="Collapsed"/>
 
-                                                <!-- Title + Location Info -->
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,6,0">
-                                                    <TextBlock Text="{Binding Title}"
-                                                               Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                                               FontSize="11.5"
-                                                               FontWeight="Medium"
-                                                               TextTrimming="CharacterEllipsis">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                        <Setter Property="TextDecorations" Value="Strikethrough"/>
-                                                                        <Setter Property="Opacity" Value="0.45"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <!-- Location subtext if available -->
-                                                    <TextBlock Text="{Binding Location, StringFormat='📍 {0}'}"
-                                                               Foreground="{DynamicResource IslandSecondaryTextBrush}"
-                                                               FontSize="9"
-                                                               Margin="0,1,0,0"
-                                                               TextTrimming="CharacterEllipsis">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding HasLocation}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </StackPanel>
-
-                                                <!-- Action Buttons: Join Meeting & Focus Pomodoro -->
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                                    <!-- Join Meeting Button (Milestone 2.6 Fase 3) -->
-                                                    <Button Style="{StaticResource IslandFlatIconButtonStyle}"
-                                                            Command="{Binding DataContext.OpenMeetingLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            CommandParameter="{Binding}"
-                                                            Height="18"
-                                                            Margin="0,0,4,0"
-                                                            ToolTip="Gabung Rapat Online (Buka di Browser)"
-                                                            Cursor="Hand">
-                                                        <Button.Style>
-                                                            <Style TargetType="Button" BasedOn="{StaticResource IslandFlatIconButtonStyle}">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding HasMeetingUrl}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Button.Style>
-                                                        <Border Background="#2830D158" BorderBrush="#7030D158" BorderThickness="1" CornerRadius="5" Padding="5,1">
-                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <TextBlock Text="🚀 " FontSize="8.5"/>
-                                                                <TextBlock Text="Join" Foreground="#30D158" FontSize="9" FontWeight="SemiBold"/>
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </Button>
-
-                                                    <!-- Focus Pomodoro Button (Milestone 2.6 Fase 3) -->
-                                                    <Button Style="{StaticResource IslandFlatIconButtonStyle}"
-                                                            Command="{Binding DataContext.StartFocusForScheduleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            CommandParameter="{Binding}"
-                                                            Height="18"
-                                                            Width="20"
-                                                            Margin="0,0,2,0"
-                                                            ToolTip="Mulai Sesi Fokus Pomodoro untuk Agenda Ini"
-                                                            Cursor="Hand">
-                                                        <Border Background="#1AFFFFFF" CornerRadius="5" Padding="2,1" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBlock Text="⏱️" FontSize="9" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                    </Button>
-
-                                                    <!-- LIVE badge if happening now -->
-                                                    <Border Background="#3330D158" CornerRadius="5" Padding="4,1" Margin="2,0,2,0" VerticalAlignment="Center">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsHappeningNow}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <TextBlock Text="LIVE" Foreground="#30D158" FontSize="8" FontWeight="Bold"/>
-                                                    </Border>
-                                                </StackPanel>
-
-                                                <!-- Time Range Badge & Cloud Sync Indicator -->
-                                                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0">
-                                                    <!-- Cloud Indicator Badge for External Sync -->
-                                                    <Border Background="#25BF5AF2"
-                                                            BorderBrush="#40BF5AF2"
-                                                            BorderThickness="1"
-                                                            CornerRadius="5"
-                                                            Padding="4,1"
-                                                            Margin="0,0,4,0"
-                                                            VerticalAlignment="Center">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsExternal}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <TextBlock Text="☁️ Cloud"
-                                                                   Foreground="#DDA0FF"
+                                                        <!-- Day Number -->
+                                                        <TextBlock x:Name="DayText"
+                                                                   Text="{Binding DayNumber}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"
                                                                    FontSize="9"
-                                                                   FontWeight="SemiBold"/>
-                                                    </Border>
+                                                                   FontWeight="Medium"
+                                                                   Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                                                   Margin="0,0,0,1"/>
 
-                                                    <Border Background="#1AFFFFFF"
-                                                            CornerRadius="5"
-                                                            Padding="5,1.5"
-                                                            VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding FormattedTimeRange}"
-                                                                   Foreground="{DynamicResource IslandSecondaryTextBrush}"
-                                                                   FontSize="10"
-                                                                   FontWeight="Medium"/>
-                                                    </Border>
-                                                </StackPanel>
+                                                        <!-- Event Indicator Dot underneath date (ala ex2.png) -->
+                                                        <Ellipse x:Name="EventDot"
+                                                                 Width="3"
+                                                                 Height="3"
+                                                                 Fill="#FF453A"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Bottom"
+                                                                 Margin="0,0,0,1"
+                                                                 Visibility="Collapsed"/>
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <!-- Dim days not in current month -->
+                                                        <DataTrigger Binding="{Binding IsCurrentMonth}" Value="False">
+                                                            <Setter TargetName="DayText" Property="Foreground" Value="{DynamicResource IslandMutedTextBrush}"/>
+                                                            <Setter TargetName="DayText" Property="Opacity" Value="0.35"/>
+                                                        </DataTrigger>
 
-                                                <!-- Delete Button -->
-                                                <Button Grid.Column="4"
-                                                        Style="{StaticResource IslandFlatIconButtonStyle}"
-                                                        Width="18"
-                                                        Height="18"
-                                                        Command="{Binding DataContext.RemoveScheduleItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip="Hapus Agenda">
-                                                    <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="7" Height="7" Stretch="Uniform"/>
-                                                </Button>
-                                            </Grid>
-                                        </Border>
+                                                        <!-- Today Trigger -->
+                                                        <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                            <Setter TargetName="TodayRing" Property="Visibility" Value="Visible"/>
+                                                            <Setter TargetName="DayText" Property="FontWeight" Value="Bold"/>
+                                                        </DataTrigger>
+
+                                                        <!-- Selected Trigger (Solid Red Circle) -->
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter TargetName="SelectedCircle" Property="Visibility" Value="Visible"/>
+                                                            <Setter TargetName="TodayRing" Property="Visibility" Value="Collapsed"/>
+                                                            <Setter TargetName="DayText" Property="Foreground" Value="#FFFFFF"/>
+                                                            <Setter TargetName="DayText" Property="FontWeight" Value="Bold"/>
+                                                            <Setter TargetName="EventDot" Property="Fill" Value="#FFFFFF"/>
+                                                        </DataTrigger>
+
+                                                        <!-- Event Dot Trigger (ex2.png) -->
+                                                        <DataTrigger Binding="{Binding HasEvents}" Value="True">
+                                                            <Setter TargetName="EventDot" Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+
+                                                        <!-- Hover Trigger -->
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True"/>
+                                                                <Condition Binding="{Binding IsSelected}" Value="False"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter TargetName="DayText" Property="Foreground" Value="{DynamicResource IslandPrimaryTextBrush}"/>
+                                                        </MultiDataTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
+                        </Grid>
                     </Grid>
 
-                    <!-- Bottom Quick-Add Bar -->
-                    <Border Grid.Row="3"
-                            Background="#18FFFFFF"
-                            BorderBrush="#20FFFFFF"
+                    <!-- ================= ROW 1: BOTTOM QUICK-ADD BAR ================= -->
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource IslandCardBackgroundBrush}"
+                            BorderBrush="{DynamicResource IslandCardBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="8,5">
+                            CornerRadius="10"
+                            Padding="6,4">
                         <Grid>
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
+                            <!-- Selected Date Pill Badge -->
+                            <Border Grid.Column="0"
+                                    Background="#25FF453A"
+                                    CornerRadius="6"
+                                    Padding="6,2"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    ToolTip="Tanggal Agenda yang Dipilih">
+                                <TextBlock Text="{Binding SelectedCalendarDate, StringFormat='{}{0:dd MMM}'}"
+                                           Foreground="#FF453A"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"/>
+                            </Border>
+
                             <!-- Event Title Input -->
-                            <TextBox Grid.Column="0"
+                            <TextBox Grid.Column="1"
                                      Text="{Binding NewEventTitle, UpdateSourceTrigger=PropertyChanged}"
                                      Background="Transparent"
                                      BorderThickness="0"
                                      Foreground="{DynamicResource IslandPrimaryTextBrush}"
-                                     CaretBrush="{DynamicResource IslandAccentBrush}"
-                                     FontSize="11.5"
+                                     CaretBrush="#FF453A"
+                                     FontSize="11"
                                      VerticalAlignment="Center"
-                                     Padding="4,2">
+                                     Padding="2,1">
                                 <TextBox.InputBindings>
                                     <KeyBinding Key="Enter" Command="{Binding AddScheduleItemCommand}"/>
                                 </TextBox.InputBindings>
                             </TextBox>
 
-                            <!-- Time Input -->
-                            <TextBox Grid.Column="1"
-                                     Text="{Binding NewEventTimeString, UpdateSourceTrigger=PropertyChanged}"
-                                     Width="52"
-                                     Background="#1AFFFFFF"
-                                     BorderBrush="#25FFFFFF"
-                                     BorderThickness="1"
-                                     Foreground="{DynamicResource IslandSecondaryTextBrush}"
-                                     CaretBrush="{DynamicResource IslandAccentBrush}"
-                                     FontSize="10.5"
-                                     TextAlignment="Center"
-                                     VerticalAlignment="Center"
-                                     Margin="6,0"
-                                     Padding="2,2"/>
+                            <!-- Time Stepper & Input Pill (Adjust Hour/Minute & Presets) -->
+                            <Border Grid.Column="2"
+                                    Background="{DynamicResource IslandCardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource IslandCardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="2,1"
+                                    Margin="4,0"
+                                    VerticalAlignment="Center">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{Binding PresetMorningHeader}" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="09:00"/>
+                                        <MenuItem Header="{Binding PresetAfternoonHeader}" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="13:00"/>
+                                        <MenuItem Header="{Binding PresetEveningHeader}" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="16:00"/>
+                                        <MenuItem Header="{Binding PresetNightHeader}" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="19:00"/>
+                                        <Separator Background="#28FFFFFF" Margin="4,2"/>
+                                        <MenuItem Header="+1 Jam" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="60"/>
+                                        <MenuItem Header="-1 Jam" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="-60"/>
+                                        <MenuItem Header="+15 Menit" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="15"/>
+                                        <MenuItem Header="-15 Menit" Command="{Binding AdjustNewEventTimeCommand}" CommandParameter="-15"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Decrement 1 Hour -->
+                                    <Button Command="{Binding AdjustNewEventTimeCommand}"
+                                            CommandParameter="-60"
+                                            Style="{StaticResource IslandFlatIconButtonStyle}"
+                                            Width="14" Height="18"
+                                            ToolTip="Mundurkan 1 Jam (Klik Kanan untuk Pilihan Jam)">
+                                        <TextBlock Text="‹" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="11" FontWeight="Bold" Margin="0,-2,0,0"/>
+                                    </Button>
+
+                                    <!-- Time Textbox (Supports 24h / 12h or range) -->
+                                    <TextBox Text="{Binding NewEventTimeString, UpdateSourceTrigger=PropertyChanged}"
+                                             MinWidth="38"
+                                             Width="56"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                             CaretBrush="#FF453A"
+                                             FontSize="10"
+                                             FontWeight="SemiBold"
+                                             TextAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             ToolTip="Atur Jam (Format 24 jam atau 12 jam. Klik kanan untuk preset)"/>
+
+                                    <!-- Increment 1 Hour -->
+                                    <Button Command="{Binding AdjustNewEventTimeCommand}"
+                                            CommandParameter="60"
+                                            Style="{StaticResource IslandFlatIconButtonStyle}"
+                                            Width="14" Height="18"
+                                            ToolTip="Majukan 1 Jam (Klik Kanan untuk Pilihan Jam)">
+                                        <TextBlock Text="›" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="11" FontWeight="Bold" Margin="0,-2,0,0"/>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
 
                             <!-- Add Button (+) -->
-                            <Button Grid.Column="2"
+                            <Button Grid.Column="3"
                                     Command="{Binding AddScheduleItemCommand}"
-                                    Width="26"
-                                    Height="22"
+                                    Width="24"
+                                    Height="20"
                                     Style="{StaticResource IslandFlatIconButtonStyle}"
                                     ToolTip="Tambah Agenda (Enter)">
-                                <Border Width="20" Height="20" CornerRadius="10" Background="{DynamicResource IslandAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock Text="+" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
+                                <Border Width="20" Height="20" CornerRadius="10" Background="#FF453A" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="+" Foreground="#FFFFFF" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
                                 </Border>
+                            </Button>
+
+                            <!-- Close Schedule View Button -->
+                            <Button Grid.Column="4"
+                                    Command="{Binding CloseScheduleCommand}"
+                                    Width="22"
+                                    Height="20"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    ToolTip="Tutup Kalender">
+                                <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="7" Height="7" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Button>
                         </Grid>
                     </Border>
@@ -2479,8 +2540,8 @@
             Margin="0,5,0,0"
             Height="26"
             CornerRadius="13"
-            Background="#40101014"
-            BorderBrush="#25FFFFFF"
+            Background="{DynamicResource IslandDockBackgroundBrush}"
+            BorderBrush="{DynamicResource IslandBorderBrush}"
             BorderThickness="1"
             Padding="6,0"
             Cursor="Hand"
@@ -2517,6 +2578,19 @@
             <Button Width="26" Height="22" Style="{StaticResource IslandFlatIconButtonStyle}" Command="{Binding SwitchToScheduleCommand}" ToolTip="Kalender &amp; Agenda Harian">
                 <Grid>
                     <Path Data="{StaticResource CalendarIconGeometry}" Fill="#0A84FF" Width="11" Height="11" Stretch="Uniform"/>
+                    <!-- Active Meeting Pulse Indicator Dot -->
+                    <Border Width="5" Height="5" CornerRadius="2.5" Background="#30D158" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasOngoingSchedule}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
                 </Grid>
             </Button>
         </StackPanel>

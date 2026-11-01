@@ -14,6 +14,9 @@ namespace DynamicIsland.ViewModels
     {
         private readonly ISettingsService _settingsService;
         private readonly IScheduleService? _scheduleService;
+        private readonly IGoogleCalendarAuthService _googleAuthService;
+        private readonly IGoogleCalendarApiService _googleApiService;
+
         private OverlayMode _selectedMode;
         private bool _autoFadeFullscreen;
         private bool _use24HourClock;
@@ -30,6 +33,15 @@ namespace DynamicIsland.ViewModels
         private bool _autoSyncCalendarOnStartup = true;
         private string _calendarSyncStatusText = string.Empty;
         private bool _isSyncingCalendar;
+
+        private string _googleClientId = string.Empty;
+        private string _googleClientSecret = string.Empty;
+        private bool _isGoogleCalendarEnabled;
+        private bool _autoPushNewEventsToGoogle = true;
+        private string _googleAuthStatusText = string.Empty;
+        private bool _isConnectingGoogle;
+        private bool _showCustomGoogleCredentials;
+
         private IdleWidgetType _selectedIdleWidget;
         private bool _isNotificationBannerEnabled;
         private readonly IWindowsNotificationService? _notificationService;
@@ -78,7 +90,25 @@ namespace DynamicIsland.ViewModels
         public bool Use24HourClock
         {
             get => _use24HourClock;
-            set => SetProperty(ref _use24HourClock, value);
+            set
+            {
+                if (SetProperty(ref _use24HourClock, value))
+                {
+                    OnPropertyChanged(nameof(Use12HourClock));
+                }
+            }
+        }
+
+        public bool Use12HourClock
+        {
+            get => !_use24HourClock;
+            set
+            {
+                if (value)
+                {
+                    Use24HourClock = false;
+                }
+            }
         }
 
         public bool IsPositionLocked
@@ -377,6 +407,51 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _isSyncingCalendar, value);
         }
 
+        public bool IsGoogleConnected => _googleAuthService.IsConnected;
+        public string GoogleConnectedEmail => _googleAuthService.ConnectedEmail;
+
+        public string GoogleClientId
+        {
+            get => _googleClientId;
+            set => SetProperty(ref _googleClientId, value);
+        }
+
+        public string GoogleClientSecret
+        {
+            get => _googleClientSecret;
+            set => SetProperty(ref _googleClientSecret, value);
+        }
+
+        public bool IsGoogleCalendarEnabled
+        {
+            get => _isGoogleCalendarEnabled;
+            set => SetProperty(ref _isGoogleCalendarEnabled, value);
+        }
+
+        public bool AutoPushNewEventsToGoogle
+        {
+            get => _autoPushNewEventsToGoogle;
+            set => SetProperty(ref _autoPushNewEventsToGoogle, value);
+        }
+
+        public string GoogleAuthStatusText
+        {
+            get => _googleAuthStatusText;
+            set => SetProperty(ref _googleAuthStatusText, value);
+        }
+
+        public bool IsConnectingGoogle
+        {
+            get => _isConnectingGoogle;
+            set => SetProperty(ref _isConnectingGoogle, value);
+        }
+
+        public bool ShowCustomGoogleCredentials
+        {
+            get => _showCustomGoogleCredentials;
+            set => SetProperty(ref _showCustomGoogleCredentials, value);
+        }
+
         public string StatusMessage
         {
             get => _statusMessage;
@@ -392,17 +467,26 @@ namespace DynamicIsland.ViewModels
         public ICommand TestNotificationCommand { get; }
         public ICommand OpenWindowsNotificationSettingsCommand { get; }
         public ICommand TestSyncCalendarCommand { get; }
+        public ICommand ConnectGoogleCommand { get; }
+        public ICommand DisconnectGoogleCommand { get; }
+        public ICommand SyncGoogleCalendarCommand { get; }
+        public ICommand ToggleCustomGoogleCredentialsCommand { get; }
 
         public event EventHandler? RequestClose;
 
         public SettingsViewModel(
             ISettingsService settingsService,
             IWindowsNotificationService? notificationService = null,
-            IScheduleService? scheduleService = null)
+            IScheduleService? scheduleService = null,
+            IGoogleCalendarAuthService? googleAuthService = null,
+            IGoogleCalendarApiService? googleApiService = null)
         {
             _settingsService = settingsService;
             _notificationService = notificationService;
             _scheduleService = scheduleService;
+            _googleAuthService = googleAuthService ?? new GoogleCalendarAuthService(_settingsService);
+            _googleApiService = googleApiService ?? new GoogleCalendarApiService(_googleAuthService, _settingsService);
+
             _selectedMode = _settingsService.Settings.Mode;
             _autoFadeFullscreen = _settingsService.Settings.AutoFadeFullscreen;
             _use24HourClock = _settingsService.Settings.Use24HourClock;
@@ -415,6 +499,18 @@ namespace DynamicIsland.ViewModels
             _iCalFeedUrl = _settingsService.Settings.ICalFeedUrl ?? string.Empty;
             _calendarSyncIntervalMinutes = _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30;
             _autoSyncCalendarOnStartup = _settingsService.Settings.AutoSyncCalendarOnStartup;
+
+            _googleClientId = _settingsService.Settings.GoogleClientId ?? string.Empty;
+            _googleClientSecret = _settingsService.Settings.GoogleClientSecret ?? string.Empty;
+            _isGoogleCalendarEnabled = _settingsService.Settings.IsGoogleCalendarEnabled;
+            _autoPushNewEventsToGoogle = _settingsService.Settings.AutoPushNewEventsToGoogle;
+
+            _googleAuthService.AuthStateChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(IsGoogleConnected));
+                OnPropertyChanged(nameof(GoogleConnectedEmail));
+            };
+
             if (_scheduleService != null && !string.IsNullOrEmpty(_scheduleService.LastSyncStatus))
             {
                 _calendarSyncStatusText = _scheduleService.LastSyncStatus;
@@ -461,6 +557,79 @@ namespace DynamicIsland.ViewModels
                 {
                     IsSyncingCalendar = false;
                 }
+            });
+
+            ConnectGoogleCommand = new RelayCommand(async () =>
+            {
+                if (string.IsNullOrWhiteSpace(GoogleClientId))
+                {
+                    GoogleAuthStatusText = "⚠️ Masukkan Google Client ID terlebih dahulu pada Pengaturan Kredensial.";
+                    ShowCustomGoogleCredentials = true;
+                    return;
+                }
+
+                IsConnectingGoogle = true;
+                GoogleAuthStatusText = "⏳ Membuka browser untuk otorisasi Google Calendar...";
+
+                try
+                {
+                    bool success = await _googleAuthService.LoginAsync(GoogleClientId, GoogleClientSecret);
+                    if (success)
+                    {
+                        GoogleAuthStatusText = $"✅ Berhasil terhubung: {_googleAuthService.ConnectedEmail}!";
+                        IsGoogleCalendarEnabled = true;
+                        OnPropertyChanged(nameof(IsGoogleConnected));
+                        OnPropertyChanged(nameof(GoogleConnectedEmail));
+                        if (_scheduleService != null)
+                        {
+                            await _scheduleService.SyncGoogleCalendarAsync();
+                        }
+                    }
+                    else
+                    {
+                        GoogleAuthStatusText = $"❌ {_googleAuthService.LastAuthError ?? "Gagal menghubungkan akun Google."}";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    GoogleAuthStatusText = $"❌ Error: {ex.Message}";
+                }
+                finally
+                {
+                    IsConnectingGoogle = false;
+                }
+            });
+
+            DisconnectGoogleCommand = new RelayCommand(async () =>
+            {
+                await _googleAuthService.DisconnectAsync();
+                IsGoogleCalendarEnabled = false;
+                GoogleAuthStatusText = "Akun Google Calendar telah diputuskan.";
+                OnPropertyChanged(nameof(IsGoogleConnected));
+                OnPropertyChanged(nameof(GoogleConnectedEmail));
+            });
+
+            SyncGoogleCalendarCommand = new RelayCommand(async () =>
+            {
+                if (_scheduleService != null)
+                {
+                    IsSyncingCalendar = true;
+                    GoogleAuthStatusText = "⏳ Menyinkronkan Google Calendar...";
+                    try
+                    {
+                        bool success = await _scheduleService.SyncGoogleCalendarAsync();
+                        GoogleAuthStatusText = _scheduleService.LastSyncStatus ?? (success ? "✅ Sinkronisasi berhasil!" : "❌ Gagal sync.");
+                    }
+                    finally
+                    {
+                        IsSyncingCalendar = false;
+                    }
+                }
+            });
+
+            ToggleCustomGoogleCredentialsCommand = new RelayCommand(() =>
+            {
+                ShowCustomGoogleCredentials = !ShowCustomGoogleCredentials;
             });
 
             LoadRunningApps();
@@ -593,7 +762,14 @@ namespace DynamicIsland.ViewModels
                 UseSystemFont = UseSystemFont,
                 ICalFeedUrl = ICalFeedUrl,
                 CalendarSyncIntervalMinutes = CalendarSyncIntervalMinutes,
-                AutoSyncCalendarOnStartup = AutoSyncCalendarOnStartup
+                AutoSyncCalendarOnStartup = AutoSyncCalendarOnStartup,
+                GoogleClientId = GoogleClientId?.Trim() ?? string.Empty,
+                GoogleClientSecret = GoogleClientSecret?.Trim() ?? string.Empty,
+                IsGoogleCalendarEnabled = IsGoogleCalendarEnabled,
+                AutoPushNewEventsToGoogle = AutoPushNewEventsToGoogle,
+                GoogleRefreshTokenEncrypted = _settingsService.Settings.GoogleRefreshTokenEncrypted,
+                GoogleConnectedEmail = _settingsService.Settings.GoogleConnectedEmail,
+                GoogleCalendarId = _settingsService.Settings.GoogleCalendarId
             };
 
             _settingsService.Save(newSettings);

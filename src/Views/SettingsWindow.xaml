@@ -14,6 +14,10 @@
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         FontFamily="{DynamicResource AppFontFamily}">
 
     <Window.InputBindings>
@@ -263,18 +267,173 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Modern iOS-Style Toggle Switch (Standalone) -->
+        <Style x:Key="ModernToggleSwitchStyle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Track"
+                                Width="38"
+                                Height="22"
+                                CornerRadius="11"
+                                Background="#34343E"
+                                BorderThickness="1"
+                                BorderBrush="#484856"
+                                VerticalAlignment="Center">
+                            <Border x:Name="Thumb"
+                                    Width="16"
+                                    Height="16"
+                                    CornerRadius="8"
+                                    Background="#FFFFFF"
+                                    HorizontalAlignment="Left"
+                                    Margin="2,0,0,0"
+                                    VerticalAlignment="Center">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#000000" BlurRadius="3" ShadowDepth="1" Opacity="0.35"/>
+                                </Border.Effect>
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="#30D158"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="#30D158"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,2,0"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern iOS-Style Toggle Row CheckBox (Click anywhere on row to toggle) -->
+        <Style x:Key="ModernToggleRowCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="RowBorder" Background="Transparent" Padding="0,3" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <Border x:Name="Track"
+                                        Grid.Column="1"
+                                        Width="38"
+                                        Height="22"
+                                        CornerRadius="11"
+                                        Background="#34343E"
+                                        BorderThickness="1"
+                                        BorderBrush="#484856"
+                                        VerticalAlignment="Center">
+                                    <Border x:Name="Thumb"
+                                            Width="16"
+                                            Height="16"
+                                            CornerRadius="8"
+                                            Background="#FFFFFF"
+                                            HorizontalAlignment="Left"
+                                            Margin="2,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="#000000" BlurRadius="3" ShadowDepth="1" Opacity="0.35"/>
+                                        </Border.Effect>
+                                    </Border>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="#30D158"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="#30D158"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,2,0"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBorder" Property="Background" Value="#08FFFFFF"/>
+                                <Setter TargetName="Track" Property="Opacity" Value="0.92"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern Segmented RadioButton Style (12 Jam vs 24 Jam) -->
+        <Style x:Key="SegmentedRadioStyle" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="#8E8E98"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="SegBorder"
+                                Background="Transparent"
+                                CornerRadius="6"
+                                Padding="10,4"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SegBorder" Property="Background" Value="#0A84FF"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="SegBorder" Property="Background" Value="#2A2A38"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsChecked" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="SegBorder" Property="Background" Value="#1A8CFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <!-- Main Window Outer Border with Shadow -->
-    <Border CornerRadius="18"
-            Background="#141418"
-            BorderBrush="#33FFFFFF"
-            BorderThickness="1"
-            Margin="14"
-            MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-        <Border.Effect>
-            <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="4" Opacity="0.6"/>
-        </Border.Effect>
+    <!-- Main Window Outer Container with Decoupled DropShadow -->
+    <Grid Margin="14">
+        <!-- Background Shadow Caster (Empty, does not rasterize or blur content!) -->
+        <Border CornerRadius="18"
+                Background="#141418">
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="4" Opacity="0.6"/>
+            </Border.Effect>
+        </Border>
+
+        <!-- Main Window Content Border (Crisp vector rendering with full ClearType!) -->
+        <Border CornerRadius="18"
+                Background="#141418"
+                BorderBrush="#33FFFFFF"
+                BorderThickness="1"
+                RenderOptions.ClearTypeHint="Enabled"
+                SnapsToDevicePixels="True"
+                UseLayoutRounding="True"
+                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
 
         <Grid Margin="18">
             <Grid.RowDefinitions>
@@ -370,101 +529,135 @@
                                FontWeight="SemiBold"
                                Margin="2,14,0,6"/>
 
-                    <!-- Auto-fade on Exclusive Fullscreen Checkbox -->
-                    <CheckBox IsChecked="{Binding AutoFadeFullscreen}"
-                              Margin="4,6,0,0"
-                              Cursor="Hand">
-                        <StackPanel Margin="6,-1,0,0">
-                            <TextBlock Text="Auto-hide in Exclusive Fullscreen (Games, F11)"
-                                       Foreground="#DDDDDF"
-                                       FontSize="11.5"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="Temporarily hide island only when a true borderless fullscreen game or video is active"
-                                       Foreground="#888892"
-                                       FontSize="10"
-                                       Margin="0,1,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
+                    <Border Background="#1A1A22"
+                            BorderBrush="#2A2A38"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="14,10"
+                            Margin="0,2,0,8">
+                        <StackPanel>
+                            <!-- Row 1: Time Format Segmented Switch (12 Jam vs 24 Jam) -->
+                            <Grid Margin="0,2,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Format Tampilan Jam"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Pilih antara format 12 jam (07:05 PM) atau 24 jam (19:05)"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Border Grid.Column="1"
+                                        Background="#121218"
+                                        BorderBrush="#2C2C3A"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="2"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Content="12 Jam"
+                                                     GroupName="TimeFormatGroup"
+                                                     IsChecked="{Binding Use12HourClock}"
+                                                     Style="{StaticResource SegmentedRadioStyle}"/>
+                                        <RadioButton Content="24 Jam"
+                                                     GroupName="TimeFormatGroup"
+                                                     IsChecked="{Binding Use24HourClock}"
+                                                     Style="{StaticResource SegmentedRadioStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
 
-                    <!-- Clock Format (12-Hour vs 24-Hour) Checkbox -->
-                    <CheckBox IsChecked="{Binding Use24HourClock}"
-                              Margin="4,10,0,0"
-                              Cursor="Hand">
-                        <StackPanel Margin="6,-1,0,0">
-                            <TextBlock Text="Gunakan Format Waktu 24 Jam (24-Hour Clock)"
-                                       Foreground="#DDDDDF"
-                                       FontSize="11.5"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="Centang untuk format 24 jam (misal 19:05), atau hilangkan centang untuk 12 jam (misal 7:05 PM)"
-                                       Foreground="#888892"
-                                       FontSize="10"
-                                       Margin="0,1,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
 
-                    <!-- Lock Position Checkbox -->
-                    <CheckBox IsChecked="{Binding IsPositionLocked}"
-                              Margin="4,10,0,0"
-                              Cursor="Hand">
-                        <StackPanel Margin="6,-1,0,0">
-                            <TextBlock Text="🔒 Kunci Posisi Island (Lock Position)"
-                                       Foreground="#DDDDDF"
-                                       FontSize="11.5"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="Kunci posisi Dynamic Island agar tidak dapat digeser atau dipindahkan secara tidak sengaja"
-                                       Foreground="#888892"
-                                       FontSize="10"
-                                       Margin="0,1,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
+                            <!-- Row 2: Auto-fade on Exclusive Fullscreen Switch -->
+                            <CheckBox IsChecked="{Binding AutoFadeFullscreen}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Auto-hide di Exclusive Fullscreen (Game, F11)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Sembunyikan island saat game borderless atau video layar penuh aktif"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
 
-                    <!-- Lock Expanded Mode Checkbox -->
-                    <CheckBox IsChecked="{Binding IsExpandLocked}"
-                              Margin="4,10,0,0"
-                              Cursor="Hand">
-                        <StackPanel Margin="6,-1,0,0">
-                            <TextBlock Text="📌 Kunci Mode Expand (Lock Expanded Mode)"
-                                       Foreground="#DDDDDF"
-                                       FontSize="11.5"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="Biarkan tampilan expanded tetap terbuka tanpa mengecil otomatis saat kursor mouse keluar"
-                                       Foreground="#888892"
-                                       FontSize="10"
-                                       Margin="0,1,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
 
-                    <!-- Low Memory / Eco Mode Checkbox -->
-                    <CheckBox IsChecked="{Binding IsLowMemoryMode}"
-                              Margin="4,10,0,0"
-                              Cursor="Hand">
-                        <StackPanel Margin="6,-1,0,0">
-                            <TextBlock Text="⚡ Mode Hemat Memori (Low Memory / Eco Mode)"
-                                       Foreground="#DDDDDF"
-                                       FontSize="11.5"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="Nonaktifkan efek blur backdrop &amp; transisi animasi lirik untuk penghematan RAM ekstrem (~3 MB)"
-                                       Foreground="#888892"
-                                       FontSize="10"
-                                       Margin="0,1,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
+                            <!-- Row 3: Lock Position Switch -->
+                            <CheckBox IsChecked="{Binding IsPositionLocked}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="🔒 Kunci Posisi Island (Lock Position)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Cegah posisi island bergeser atau dipindahkan secara tidak sengaja"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
 
-                    <!-- Dual Activity Capsule Mode Checkbox -->
-                    <CheckBox IsChecked="{Binding IsDualActivityEnabled}"
-                              Margin="4,10,0,0"
-                              Cursor="Hand">
-                        <StackPanel Margin="6,-1,0,0">
-                            <TextBlock Text="⚡ Mode Dua Aktivitas (Dual Activity Capsule)"
-                                       Foreground="#DDDDDF"
-                                       FontSize="11.5"
-                                       FontWeight="Medium"/>
-                            <TextBlock Text="Tampilkan hitungan timer/stopwatch bersamaan di dalam kapsul terpadu dengan pemisah elegan"
-                                       Foreground="#888892"
-                                       FontSize="10"
-                                       Margin="0,1,0,0"/>
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 4: Lock Expanded Mode Switch -->
+                            <CheckBox IsChecked="{Binding IsExpandLocked}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📌 Kunci Mode Expand (Lock Expanded Mode)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Biarkan tampilan expanded tetap terbuka tanpa mengecil otomatis saat cursor keluar"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 5: Low Memory / Eco Mode Switch -->
+                            <CheckBox IsChecked="{Binding IsLowMemoryMode}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="⚡ Mode Hemat Memori (Eco Mode)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Nonaktifkan efek blur backdrop &amp; transisi animasi untuk penghematan RAM ekstrem (~3 MB)"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 6: Dual Activity Capsule Mode Switch -->
+                            <CheckBox IsChecked="{Binding IsDualActivityEnabled}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="💊 Mode Dua Aktivitas (Dual Activity Capsule)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Tampilkan hitungan timer/stopwatch bersamaan di dalam kapsul terpadu"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
                         </StackPanel>
-                    </CheckBox>
+                    </Border>
 
                     <!-- Section: Idle Widget Selector (Fase 3) -->
                     <TextBlock Text="WIDGET SAAT STANDBY (IDLE WIDGET SELECTOR)"
@@ -528,6 +721,268 @@
                         </RadioButton>
                     </Grid>
 
+                    <!-- Section: Google Calendar Two-Way Sync (OAuth 2.0 REST API v3) -->
+                    <TextBlock Text="INTEGRASI GOOGLE CALENDAR (SINKRONISASI DUA ARAH)"
+                               Foreground="#888892"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Margin="2,16,0,6"/>
+
+                    <Border Background="#1F1F24"
+                            BorderBrush="#2E2E36"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="12,12"
+                            Margin="0,2,0,4">
+                        <StackPanel>
+                            <!-- Header & Status Row -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🌐 Akun Google Calendar" Foreground="#FFFFFF" FontSize="11.5" FontWeight="SemiBold"/>
+                                        <Border CornerRadius="4" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#25FF453A"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsGoogleConnected}" Value="True">
+                                                            <Setter Property="Background" Value="#2530D158"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock FontSize="9.5" FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Belum Terhubung"/>
+                                                        <Setter Property="Foreground" Value="#FF453A"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsGoogleConnected}" Value="True">
+                                                                <Setter Property="Text" Value="✓ Terhubung"/>
+                                                                <Setter Property="Foreground" Value="#30D158"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Account Email when connected -->
+                                    <TextBlock Text="{Binding GoogleConnectedEmail, StringFormat='Email: {0}'}"
+                                               Foreground="#4285F4"
+                                               FontSize="10.5"
+                                               FontWeight="Medium"
+                                               Margin="0,3,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsGoogleConnected}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <TextBlock Text="Kirim jadwal baru secara instan ke HP/Tablet &amp; sinkronkan event cloud."
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+
+                                <!-- Connect / Disconnect Buttons -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <!-- Connect Button (visible when not connected) -->
+                                    <Button Command="{Binding ConnectGoogleCommand}"
+                                            Background="#4285F4"
+                                            Foreground="#FFFFFF"
+                                            BorderThickness="0"
+                                            Padding="10,5"
+                                            Cursor="Hand"
+                                            Margin="4,0,0,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsGoogleConnected}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="🔑 " FontSize="10"/>
+                                                        <TextBlock Text="Hubungkan Google" Foreground="#FFFFFF" FontSize="10.5" FontWeight="SemiBold"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <!-- Disconnect Button (visible when connected) -->
+                                    <Button Command="{Binding DisconnectGoogleCommand}"
+                                            Background="#2A2A33"
+                                            Foreground="#FF453A"
+                                            BorderThickness="0"
+                                            Padding="10,5"
+                                            Cursor="Hand"
+                                            Margin="4,0,0,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsGoogleConnected}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <TextBlock Text="Putuskan Akun" Foreground="#FF453A" FontSize="10.5" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <!-- Sync Now Button (visible when connected) -->
+                                    <Button Command="{Binding SyncGoogleCalendarCommand}"
+                                            Background="#24242D"
+                                            Foreground="#FFFFFF"
+                                            BorderThickness="0"
+                                            Padding="10,5"
+                                            Cursor="Hand"
+                                            Margin="6,0,0,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsGoogleConnected}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <TextBlock Text="🔄 Sync" Foreground="#DDDDDF" FontSize="10.5" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Auto-Push Option -->
+                            <CheckBox IsChecked="{Binding AutoPushNewEventsToGoogle}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}"
+                                      Margin="0,4,0,4">
+                                <StackPanel>
+                                    <TextBlock Text="⚡ Otomatis Kirim Jadwal Baru ke Google Calendar"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Setiap jadwal yang Anda tambahkan di Dynamic Island langsung di-push ke cloud."
+                                               Foreground="#888892"
+                                               FontSize="9.5"
+                                               Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <!-- Live Auth Status Message -->
+                            <TextBlock Text="{Binding GoogleAuthStatusText}"
+                                       Foreground="#A0A0B0"
+                                       FontSize="10"
+                                       Margin="0,4,0,4"
+                                       TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <!-- Expandable Custom OAuth Credentials -->
+                            <Border Margin="0,6,0,0" Background="#141418" CornerRadius="8" Padding="10,8">
+                                <StackPanel>
+                                    <Button Command="{Binding ToggleCustomGoogleCredentialsCommand}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="0"
+                                            Cursor="Hand"
+                                            HorizontalAlignment="Left">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="⚙️ Pengaturan Kredensial OAuth (Client ID &amp; Secret)" Foreground="#0A84FF" FontSize="10.5" FontWeight="SemiBold"/>
+                                                    <TextBlock Text=" ▾" Foreground="#0A84FF" FontSize="10"/>
+                                                </StackPanel>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <!-- Collapsible inputs -->
+                                    <StackPanel Margin="0,8,0,0">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ShowCustomGoogleCredentials}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+
+                                        <TextBlock Text="Google OAuth Client ID:" Foreground="#A0A0B0" FontSize="10" Margin="0,0,0,2"/>
+                                        <TextBox Text="{Binding GoogleClientId, UpdateSourceTrigger=PropertyChanged}"
+                                                 Background="#0D0D10"
+                                                 BorderBrush="#282832"
+                                                 BorderThickness="1"
+                                                 Foreground="#FFFFFF"
+                                                 CaretBrush="#0A84FF"
+                                                 FontSize="10.5"
+                                                 Padding="6,4"
+                                                 Margin="0,0,0,6"/>
+
+                                        <TextBlock Text="Google OAuth Client Secret (Opsional):" Foreground="#A0A0B0" FontSize="10" Margin="0,0,0,2"/>
+                                        <TextBox Text="{Binding GoogleClientSecret, UpdateSourceTrigger=PropertyChanged}"
+                                                 Background="#0D0D10"
+                                                 BorderBrush="#282832"
+                                                 BorderThickness="1"
+                                                 Foreground="#FFFFFF"
+                                                 CaretBrush="#0A84FF"
+                                                 FontSize="10.5"
+                                                 Padding="6,4"
+                                                 Margin="0,0,0,6"/>
+
+                                        <TextBlock Text="💡 Buat OAuth 2.0 Client ID (Tipe: Desktop Application) gratis di console.cloud.google.com, lalu tempelkan Client ID di atas."
+                                                   Foreground="#777785"
+                                                   FontSize="9"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Section: Cloud Calendar Sync (Milestone 2.6 Fase 2) -->
                     <TextBlock Text="SINKRONISASI KALENDER CLOUD (ICAL / WEBCAL)"
                                Foreground="#888892"
@@ -560,16 +1015,17 @@
                                      Padding="8,6"/>
 
                             <CheckBox IsChecked="{Binding AutoSyncCalendarOnStartup}"
-                                      Margin="0,10,0,4"
-                                      Cursor="Hand">
-                                <StackPanel Margin="6,-1,0,0">
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}"
+                                      Margin="0,8,0,4">
+                                <StackPanel>
                                     <TextBlock Text="⚡ Sinkronisasi Otomatis saat Aplikasi Berjalan"
-                                               Foreground="#DDDDDF"
+                                               Foreground="#FFFFFF"
                                                FontSize="11"
-                                               FontWeight="Medium"/>
+                                               FontWeight="SemiBold"/>
                                     <TextBlock Text="Otomatis memperbarui agenda cloud tiap kali Dynamic Island dibuka."
                                                Foreground="#888892"
-                                               FontSize="9.5"/>
+                                               FontSize="9.5"
+                                               Margin="0,1,0,0"/>
                                 </StackPanel>
                             </CheckBox>
 
@@ -637,13 +1093,14 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <CheckBox IsChecked="{Binding IsNotificationBannerEnabled}" Cursor="Hand">
-                                    <StackPanel Margin="6,-1,0,0">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <CheckBox IsChecked="{Binding IsNotificationBannerEnabled}"
+                                          Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                    <StackPanel>
                                         <TextBlock Text="🔔 Aktifkan Banner Notifikasi Windows"
-                                                   Foreground="#DDDDDF"
+                                                   Foreground="#FFFFFF"
                                                    FontSize="11.5"
-                                                   FontWeight="Medium"/>
+                                                   FontWeight="SemiBold"/>
                                         <TextBlock Text="Morphing island animasi saat menerima pesan WhatsApp, Discord, Telegram, dll."
                                                    Foreground="#888892"
                                                    FontSize="10"
@@ -825,12 +1282,13 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <CheckBox Grid.Column="0"
-                                              IsChecked="{Binding UseSystemFont}"
-                                              VerticalAlignment="Center"
-                                              Margin="0,0,10,0">
-                                        <TextBlock Text="Pilih Font Lain dari Sistem:" Foreground="#CCCCCC" FontSize="11" FontWeight="Medium"/>
-                                    </CheckBox>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <CheckBox IsChecked="{Binding UseSystemFont}"
+                                                  Style="{StaticResource ModernToggleSwitchStyle}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,8,0"/>
+                                        <TextBlock Text="Pilih Font Lain dari Sistem:" Foreground="#CCCCCC" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                     <ComboBox Grid.Column="1"
                                               ItemsSource="{Binding AvailableSystemFonts}"
                                               SelectedItem="{Binding SelectedSystemFont}"
@@ -1090,4 +1548,5 @@
             </Border>
         </Grid>
     </Border>
+</Grid>
 </Window>

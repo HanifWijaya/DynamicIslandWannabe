@@ -29,6 +29,11 @@
             <Visibility x:Key="IslandGlassSheenVisibility">Collapsed</Visibility>
             <Visibility x:Key="IslandGlassFrostVisibility">Collapsed</Visibility>
             <SolidColorBrush x:Key="IslandGlassFrostBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="IslandCardBackgroundBrush" Color="#18FFFFFF"/>
+            <SolidColorBrush x:Key="IslandCardBorderBrush" Color="#20FFFFFF"/>
+            <SolidColorBrush x:Key="IslandDockBackgroundBrush" Color="#60101014"/>
+            <SolidColorBrush x:Key="IslandTileBackgroundBrush" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="IslandTileHoverBackgroundBrush" Color="#2AFFFFFF"/>
 
             <!-- Global Font Family: Coolvetica (Embedded with relaxed tracking + System Fallbacks) -->
             <FontFamily x:Key="AppFontFamily">pack://application:,,,/DynamicIsland;component/Resources/Fonts/#Coolvetica, pack://application:,,,/Resources/Fonts/#Coolvetica, ./Resources/Fonts/#Coolvetica, Coolvetica, Segoe UI</FontFamily>

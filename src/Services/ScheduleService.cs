@@ -57,8 +57,14 @@ namespace DynamicIsland.Services
         public event EventHandler<ScheduleItem>? EventReminderTriggered;
         public event EventHandler? SyncStatusChanged;
 
-        public ScheduleService(string? customPath = null)
+        public IGoogleCalendarApiService? GoogleApiService { get; set; }
+        public ISettingsService? SettingsService { get; set; }
+
+        public ScheduleService(string? customPath = null, ISettingsService? settingsService = null, IGoogleCalendarApiService? googleApiService = null)
         {
+            SettingsService = settingsService;
+            GoogleApiService = googleApiService;
+
             if (!string.IsNullOrWhiteSpace(customPath))
             {
                 _scheduleFilePath = customPath;
@@ -106,6 +112,11 @@ namespace DynamicIsland.Services
             };
             _periodicSyncTimer.Tick += async (_, _) =>
             {
+                if (GoogleApiService != null && SettingsService?.Settings?.IsGoogleCalendarEnabled == true)
+                {
+                    await SyncGoogleCalendarAsync();
+                }
+
                 string url = _feedUrlProvider?.Invoke() ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(url))
                 {
@@ -220,13 +231,43 @@ namespace DynamicIsland.Services
                 Save();
                 ItemsChanged?.Invoke(this, EventArgs.Empty);
             });
+
+            // Asynchronously push to Google Calendar if enabled
+            if (GoogleApiService != null &&
+                SettingsService?.Settings?.IsGoogleCalendarEnabled == true &&
+                SettingsService?.Settings?.AutoPushNewEventsToGoogle == true &&
+                !item.IsExternal &&
+                string.IsNullOrEmpty(item.GoogleEventId))
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        string? googleId = await GoogleApiService.PushEventAsync(item);
+                        if (!string.IsNullOrEmpty(googleId))
+                        {
+                            RunOnUI(() =>
+                            {
+                                item.GoogleEventId = googleId;
+                                item.IsSyncedToGoogle = true;
+                                Save();
+                            });
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[ScheduleService] Background Google push error: {ex.Message}");
+                    }
+                });
+            }
         }
 
         public void RemoveItem(string id)
         {
+            ScheduleItem? existing = null;
             RunOnUI(() =>
             {
-                var existing = Items.FirstOrDefault(i => i.Id == id);
+                existing = Items.FirstOrDefault(i => i.Id == id);
                 if (existing != null)
                 {
                     Items.Remove(existing);
@@ -235,6 +276,19 @@ namespace DynamicIsland.Services
                     ItemsChanged?.Invoke(this, EventArgs.Empty);
                 }
             });
+
+            if (existing != null && !string.IsNullOrEmpty(existing.GoogleEventId) && GoogleApiService != null)
+            {
+                string googleId = existing.GoogleEventId;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await GoogleApiService.DeleteEventAsync(googleId);
+                    }
+                    catch { }
+                });
+            }
         }
 
         public void ToggleComplete(string id)
@@ -267,11 +321,99 @@ namespace DynamicIsland.Services
                     existing.ColorHex = item.ColorHex;
                     existing.IsCompleted = item.IsCompleted;
                     existing.Location = item.Location;
+                    existing.GoogleEventId = item.GoogleEventId;
+                    existing.IsSyncedToGoogle = item.IsSyncedToGoogle;
                     RefreshTodayItems();
                     Save();
                     ItemsChanged?.Invoke(this, EventArgs.Empty);
                 }
             });
+
+            if (!string.IsNullOrEmpty(item.GoogleEventId) && GoogleApiService != null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await GoogleApiService.UpdateEventAsync(item);
+                    }
+                    catch { }
+                });
+            }
+        }
+
+        public async Task<bool> SyncGoogleCalendarAsync()
+        {
+            if (GoogleApiService == null || SettingsService?.Settings?.IsGoogleCalendarEnabled != true)
+            {
+                return false;
+            }
+
+            IsSyncing = true;
+            LastSyncStatus = "Menyinkronkan Google Calendar...";
+            SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+
+            try
+            {
+                var today = DateTime.Today;
+                var events = await GoogleApiService.FetchUpcomingEventsAsync(today.AddDays(-7), today.AddDays(30));
+
+                RunOnUI(() =>
+                {
+                    var completedIds = new HashSet<string>(
+                        Items.Where(i => i.IsCompleted && (!string.IsNullOrEmpty(i.GoogleEventId) || !string.IsNullOrEmpty(i.Uid)))
+                             .Select(i => !string.IsNullOrEmpty(i.GoogleEventId) ? i.GoogleEventId! : i.Uid));
+
+                    // Remove existing external Google items to refresh
+                    var toRemove = Items.Where(i => i.CloudSource == "Google Calendar" || (!string.IsNullOrEmpty(i.GoogleEventId) && i.IsExternal)).ToList();
+                    foreach (var r in toRemove)
+                    {
+                        Items.Remove(r);
+                    }
+
+                    foreach (var item in events)
+                    {
+                        // Deduplication: if an item with this GoogleEventId was created locally and pushed, update it
+                        var localMatch = Items.FirstOrDefault(i => !string.IsNullOrEmpty(i.GoogleEventId) && i.GoogleEventId == item.GoogleEventId);
+                        if (localMatch != null)
+                        {
+                            localMatch.Title = item.Title;
+                            localMatch.StartTime = item.StartTime;
+                            localMatch.EndTime = item.EndTime;
+                            localMatch.Location = item.Location;
+                            localMatch.IsSyncedToGoogle = true;
+                            continue;
+                        }
+
+                        if ((!string.IsNullOrEmpty(item.GoogleEventId) && completedIds.Contains(item.GoogleEventId)) ||
+                            (!string.IsNullOrEmpty(item.Uid) && completedIds.Contains(item.Uid)))
+                        {
+                            item.IsCompleted = true;
+                        }
+
+                        Items.Add(item);
+                    }
+
+                    RefreshTodayItems();
+                    Save();
+                    ItemsChanged?.Invoke(this, EventArgs.Empty);
+                });
+
+                LastSyncTime = DateTime.Now;
+                string syncTime = ScheduleItem.Use24HourFormat ? $"{LastSyncTime:HH:mm}" : $"{LastSyncTime:h:mm tt}";
+                LastSyncStatus = $"Google Calendar tersinkron! ({syncTime})";
+                IsSyncing = false;
+                SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ScheduleService] SyncGoogleCalendar error: {ex.Message}");
+                LastSyncStatus = $"Gagal sync Google Calendar: {ex.Message}";
+                IsSyncing = false;
+                SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                return false;
+            }
         }
 
         public void ClearCompleted()
@@ -428,7 +570,8 @@ namespace DynamicIsland.Services
                 });
 
                 LastSyncTime = DateTime.Now;
-                LastSyncStatus = $"Berhasil! {parsedEvents.Count} event dimuat ({LastSyncTime:HH:mm})";
+                string syncTime = ScheduleItem.Use24HourFormat ? $"{LastSyncTime:HH:mm}" : $"{LastSyncTime:h:mm tt}";
+                LastSyncStatus = $"Berhasil! {parsedEvents.Count} event dimuat ({syncTime})";
                 IsSyncing = false;
                 SyncStatusChanged?.Invoke(this, EventArgs.Empty);
                 return true;

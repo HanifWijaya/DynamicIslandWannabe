@@ -29,6 +29,9 @@ namespace DynamicIsland.Services
         void SnoozeItem(string id, int minutes = 5);
         void Load();
         void Save();
+        ISettingsService? SettingsService { get; set; }
+        IGoogleCalendarApiService? GoogleApiService { get; set; }
+        Task<bool> SyncGoogleCalendarAsync();
         Task<bool> SyncICalFeedAsync(string feedUrl);
         void StartPeriodicSync(int intervalMinutes, Func<string> getFeedUrl);
         void StopPeriodicSync();

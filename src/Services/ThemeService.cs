@@ -35,6 +35,11 @@ namespace DynamicIsland.Services
                     app.Resources["IslandGlassSheenVisibility"] = Visibility.Collapsed;
                     app.Resources["IslandGlassFrostVisibility"] = Visibility.Collapsed;
                     app.Resources["IslandGlassFrostBrush"] = Brushes.Transparent;
+                    app.Resources["IslandCardBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x12, 0x00, 0x00, 0x00));
+                    app.Resources["IslandCardBorderBrush"] = new SolidColorBrush(Color.FromArgb(0x1A, 0x00, 0x00, 0x00));
+                    app.Resources["IslandDockBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0xD0, 0xEA, 0xEA, 0xF0));
+                    app.Resources["IslandTileBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x0E, 0x00, 0x00, 0x00));
+                    app.Resources["IslandTileHoverBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x1C, 0x00, 0x00, 0x00));
                     break;
 
                 case ThemePreset.FrostedGlass:
@@ -84,6 +89,11 @@ namespace DynamicIsland.Services
                     app.Resources["IslandGlassOverlayVisibility"] = Visibility.Visible;
                     app.Resources["IslandGlassSheenVisibility"] = Visibility.Visible;
                     app.Resources["IslandGlassFrostVisibility"] = Visibility.Visible;
+                    app.Resources["IslandCardBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+                    app.Resources["IslandCardBorderBrush"] = new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+                    app.Resources["IslandDockBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x60, 0x10, 0x10, 0x14));
+                    app.Resources["IslandTileBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+                    app.Resources["IslandTileHoverBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
                     break;
 
                 case ThemePreset.PureGlass:
@@ -131,6 +141,11 @@ namespace DynamicIsland.Services
                     app.Resources["IslandGlassOverlayVisibility"] = Visibility.Visible;
                     app.Resources["IslandGlassSheenVisibility"] = Visibility.Visible;
                     app.Resources["IslandGlassFrostVisibility"] = Visibility.Visible;
+                    app.Resources["IslandCardBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x14, 0x00, 0x00, 0x00));
+                    app.Resources["IslandCardBorderBrush"] = new SolidColorBrush(Color.FromArgb(0x1C, 0x00, 0x00, 0x00));
+                    app.Resources["IslandDockBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0xD0, 0xDE, 0xE2, 0xEA));
+                    app.Resources["IslandTileBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x10, 0x00, 0x00, 0x00));
+                    app.Resources["IslandTileHoverBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x20, 0x00, 0x00, 0x00));
                     break;
 
                 case ThemePreset.DarkObsidian:
@@ -149,6 +164,11 @@ namespace DynamicIsland.Services
                     app.Resources["IslandGlassSheenVisibility"] = Visibility.Collapsed;
                     app.Resources["IslandGlassFrostVisibility"] = Visibility.Collapsed;
                     app.Resources["IslandGlassFrostBrush"] = Brushes.Transparent;
+                    app.Resources["IslandCardBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+                    app.Resources["IslandCardBorderBrush"] = new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+                    app.Resources["IslandDockBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x60, 0x10, 0x10, 0x14));
+                    app.Resources["IslandTileBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+                    app.Resources["IslandTileHoverBackgroundBrush"] = new SolidColorBrush(Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
                     break;
             }
 

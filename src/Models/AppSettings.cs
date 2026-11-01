@@ -63,5 +63,15 @@ namespace DynamicIsland.Models
         public int CalendarSyncIntervalMinutes { get; set; } = 30;
 
         public bool AutoSyncCalendarOnStartup { get; set; } = true;
+
+        // Google Calendar Two-Way Sync (OAuth 2.0 REST API v3)
+        public bool IsGoogleCalendarEnabled { get; set; } = false;
+        public string GoogleClientId { get; set; } = string.Empty;
+        public string GoogleClientSecret { get; set; } = string.Empty;
+        public string GoogleRefreshTokenEncrypted { get; set; } = string.Empty;
+        public string GoogleConnectedEmail { get; set; } = string.Empty;
+        public string GoogleCalendarId { get; set; } = "primary";
+        public int GoogleCalendarSyncIntervalMinutes { get; set; } = 15;
+        public bool AutoPushNewEventsToGoogle { get; set; } = true;
     }
 }

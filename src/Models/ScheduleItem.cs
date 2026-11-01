@@ -25,6 +25,8 @@ namespace DynamicIsland.Models
         private string _location = string.Empty;
         private string _cloudSource = string.Empty;
         private string _uid = string.Empty;
+        private string? _googleEventId;
+        private bool _isSyncedToGoogle;
 
         public string Id
         {
@@ -194,18 +196,52 @@ namespace DynamicIsland.Models
             set => SetProperty(ref _uid, value);
         }
 
+        public string? GoogleEventId
+        {
+            get => _googleEventId;
+            set
+            {
+                if (SetProperty(ref _googleEventId, value))
+                {
+                    OnPropertyChanged(nameof(HasGoogleSync));
+                }
+            }
+        }
+
+        public bool IsSyncedToGoogle
+        {
+            get => _isSyncedToGoogle;
+            set
+            {
+                if (SetProperty(ref _isSyncedToGoogle, value))
+                {
+                    OnPropertyChanged(nameof(HasGoogleSync));
+                }
+            }
+        }
+
+        public bool HasGoogleSync => !string.IsNullOrEmpty(_googleEventId) || _isSyncedToGoogle;
+
         public bool IsReadOnly => IsExternal;
+
+        public static bool Use24HourFormat { get; set; } = true;
 
         public string FormattedTimeRange
         {
             get
             {
+                string format = Use24HourFormat ? "HH:mm" : "h:mm tt";
                 if (EndTime.HasValue)
                 {
-                    return $"{StartTime:HH:mm} - {EndTime.Value:HH:mm}";
+                    return $"{StartTime.ToString(format)} - {EndTime.Value.ToString(format)}";
                 }
-                return StartTime.ToString("HH:mm");
+                return StartTime.ToString(format);
             }
+        }
+
+        public void RefreshTimeFormat()
+        {
+            OnPropertyChanged(nameof(FormattedTimeRange));
         }
 
         public bool IsToday => StartTime.Date == DateTime.Today;

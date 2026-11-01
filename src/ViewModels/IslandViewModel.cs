@@ -44,12 +44,19 @@ namespace DynamicIsland.ViewModels
         private readonly IFileTrayService _fileTrayService;
         private readonly IScheduleService _scheduleService;
         private readonly AudioEndpointService _audioService;
+        private readonly IGoogleCalendarAuthService _googleAuthService;
+        private readonly IGoogleCalendarApiService _googleApiService;
 
         private ScheduleFilterType _activeScheduleFilter = ScheduleFilterType.All;
         private readonly ObservableCollection<ScheduleItem> _filteredTodayScheduleItems = new();
 
+        private DateTime _selectedCalendarDate = DateTime.Today;
+        private DateTime _displayMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        private readonly ObservableCollection<CalendarDayModel> _calendarDays = new();
+        private readonly ObservableCollection<ScheduleItem> _selectedDateItems = new();
+
         private string _newEventTitle = string.Empty;
-        private string _newEventTimeString = DateTime.Now.AddHours(1).ToString("HH:00");
+        private string _newEventTimeString = string.Empty;
         private string _newEventCategory = "General";
 
         private int _volumePercent = 50;
@@ -206,13 +213,13 @@ namespace DynamicIsland.ViewModels
                 if (_isSeeking && CurrentTrack != null && CurrentTrack.Duration.TotalSeconds > 0)
                 {
                     double scrubbedSeconds = CurrentTrack.Duration.TotalSeconds * (_seekProgress / 100.0);
-                    return FormatTime(TimeSpan.FromSeconds(scrubbedSeconds));
+                    return FormatMediaTime(TimeSpan.FromSeconds(scrubbedSeconds));
                 }
-                return FormatTime(CurrentTrack?.Position ?? TimeSpan.Zero);
+                return FormatMediaTime(CurrentTrack?.Position ?? TimeSpan.Zero);
             }
         }
 
-        public string FormattedDuration => FormatTime(CurrentTrack?.Duration ?? TimeSpan.Zero);
+        public string FormattedDuration => FormatMediaTime(CurrentTrack?.Duration ?? TimeSpan.Zero);
 
         public double ProgressPercentage
         {
@@ -359,6 +366,11 @@ namespace DynamicIsland.ViewModels
         public ICommand StartFocusForScheduleCommand { get; }
         public ICommand SnoozeScheduleItemCommand { get; }
         public ICommand OpenNotificationActionCommand { get; }
+        public ICommand SelectCalendarDayCommand { get; }
+        public ICommand PrevMonthCommand { get; }
+        public ICommand NextMonthCommand { get; }
+        public ICommand TodayCalendarCommand { get; }
+        public ICommand AdjustNewEventTimeCommand { get; }
         public ICommand ToggleMuteCommand { get; }
         public ICommand ToggleLockExpandCommand { get; }
 
@@ -465,6 +477,11 @@ namespace DynamicIsland.ViewModels
 
         public bool IsNotificationActive => ActiveNotification != null && (_settingsService?.Settings?.IsNotificationBannerEnabled ?? true);
 
+        public void DismissNotification()
+        {
+            ActiveNotification = null;
+        }
+
         public IdleWidgetType CurrentIdleWidget => _settingsService?.Settings?.IdleWidget ?? IdleWidgetType.DigitalClock;
         public bool IsIdleWidgetClock => CurrentIdleWidget == IdleWidgetType.DigitalClock;
         public bool IsIdleWidgetSystem => CurrentIdleWidget == IdleWidgetType.SystemPerformance;
@@ -485,7 +502,7 @@ namespace DynamicIsland.ViewModels
             IdleWidgetType.CalendarDate => _scheduleService.CurrentOngoingItem != null
                 ? $"🔴 {_scheduleService.CurrentOngoingItem.Title}"
                 : (_scheduleService.NextUpcomingItem != null 
-                    ? $"📅 {_scheduleService.NextUpcomingItem.StartTime:HH:mm}" 
+                    ? $"📅 {FormatScheduleTime(_scheduleService.NextUpcomingItem.StartTime)}" 
                     : DateTime.Now.ToString("dd MMM")),
             _ => IdleTimeText
         };
@@ -632,12 +649,14 @@ namespace DynamicIsland.ViewModels
             }
         }
 
-        public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray;
-        public bool IsIdleViewModeActive => _currentViewMode == ActiveViewMode.Idle;
-        public bool IsFileTrayActive => _currentViewMode == ActiveViewMode.FileTray;
-        public bool IsScheduleActive => _currentViewMode == ActiveViewMode.Schedule;
+        public bool IsLauncherTrayActive => _currentViewMode == ActiveViewMode.LauncherTray || (_currentViewMode == ActiveViewMode.Auto && _currentState == IslandState.LauncherTray);
+        public bool IsIdleViewModeActive => _currentViewMode == ActiveViewMode.Idle || (_currentViewMode == ActiveViewMode.Auto && _currentState == IslandState.Idle);
+        public bool IsFileTrayActive => _currentViewMode == ActiveViewMode.FileTray || (_currentViewMode == ActiveViewMode.Auto && _currentState == IslandState.FileTray);
+        public bool IsScheduleActive => _currentViewMode == ActiveViewMode.Schedule || (_currentViewMode == ActiveViewMode.Auto && _currentState == IslandState.Schedule);
 
         public IScheduleService ScheduleService => _scheduleService;
+        public IGoogleCalendarAuthService GoogleAuthService => _googleAuthService;
+        public IGoogleCalendarApiService GoogleApiService => _googleApiService;
         public ObservableCollection<ScheduleItem> TodayScheduleItems => _scheduleService.TodayItems;
         public ObservableCollection<ScheduleItem> FilteredTodayScheduleItems => _filteredTodayScheduleItems;
         public bool HasTodayScheduleItems => _scheduleService.TodayItems.Count > 0;
@@ -658,6 +677,8 @@ namespace DynamicIsland.ViewModels
                 if (SetProperty(ref _activeScheduleFilter, value))
                 {
                     ApplyScheduleFilter();
+            RefreshSelectedDateItems();
+            RebuildCalendarGrid();
                     OnPropertyChanged(nameof(IsFilterAll));
                     OnPropertyChanged(nameof(IsFilterEvents));
                     OnPropertyChanged(nameof(IsFilterTasks));
@@ -708,10 +729,148 @@ namespace DynamicIsland.ViewModels
             });
         }
 
+        public DateTime SelectedCalendarDate
+        {
+            get => _selectedCalendarDate;
+            set
+            {
+                if (SetProperty(ref _selectedCalendarDate, value))
+                {
+                    OnPropertyChanged(nameof(SelectedDayName));
+                    OnPropertyChanged(nameof(SelectedDayNumber));
+                    OnPropertyChanged(nameof(SelectedDateFormatted));
+                    RefreshSelectedDateItems();
+                    UpdateCalendarSelection();
+                }
+            }
+        }
+
+        public DateTime DisplayMonth
+        {
+            get => _displayMonth;
+            set
+            {
+                if (SetProperty(ref _displayMonth, value))
+                {
+                    OnPropertyChanged(nameof(DisplayMonthName));
+                    OnPropertyChanged(nameof(DisplayYear));
+                    RebuildCalendarGrid();
+                }
+            }
+        }
+
+        public string SelectedDayName => SelectedCalendarDate.ToString("dddd", CultureInfo.CurrentCulture).ToUpperInvariant();
+        public string SelectedDayNumber => SelectedCalendarDate.Day.ToString();
+        public string SelectedDateFormatted => SelectedCalendarDate.ToString("dd MMMM yyyy", CultureInfo.CurrentCulture);
+        public string DisplayMonthName => DisplayMonth.ToString("MMMM", CultureInfo.CurrentCulture).ToUpperInvariant();
+        public string DisplayYear => DisplayMonth.Year.ToString();
+
+        public ObservableCollection<CalendarDayModel> CalendarDays => _calendarDays;
+        public ObservableCollection<ScheduleItem> SelectedDateItems => _selectedDateItems;
+        public bool HasSelectedDateItems => _selectedDateItems.Count > 0;
+        public int SelectedDateItemsCount => _selectedDateItems.Count;
+
+        public void RebuildCalendarGrid()
+        {
+            RunOnUIThread(() =>
+            {
+                _calendarDays.Clear();
+                var firstDayOfMonth = new DateTime(DisplayMonth.Year, DisplayMonth.Month, 1);
+                int dayOffset = ((int)firstDayOfMonth.DayOfWeek + 6) % 7;
+                var startDate = firstDayOfMonth.AddDays(-dayOffset);
+
+                int totalCells = (dayOffset + DateTime.DaysInMonth(DisplayMonth.Year, DisplayMonth.Month) > 35) ? 42 : 35;
+
+                for (int i = 0; i < totalCells; i++)
+                {
+                    var date = startDate.AddDays(i);
+                    bool isCurrentMonth = date.Month == DisplayMonth.Month;
+                    bool hasEvents = _scheduleService.Items.Any(item => item.StartTime.Date == date.Date);
+                    bool isSelected = date.Date == SelectedCalendarDate.Date;
+
+                    var dayModel = new CalendarDayModel
+                    {
+                        Date = date,
+                        IsCurrentMonth = isCurrentMonth,
+                        IsSelected = isSelected,
+                        HasEvents = hasEvents,
+                        SelectCommand = SelectCalendarDayCommand
+                    };
+                    _calendarDays.Add(dayModel);
+                }
+                OnPropertyChanged(nameof(CalendarDays));
+            });
+        }
+
+        public void UpdateCalendarSelection()
+        {
+            foreach (var day in _calendarDays)
+            {
+                day.IsSelected = day.Date.Date == SelectedCalendarDate.Date;
+            }
+        }
+
+        public void RefreshSelectedDateItems()
+        {
+            RunOnUIThread(() =>
+            {
+                _selectedDateItems.Clear();
+                var list = _scheduleService.Items
+                    .Where(i => i.StartTime.Date == SelectedCalendarDate.Date)
+                    .OrderBy(i => i.StartTime)
+                    .ToList();
+
+                foreach (var item in list)
+                {
+                    _selectedDateItems.Add(item);
+                }
+                OnPropertyChanged(nameof(SelectedDateItems));
+                OnPropertyChanged(nameof(HasSelectedDateItems));
+                OnPropertyChanged(nameof(SelectedDateItemsCount));
+            });
+        }
+
         public string NewEventTitle
         {
             get => _newEventTitle;
             set => SetProperty(ref _newEventTitle, value);
+        }
+
+        public bool Is24HourClock => _settingsService?.Settings?.Use24HourClock ?? true;
+        public string PresetMorningHeader => Is24HourClock ? "🕒 Pagi (09:00)" : "🕒 Pagi (9:00 AM)";
+        public string PresetAfternoonHeader => Is24HourClock ? "🕒 Siang (13:00)" : "🕒 Siang (1:00 PM)";
+        public string PresetEveningHeader => Is24HourClock ? "🕒 Sore (16:00)" : "🕒 Sore (4:00 PM)";
+        public string PresetNightHeader => Is24HourClock ? "🕒 Malam (19:00)" : "🕒 Malam (7:00 PM)";
+
+        public string FormatScheduleTime(DateTime dt)
+        {
+            return Is24HourClock ? dt.ToString("HH:mm") : dt.ToString("h:mm tt");
+        }
+
+        public string FormatScheduleTime(TimeSpan ts)
+        {
+            var dt = DateTime.Today.Add(ts);
+            return FormatScheduleTime(dt);
+        }
+
+        public static bool TryParseTime(string input, out TimeSpan timeSpan)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                timeSpan = TimeSpan.Zero;
+                return false;
+            }
+            if (TimeSpan.TryParse(input.Trim(), out timeSpan))
+            {
+                return true;
+            }
+            if (DateTime.TryParse(input.Trim(), out var dt))
+            {
+                timeSpan = dt.TimeOfDay;
+                return true;
+            }
+            timeSpan = TimeSpan.Zero;
+            return false;
         }
 
         public string NewEventTimeString
@@ -834,7 +993,9 @@ namespace DynamicIsland.ViewModels
             IWindowsNotificationService? notificationService = null,
             AudioEndpointService? audioService = null,
             IFileTrayService? fileTrayService = null,
-            IScheduleService? scheduleService = null)
+            IScheduleService? scheduleService = null,
+            IGoogleCalendarAuthService? googleAuthService = null,
+            IGoogleCalendarApiService? googleApiService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
@@ -847,11 +1008,19 @@ namespace DynamicIsland.ViewModels
             _fileTrayService = fileTrayService ?? new FileTrayService();
             _scheduleService = scheduleService ?? new ScheduleService();
 
+            _googleAuthService = googleAuthService ?? new GoogleCalendarAuthService(_settingsService);
+            _googleApiService = googleApiService ?? new GoogleCalendarApiService(_googleAuthService, _settingsService);
+
+            _scheduleService.SettingsService = _settingsService;
+            _scheduleService.GoogleApiService = _googleApiService;
+
             ApplyScheduleFilter();
 
             _scheduleService.ItemsChanged += (_, _) => RunOnUIThread(() =>
             {
                 ApplyScheduleFilter();
+                RefreshSelectedDateItems();
+                RebuildCalendarGrid();
                 OnPropertyChanged(nameof(TodayScheduleItems));
                 OnPropertyChanged(nameof(FilteredTodayScheduleItems));
                 OnPropertyChanged(nameof(HasTodayScheduleItems));
@@ -876,9 +1045,13 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(ScheduleSyncStatusText));
             });
 
+            ScheduleItem.Use24HourFormat = _settingsService.Settings.Use24HourClock;
+            NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
+
             // Start periodic calendar sync if interval is set
+            int syncInterval = _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30;
             _scheduleService.StartPeriodicSync(
-                _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30,
+                syncInterval,
                 () => _settingsService.Settings.ICalFeedUrl);
 
             // Automatically sync cloud calendar on startup if configured
@@ -887,13 +1060,26 @@ namespace DynamicIsland.ViewModels
                 _ = Task.Run(async () =>
                 {
                     await Task.Delay(2500);
-                    await _scheduleService.SyncICalFeedAsync(_settingsService.Settings.ICalFeedUrl);
+                    string icalUrl = _settingsService.Settings.ICalFeedUrl;
+                    if (!string.IsNullOrWhiteSpace(icalUrl))
+                    {
+                        await _scheduleService.SyncICalFeedAsync(icalUrl);
+                    }
+                });
+            }
+
+            if (_settingsService.Settings.IsGoogleCalendarEnabled)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(1800);
+                    await _scheduleService.SyncGoogleCalendarAsync();
                 });
             }
 
             _scheduleService.EventReminderTriggered += (s, item) => RunOnUIThread(() =>
             {
-                if (!(_settingsService?.Settings?.IsNotificationBannerEnabled ?? true)) return;
+                if (!_settingsService.Settings.IsNotificationBannerEnabled) return;
                 var notif = new WindowsNotification
                 {
                     AppName = "Calendar",
@@ -962,19 +1148,35 @@ namespace DynamicIsland.ViewModels
             {
                 UpdateIdleClock();
                 UpdateIdleWidgetServices();
+                ScheduleItem.Use24HourFormat = _settingsService?.Settings?.Use24HourClock ?? true;
+                foreach (var item in _scheduleService.Items)
+                {
+                    item.RefreshTimeFormat();
+                }
+                NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
+                RefreshSelectedDateItems();
+                OnPropertyChanged(nameof(Is24HourClock));
+                OnPropertyChanged(nameof(PresetMorningHeader));
+                OnPropertyChanged(nameof(PresetAfternoonHeader));
+                OnPropertyChanged(nameof(PresetEveningHeader));
+                OnPropertyChanged(nameof(PresetNightHeader));
+                OnPropertyChanged(nameof(TodayScheduleItems));
+                OnPropertyChanged(nameof(SelectedDateItems));
+                OnPropertyChanged(nameof(NextUpcomingEventText));
+                OnPropertyChanged(nameof(DualCapsuleWidgetText));
                 OnPropertyChanged(nameof(IsDualActive));
                 OnPropertyChanged(nameof(CurrentIdleWidget));
                 OnPropertyChanged(nameof(IsIdleWidgetClock));
                 OnPropertyChanged(nameof(IsIdleWidgetSystem));
                 OnPropertyChanged(nameof(IsIdleWidgetWeather));
                 OnPropertyChanged(nameof(IsIdleWidgetCalendar));
-                OnPropertyChanged(nameof(DualCapsuleWidgetText));
                 OnPropertyChanged(nameof(IsExpandLocked));
                 OnPropertyChanged(nameof(LockExpandTooltip));
                 OnPropertyChanged(nameof(LockExpandIconBrush));
 
+                int periodicInterval = _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30;
                 _scheduleService.StartPeriodicSync(
-                    _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30,
+                    periodicInterval,
                     () => _settingsService.Settings.ICalFeedUrl);
             });
 
@@ -997,10 +1199,7 @@ namespace DynamicIsland.ViewModels
                 ActiveNotification = notif;
             });
 
-            DismissNotificationCommand = new RelayCommand(() =>
-            {
-                ActiveNotification = null;
-            });
+            DismissNotificationCommand = new RelayCommand(DismissNotification);
 
             TestNotificationCommand = new RelayCommand(() =>
             {
@@ -1288,13 +1487,51 @@ namespace DynamicIsland.ViewModels
             {
                 if (string.IsNullOrWhiteSpace(NewEventTitle)) return;
 
-                DateTime startTime = DateTime.Today.AddHours(DateTime.Now.Hour + 1);
-                if (TimeSpan.TryParse(NewEventTimeString, out var timeSpan))
+                DateTime startTime = SelectedCalendarDate.Date.AddHours(DateTime.Now.Hour + 1);
+                DateTime endTime = startTime.AddMinutes(45);
+
+                if (NewEventTimeString.Contains("-"))
                 {
-                    startTime = DateTime.Today.Add(timeSpan);
+                    var parts = NewEventTimeString.Split('-');
+                    if (TryParseTime(parts[0], out var tsStart))
+                    {
+                        startTime = SelectedCalendarDate.Date.Add(tsStart);
+                    }
+                    if (TryParseTime(parts[1], out var tsEnd))
+                    {
+                        endTime = SelectedCalendarDate.Date.Add(tsEnd);
+                        if (endTime <= startTime) endTime = startTime.AddMinutes(45);
+                    }
+                    else
+                    {
+                        endTime = startTime.AddMinutes(45);
+                    }
+                }
+                else if (TryParseTime(NewEventTimeString, out var timeSpan))
+                {
+                    startTime = SelectedCalendarDate.Date.Add(timeSpan);
+                    endTime = startTime.AddMinutes(45);
                 }
 
-                string color = NewEventCategory switch
+                string detectedCategory = NewEventCategory;
+                string titleLower = NewEventTitle.ToLowerInvariant();
+                if (detectedCategory == "General")
+                {
+                    if (titleLower.Contains("meet") || titleLower.Contains("zoom") || titleLower.Contains("teams") || titleLower.Contains("sync") || titleLower.Contains("call") || titleLower.Contains("standup") || titleLower.Contains("rapat") || titleLower.Contains("diskusi") || titleLower.Contains("1-on-1"))
+                    {
+                        detectedCategory = "Meeting";
+                    }
+                    else if (titleLower.Contains("fokus") || titleLower.Contains("focus") || titleLower.Contains("coding") || titleLower.Contains("deep work") || titleLower.Contains("belajar") || titleLower.Contains("study"))
+                    {
+                        detectedCategory = "Focus";
+                    }
+                    else if (titleLower.Contains("kerja") || titleLower.Contains("work") || titleLower.Contains("task") || titleLower.Contains("tugas") || titleLower.Contains("pr") || titleLower.Contains("review"))
+                    {
+                        detectedCategory = "Work";
+                    }
+                }
+
+                string color = detectedCategory switch
                 {
                     "Work" => "#0A84FF",
                     "Meeting" => "#FF9F0A",
@@ -1307,15 +1544,17 @@ namespace DynamicIsland.ViewModels
                 {
                     Title = NewEventTitle.Trim(),
                     StartTime = startTime,
-                    EndTime = startTime.AddMinutes(45),
-                    Category = NewEventCategory,
+                    EndTime = endTime,
+                    Category = detectedCategory,
                     ColorHex = color,
                     IsCompleted = false
                 };
 
                 _scheduleService.AddItem(item);
                 NewEventTitle = string.Empty;
-                NewEventTimeString = DateTime.Now.AddHours(1).ToString("HH:00");
+                NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
+                RefreshSelectedDateItems();
+                RebuildCalendarGrid();
                 OnPropertyChanged(nameof(TodayScheduleItems));
                 OnPropertyChanged(nameof(HasTodayScheduleItems));
                 OnPropertyChanged(nameof(TodayScheduleCount));
@@ -1366,20 +1605,27 @@ namespace DynamicIsland.ViewModels
 
             SyncICalCommand = new RelayCommand(async () =>
             {
+                if (_settingsService.Settings.IsGoogleCalendarEnabled)
+                {
+                    await _scheduleService.SyncGoogleCalendarAsync();
+                }
+
                 string url = _settingsService.Settings.ICalFeedUrl;
-                if (string.IsNullOrWhiteSpace(url))
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    await _scheduleService.SyncICalFeedAsync(url);
+                }
+                else if (!_settingsService.Settings.IsGoogleCalendarEnabled)
                 {
                     ActiveNotification = new WindowsNotification
                     {
                         AppName = "Calendar",
                         Title = "Sinkronisasi Kalender",
-                        Message = "URL kalender (.ics) belum diatur di Settings.",
+                        Message = "Hubungkan Google Calendar atau atur URL iCal di Settings.",
                         Timestamp = DateTime.Now
                     };
-                    return;
                 }
 
-                bool success = await _scheduleService.SyncICalFeedAsync(url);
                 OnPropertyChanged(nameof(TodayScheduleItems));
                 OnPropertyChanged(nameof(HasTodayScheduleItems));
                 OnPropertyChanged(nameof(TodayScheduleCount));
@@ -1495,6 +1741,85 @@ namespace DynamicIsland.ViewModels
                 }
             });
 
+            SelectCalendarDayCommand = new RelayCommand(param =>
+            {
+                DateTime dt = DateTime.Today;
+                if (param is CalendarDayModel day)
+                {
+                    dt = day.Date;
+                }
+                else if (param is DateTime paramDt)
+                {
+                    dt = paramDt;
+                }
+                else
+                {
+                    return;
+                }
+
+                SelectedCalendarDate = dt;
+                if (dt.Month != DisplayMonth.Month || dt.Year != DisplayMonth.Year)
+                {
+                    DisplayMonth = new DateTime(dt.Year, dt.Month, 1);
+                }
+            });
+
+            PrevMonthCommand = new RelayCommand(() =>
+            {
+                DisplayMonth = DisplayMonth.AddMonths(-1);
+            });
+
+            NextMonthCommand = new RelayCommand(() =>
+            {
+                DisplayMonth = DisplayMonth.AddMonths(1);
+            });
+
+            TodayCalendarCommand = new RelayCommand(() =>
+            {
+                SelectedCalendarDate = DateTime.Today;
+                DisplayMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            });
+
+            AdjustNewEventTimeCommand = new RelayCommand(param =>
+            {
+                int minutes = 60;
+                if (param is int m) minutes = m;
+                else if (param is string s)
+                {
+                    if (s.Contains(":") || s.Contains("AM", StringComparison.OrdinalIgnoreCase) || s.Contains("PM", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (TryParseTime(s, out var presetTs))
+                        {
+                            NewEventTimeString = FormatScheduleTime(presetTs);
+                        }
+                        else
+                        {
+                            NewEventTimeString = s;
+                        }
+                        return;
+                    }
+                    if (int.TryParse(s, out var parsedM)) minutes = parsedM;
+                }
+
+                string timeToParse = NewEventTimeString;
+                if (timeToParse.Contains("-"))
+                {
+                    timeToParse = timeToParse.Split('-')[0].Trim();
+                }
+
+                if (TryParseTime(timeToParse, out var currentTs))
+                {
+                    var newTs = currentTs.Add(TimeSpan.FromMinutes(minutes));
+                    if (newTs < TimeSpan.Zero) newTs = newTs.Add(TimeSpan.FromHours(24));
+                    else if (newTs >= TimeSpan.FromHours(24)) newTs = newTs.Subtract(TimeSpan.FromHours(24));
+                    NewEventTimeString = FormatScheduleTime(newTs);
+                }
+                else
+                {
+                    NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
+                }
+            });
+
             ToggleMuteCommand = new RelayCommand(() =>
             {
                 _audioService.ToggleMute();
@@ -1522,7 +1847,16 @@ namespace DynamicIsland.ViewModels
 
             ToggleLauncherTrayCommand = new RelayCommand(() =>
             {
-                CurrentViewMode = CurrentViewMode == ActiveViewMode.LauncherTray ? ActiveViewMode.Auto : ActiveViewMode.LauncherTray;
+                if (CurrentViewMode == ActiveViewMode.LauncherTray)
+                {
+                    CurrentViewMode = ActiveViewMode.Auto;
+                    CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
+                }
+                else
+                {
+                    CurrentViewMode = ActiveViewMode.LauncherTray;
+                    CurrentState = IslandState.LauncherTray;
+                }
             });
 
             ExpandCommand = new RelayCommand(() =>
@@ -1566,6 +1900,8 @@ namespace DynamicIsland.ViewModels
             };
             UpdateIdleClock();
             UpdateClockTimerState();
+            RebuildCalendarGrid();
+            RefreshSelectedDateItems();
         }
 
         private void UpdateIdleClock()
@@ -1852,7 +2188,7 @@ namespace DynamicIsland.ViewModels
             }
         }
 
-        private static string FormatTime(TimeSpan time)
+        private static string FormatMediaTime(TimeSpan time)
         {
             return time.Hours > 0
                 ? time.ToString(@"h\:mm\:ss")
