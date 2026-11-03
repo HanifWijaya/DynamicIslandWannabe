@@ -32,6 +32,8 @@ namespace DynamicIsland
         private readonly DispatcherTimer _memoryTrimTimer;
         private readonly DispatcherTimer _hudTimer;
         private readonly DispatcherTimer _backdropTimer;
+        private readonly DispatcherTimer _fileTrayIdleTimer;
+        private DateTime _lastFileTrayActivity = DateTime.UtcNow;
         private bool _isCapturingBackdrop;
         private SettingsWindow? _settingsWindow;
 
@@ -144,6 +146,9 @@ namespace DynamicIsland
             };
             _memoryTrimTimer.Start();
 
+            _fileTrayIdleTimer = new DispatcherTimer();
+            _fileTrayIdleTimer.Tick += FileTrayIdleTimer_Tick;
+
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
             _settingsService.SettingsChanged += (_, s) => Dispatcher.InvokeAsync(() =>
             {
@@ -153,6 +158,11 @@ namespace DynamicIsland
                 UpdateSoundWaveState();
                 UpdateDesktopBackdrop();
                 VisibilityCheckTimer_Tick(null, EventArgs.Empty);
+
+                if (_viewModel.IsFileTrayActive)
+                {
+                    ResetFileTrayIdleTimer();
+                }
 
                 if (s.IsLowMemoryMode)
                 {
@@ -233,6 +243,7 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.IsDualActive) ||
                 e.PropertyName == nameof(IslandViewModel.CurrentViewMode) ||
                 e.PropertyName == nameof(IslandViewModel.IsLauncherTrayActive) ||
+                e.PropertyName == nameof(IslandViewModel.IsFileTrayActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsPomodoroViewActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsIdleViewModeActive) ||
                 e.PropertyName == nameof(IslandViewModel.CurrentIdleWidget))
@@ -1236,6 +1247,16 @@ namespace DynamicIsland
 
             if (targetState == IslandState.FileTray)
             {
+                _lastFileTrayActivity = DateTime.UtcNow;
+                ResetFileTrayIdleTimer();
+            }
+            else
+            {
+                _fileTrayIdleTimer.Stop();
+            }
+
+            if (targetState == IslandState.FileTray)
+            {
                 FileTrayView.BeginAnimation(OpacityProperty, fadeAnim);
             }
             else if (targetState == IslandState.Schedule)
@@ -1331,7 +1352,13 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive || _viewModel.IsScheduleActive)
+            if (_viewModel.IsFileTrayActive)
+            {
+                ResetFileTrayIdleTimer();
+                return;
+            }
+
+            if (_viewModel.IsLauncherTrayActive || _viewModel.IsScheduleActive)
             {
                 return;
             }
@@ -1377,7 +1404,13 @@ namespace DynamicIsland
                 return;
             }
 
-            if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive || _viewModel.IsScheduleActive)
+            if (_viewModel.IsFileTrayActive)
+            {
+                ResetFileTrayIdleTimer();
+                return;
+            }
+
+            if (_viewModel.IsLauncherTrayActive || _viewModel.IsScheduleActive)
             {
                 return;
             }
@@ -1422,12 +1455,18 @@ namespace DynamicIsland
 
             if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
             {
-                if (_viewModel.IsLauncherTrayActive || _viewModel.IsFileTrayActive || _viewModel.IsScheduleActive)
-            {
-                return;
-            }
+                if (_viewModel.IsFileTrayActive)
+                {
+                    ResetFileTrayIdleTimer();
+                    return;
+                }
 
-            if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
+                if (_viewModel.IsLauncherTrayActive || _viewModel.IsScheduleActive)
+                {
+                    return;
+                }
+
+                if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
                 {
                     _isExpanded = false;
                     _viewModel.CollapseCommand.Execute(null);
@@ -1447,8 +1486,48 @@ namespace DynamicIsland
         {
             while (element != null)
             {
-                if (element is Button || element is Slider || element is TextBox || element is System.Windows.Controls.Primitives.Thumb)
+                if (element is Button ||
+                    element is Slider ||
+                    element is TextBox ||
+                    element is System.Windows.Controls.Primitives.Thumb ||
+                    element is ScrollViewer ||
+                    element is System.Windows.Controls.Primitives.ToggleButton ||
+                    element is CheckBox ||
+                    element is RadioButton ||
+                    element is ComboBox)
+                {
                     return true;
+                }
+
+                if (element is FrameworkElement fe)
+                {
+                    if (fe.Name == "LauncherTrayView" ||
+                        fe.Name == "LauncherSlotsGrid" ||
+                        fe.Name == "FileTrayView" ||
+                        fe.Name == "ScheduleView" ||
+                        fe.Name == "HomeDockBar" ||
+                        fe.Name == "NotificationBannerView" ||
+                        fe.Name == "DropZoneView" ||
+                        fe.Name == "IdleHoverView" ||
+                        fe.Name == "DragAllButton" ||
+                        fe.Name.StartsWith("LauncherSlot") ||
+                        fe.Name.StartsWith("LauncherBadge") ||
+                        fe.Name.StartsWith("LauncherIcon") ||
+                        fe.Name.StartsWith("LauncherText") ||
+                        fe.Name.EndsWith("Tile") ||
+                        fe.Name.EndsWith("Button") ||
+                        fe.Tag is FileTrayItem)
+                    {
+                        return true;
+                    }
+
+                    // Any element explicitly styled with a Hand cursor (excluding the root draggable island border)
+                    if (fe.Cursor == Cursors.Hand && fe.Name != "IslandBorder")
+                    {
+                        return true;
+                    }
+                }
+
                 element = VisualTreeHelper.GetParent(element);
             }
             return false;
@@ -1688,6 +1767,7 @@ namespace DynamicIsland
             {
                 int featureIndex = (_launcherStartIndex + slotIndex) % _allFeatures.Count;
                 _allFeatures[featureIndex].ClickAction?.Invoke();
+                e.Handled = true;
             }
         }
 
@@ -1822,9 +1902,21 @@ namespace DynamicIsland
 
         private void IslandBorder_DragEnter(object sender, DragEventArgs e)
         {
+            if (_isDraggingOut) return;
+
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effects = DragDropEffects.Copy;
+
+                // If already in FileTray, do NOT morph or shrink to DropZone! Stay in FileTray.
+                if (_viewModel.IsFileTrayActive || _currentState == IslandState.FileTray)
+                {
+                    _isDragOverActive = true;
+                    ResetFileTrayIdleTimer();
+                    e.Handled = true;
+                    return;
+                }
+
                 if (!_isDragOverActive)
                 {
                     _isDragOverActive = true;
@@ -1841,9 +1933,15 @@ namespace DynamicIsland
 
         private void IslandBorder_DragOver(object sender, DragEventArgs e)
         {
+            if (_isDraggingOut) return;
+
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effects = DragDropEffects.Copy;
+                if (_viewModel.IsFileTrayActive || _currentState == IslandState.FileTray)
+                {
+                    ResetFileTrayIdleTimer();
+                }
                 e.Handled = true;
             }
             else
@@ -1854,14 +1952,25 @@ namespace DynamicIsland
 
         private void IslandBorder_DragLeave(object sender, DragEventArgs e)
         {
+            if (_isDraggingOut) return;
+
             Point pt = e.GetPosition(IslandBorder);
             if (pt.X < 0 || pt.Y < 0 || pt.X > IslandBorder.ActualWidth || pt.Y > IslandBorder.ActualHeight)
             {
                 if (_isDragOverActive)
                 {
                     _isDragOverActive = false;
-                    ShowDropZone(false);
-                    AnimateToState(_preDragState ?? IslandState.Idle);
+                    IslandBorder.SetResourceReference(Border.BorderBrushProperty, "IslandBorderBrush");
+
+                    if (_viewModel.IsFileTrayActive || _preDragState == IslandState.FileTray)
+                    {
+                        ResetFileTrayIdleTimer();
+                    }
+                    else
+                    {
+                        ShowDropZone(false);
+                        AnimateToState(_preDragState ?? IslandState.Idle);
+                    }
                 }
             }
             e.Handled = true;
@@ -1870,7 +1979,13 @@ namespace DynamicIsland
         private async void IslandBorder_Drop(object sender, DragEventArgs e)
         {
             _isDragOverActive = false;
-            ShowDropZone(false);
+            IslandBorder.SetResourceReference(Border.BorderBrushProperty, "IslandBorderBrush");
+            bool wasInFileTray = _viewModel.IsFileTrayActive || _currentState == IslandState.FileTray;
+
+            if (!wasInFileTray)
+            {
+                ShowDropZone(false);
+            }
 
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
@@ -1881,14 +1996,15 @@ namespace DynamicIsland
                     _viewModel.CurrentViewMode = ActiveViewMode.FileTray;
                     _isExpanded = true;
                     AnimateToState(IslandState.FileTray);
+                    ResetFileTrayIdleTimer();
                 }
-                else
+                else if (!wasInFileTray)
                 {
                     AnimateToState(_preDragState ?? IslandState.Idle);
                 }
                 e.Handled = true;
             }
-            else
+            else if (!wasInFileTray)
             {
                 AnimateToState(_preDragState ?? IslandState.Idle);
             }
@@ -1905,25 +2021,27 @@ namespace DynamicIsland
                 PomodoroExpandedView.Visibility = Visibility.Collapsed;
                 LauncherTrayView.Visibility = Visibility.Collapsed;
                 FileTrayView.Visibility = Visibility.Collapsed;
-            ScheduleView.Visibility = Visibility.Collapsed;
                 ScheduleView.Visibility = Visibility.Collapsed;
 
                 DropZoneView.Visibility = Visibility.Visible;
                 var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180));
                 DropZoneView.BeginAnimation(OpacityProperty, fadeIn);
 
-                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, 310, TimeSpan.FromMilliseconds(240))
+                double targetWidth = Math.Max(310, IslandBorder.ActualWidth > 0 ? IslandBorder.ActualWidth : 310);
+                double targetHeight = Math.Max(52, IslandBorder.ActualHeight > 0 ? IslandBorder.ActualHeight : 52);
+
+                var widthAnim = new DoubleAnimation(IslandBorder.ActualWidth, targetWidth, TimeSpan.FromMilliseconds(240))
                 {
                     EasingFunction = new BackEase { Amplitude = 0.2, EasingMode = EasingMode.EaseOut }
                 };
-                var heightAnim = new DoubleAnimation(IslandBorder.ActualHeight, 52, TimeSpan.FromMilliseconds(240))
+                var heightAnim = new DoubleAnimation(IslandBorder.ActualHeight, targetHeight, TimeSpan.FromMilliseconds(240))
                 {
                     EasingFunction = new BackEase { Amplitude = 0.2, EasingMode = EasingMode.EaseOut }
                 };
                 var cornerAnim = new CornerRadiusAnimation
                 {
                     From = IslandBorder.CornerRadius,
-                    To = new CornerRadius(26),
+                    To = new CornerRadius(Math.Min(26, targetHeight / 2)),
                     Duration = TimeSpan.FromMilliseconds(240),
                     EasingFunction = new BackEase { Amplitude = 0.2, EasingMode = EasingMode.EaseOut }
                 };
@@ -1943,6 +2061,8 @@ namespace DynamicIsland
         {
             _dragStartPoint = e.GetPosition(this);
             _isDraggingOut = false;
+            _lastFileTrayActivity = DateTime.UtcNow;
+            ResetFileTrayIdleTimer();
         }
 
         private void FileCard_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -1968,8 +2088,17 @@ namespace DynamicIsland
                     _isDraggingOut = true;
                     try
                     {
-                        var data = new DataObject(DataFormats.FileDrop, new string[] { item.FilePath });
-                        DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move);
+                        if (Mouse.Captured != null)
+                        {
+                            Mouse.Capture(null);
+                        }
+
+                        var fileList = new System.Collections.Specialized.StringCollection { item.FilePath };
+                        var data = new DataObject();
+                        data.SetFileDropList(fileList);
+                        data.SetData(DataFormats.FileDrop, new string[] { item.FilePath });
+
+                        DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
                     }
                     catch (Exception ex)
                     {
@@ -1978,6 +2107,9 @@ namespace DynamicIsland
                     finally
                     {
                         _isDraggingOut = false;
+                        _lastFileTrayActivity = DateTime.UtcNow;
+                        ResetFileTrayIdleTimer();
+                        IslandBorder.SetResourceReference(Border.BorderBrushProperty, "IslandBorderBrush");
                     }
                     e.Handled = true;
                 }
@@ -1986,6 +2118,9 @@ namespace DynamicIsland
 
         private void FileCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            _lastFileTrayActivity = DateTime.UtcNow;
+            ResetFileTrayIdleTimer();
+
             if (e.ClickCount == 2 && sender is FrameworkElement elem && elem.Tag is FileTrayItem item)
             {
                 _viewModel.FileTrayService.OpenFile(item);
@@ -1997,6 +2132,8 @@ namespace DynamicIsland
         {
             _dragStartPoint = e.GetPosition(this);
             _isDraggingOut = false;
+            _lastFileTrayActivity = DateTime.UtcNow;
+            ResetFileTrayIdleTimer();
         }
 
         private void DragAllButton_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -2009,24 +2146,95 @@ namespace DynamicIsland
                 if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
                     Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
                 {
-                    var paths = _viewModel.FileTrayService.StagedFiles.Select(f => f.FilePath).ToArray();
+                    var paths = _viewModel.FileTrayService.StagedFiles
+                        .Select(f => f.FilePath)
+                        .Where(p => !string.IsNullOrWhiteSpace(p))
+                        .ToArray();
+
                     if (paths.Length > 0)
                     {
                         _isDraggingOut = true;
                         try
                         {
-                            var data = new DataObject(DataFormats.FileDrop, paths);
-                            DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move);
+                            if (Mouse.Captured != null)
+                            {
+                                Mouse.Capture(null);
+                            }
+
+                            var fileList = new System.Collections.Specialized.StringCollection();
+                            fileList.AddRange(paths);
+
+                            var data = new DataObject();
+                            data.SetFileDropList(fileList);
+                            data.SetData(DataFormats.FileDrop, paths);
+
+                            DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[FileTray] DragAll error: {ex.Message}");
+                        }
                         finally
                         {
                             _isDraggingOut = false;
+                            _lastFileTrayActivity = DateTime.UtcNow;
+                            ResetFileTrayIdleTimer();
+                            IslandBorder.SetResourceReference(Border.BorderBrushProperty, "IslandBorderBrush");
                         }
                         e.Handled = true;
                     }
                 }
             }
+        }
+
+        private void FileTrayView_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_viewModel.IsFileTrayActive)
+            {
+                _lastFileTrayActivity = DateTime.UtcNow;
+                ResetFileTrayIdleTimer();
+            }
+        }
+
+        private void ResetFileTrayIdleTimer()
+        {
+            _fileTrayIdleTimer.Stop();
+
+            if (!_viewModel.IsFileTrayActive) return;
+
+            int timeoutSeconds = _settingsService.Settings.FileTrayAutoCloseSeconds;
+            if (timeoutSeconds <= 0)
+            {
+                return;
+            }
+
+            _fileTrayIdleTimer.Interval = TimeSpan.FromSeconds(timeoutSeconds);
+            _fileTrayIdleTimer.Start();
+        }
+
+        private void FileTrayIdleTimer_Tick(object? sender, EventArgs e)
+        {
+            _fileTrayIdleTimer.Stop();
+
+            if (!_viewModel.IsFileTrayActive) return;
+
+            if (_isDraggingOut || _isDragOverActive)
+            {
+                ResetFileTrayIdleTimer();
+                return;
+            }
+
+            int timeoutSeconds = _settingsService.Settings.FileTrayAutoCloseSeconds;
+            if (timeoutSeconds <= 0) return;
+
+            var elapsed = DateTime.UtcNow - _lastFileTrayActivity;
+            if (IslandBorder.IsMouseOver && elapsed < TimeSpan.FromSeconds(timeoutSeconds))
+            {
+                ResetFileTrayIdleTimer();
+                return;
+            }
+
+            _viewModel.CloseFileTrayCommand.Execute(null);
         }
 
         private void IslandBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

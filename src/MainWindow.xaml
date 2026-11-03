@@ -1768,7 +1768,9 @@
                       Visibility="Collapsed"
                       Opacity="0"
                       Margin="16,10,16,12"
-                      VerticalAlignment="Center">
+                      VerticalAlignment="Center"
+                      Background="Transparent"
+                      MouseMove="FileTrayView_MouseMove">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>

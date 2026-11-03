@@ -46,6 +46,11 @@ namespace DynamicIsland.Models
 
         public bool IsDualActivityEnabled { get; set; } = true;
 
+        /// <summary>
+        /// Timeout in seconds before File Tray auto-closes to Standby when idle (0 = Never / Disabled).
+        /// </summary>
+        public int FileTrayAutoCloseSeconds { get; set; } = 30;
+
         public IdleWidgetType IdleWidget { get; set; } = IdleWidgetType.DigitalClock;
 
         public bool IsNotificationBannerEnabled { get; set; } = true;

@@ -24,6 +24,7 @@ namespace DynamicIsland.ViewModels
         private bool _isExpandLocked;
         private bool _isLowMemoryMode;
         private bool _isDualActivityEnabled;
+        private int _fileTrayAutoCloseSeconds = 30;
         private ThemePreset _selectedTheme;
         private string _selectedFontFamily = "Coolvetica";
         private bool _useSystemFont;
@@ -133,6 +134,45 @@ namespace DynamicIsland.ViewModels
         {
             get => _isDualActivityEnabled;
             set => SetProperty(ref _isDualActivityEnabled, value);
+        }
+
+        public int FileTrayAutoCloseSeconds
+        {
+            get => _fileTrayAutoCloseSeconds;
+            set
+            {
+                if (SetProperty(ref _fileTrayAutoCloseSeconds, value))
+                {
+                    OnPropertyChanged(nameof(IsFileTrayAutoCloseNever));
+                    OnPropertyChanged(nameof(IsFileTrayAutoClose15s));
+                    OnPropertyChanged(nameof(IsFileTrayAutoClose30s));
+                    OnPropertyChanged(nameof(IsFileTrayAutoClose60s));
+                }
+            }
+        }
+
+        public bool IsFileTrayAutoCloseNever
+        {
+            get => FileTrayAutoCloseSeconds <= 0;
+            set { if (value) FileTrayAutoCloseSeconds = 0; }
+        }
+
+        public bool IsFileTrayAutoClose15s
+        {
+            get => FileTrayAutoCloseSeconds == 15;
+            set { if (value) FileTrayAutoCloseSeconds = 15; }
+        }
+
+        public bool IsFileTrayAutoClose30s
+        {
+            get => FileTrayAutoCloseSeconds == 30;
+            set { if (value) FileTrayAutoCloseSeconds = 30; }
+        }
+
+        public bool IsFileTrayAutoClose60s
+        {
+            get => FileTrayAutoCloseSeconds == 60;
+            set { if (value) FileTrayAutoCloseSeconds = 60; }
         }
 
         public ThemePreset SelectedTheme
@@ -494,6 +534,7 @@ namespace DynamicIsland.ViewModels
             _isExpandLocked = _settingsService.Settings.IsExpandLocked;
             _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
+            _fileTrayAutoCloseSeconds = _settingsService.Settings.FileTrayAutoCloseSeconds;
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
             _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
             _iCalFeedUrl = _settingsService.Settings.ICalFeedUrl ?? string.Empty;
@@ -755,6 +796,7 @@ namespace DynamicIsland.ViewModels
                 IsExpandLocked = IsExpandLocked,
                 IsLowMemoryMode = IsLowMemoryMode,
                 IsDualActivityEnabled = IsDualActivityEnabled,
+                FileTrayAutoCloseSeconds = FileTrayAutoCloseSeconds,
                 IdleWidget = SelectedIdleWidget,
                 IsNotificationBannerEnabled = IsNotificationBannerEnabled,
                 Theme = SelectedTheme,
