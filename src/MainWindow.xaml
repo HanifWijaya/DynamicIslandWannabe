@@ -197,34 +197,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- Dark Context Menu Style -->
-        <Style TargetType="ContextMenu">
-            <Setter Property="Background" Value="#1C1C20"/>
-            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
-                                Padding="4">
-                            <StackPanel IsItemsHost="True"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style TargetType="MenuItem">
-            <Setter Property="Foreground" Value="#E5E5EA"/>
-            <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
     </Window.Resources>
 
     <StackPanel x:Name="RootHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0">
@@ -373,12 +345,16 @@
                                 Background="{DynamicResource IslandProgressTrackBrush}"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center">
-                            <Grid HorizontalAlignment="Left">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="HudFillCol" Width="0*"/>
+                                    <ColumnDefinition x:Name="HudEmptyCol" Width="100*"/>
+                                </Grid.ColumnDefinitions>
                                 <Border x:Name="HudProgressFill"
+                                        Grid.Column="0"
                                         Height="6"
                                         CornerRadius="3"
-                                        Background="{DynamicResource IslandHudProgressFillBrush}"
-                                        Width="100"/>
+                                        Background="{DynamicResource IslandHudProgressFillBrush}"/>
                             </Grid>
                         </Border>
 

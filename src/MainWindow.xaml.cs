@@ -2375,7 +2375,7 @@ namespace DynamicIsland
 
                     HudBarContainer.Visibility = Visibility.Visible;
                     HudSubtitleText.Visibility = Visibility.Collapsed;
-                    HudProgressFill.Width = Math.Max(0, (e.ValuePercent / 100.0) * 110.0);
+                    UpdateHudProgressBar(e.IsMuted ? 0 : e.ValuePercent);
                     HudValueText.Text = e.Title;
                     break;
 
@@ -2383,7 +2383,7 @@ namespace DynamicIsland
                     HudIcon.Data = (Geometry)FindResource("BrightnessIconGeometry");
                     HudBarContainer.Visibility = Visibility.Visible;
                     HudSubtitleText.Visibility = Visibility.Collapsed;
-                    HudProgressFill.Width = Math.Max(0, (e.ValuePercent / 100.0) * 110.0);
+                    UpdateHudProgressBar(e.ValuePercent);
                     HudValueText.Text = e.Title;
                     break;
 
@@ -2464,6 +2464,14 @@ namespace DynamicIsland
             _hudTimer.Stop();
             _hudTimer.Interval = e.Duration;
             _hudTimer.Start();
+        }
+
+        private void UpdateHudProgressBar(double valuePercent)
+        {
+            double percent = Math.Clamp(valuePercent, 0, 100);
+            HudFillCol.Width = new GridLength(percent, GridUnitType.Star);
+            HudEmptyCol.Width = new GridLength(100.0 - percent, GridUnitType.Star);
+            HudProgressFill.Visibility = percent > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void HudTimer_Tick(object? sender, EventArgs e)
