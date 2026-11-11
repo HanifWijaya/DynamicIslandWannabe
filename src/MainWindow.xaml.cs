@@ -1094,8 +1094,6 @@ namespace DynamicIsland
             return false;
         }
 
-
-
         private void OpenSpotify_Click(object sender, RoutedEventArgs e)
         {
             _viewModel.OpenActiveMediaAppCommand.Execute(null);

@@ -197,7 +197,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
         <!-- Modern Sleek Horizontal ScrollBar Style for File Shelf / Dynamic Island -->
         <Style x:Key="ModernFileShelfScrollBarStyle" TargetType="{x:Type ScrollBar}">
             <Setter Property="OverridesDefaultStyle" Value="True"/>

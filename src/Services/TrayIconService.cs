@@ -127,19 +127,7 @@ namespace DynamicIsland.Services
 
         private void BuildContextMenu()
         {
-            var darkBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 28, 34));
-            var borderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255));
-            var textBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 245));
-
-            _contextMenu = new ContextMenu
-            {
-                Background = darkBg,
-                BorderBrush = borderBrush,
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(4),
-                HasDropShadow = true
-            };
-
+            _contextMenu = new ContextMenu();
             if (Application.Current?.TryFindResource(typeof(ContextMenu)) is Style menuStyle)
             {
                 _contextMenu.Style = menuStyle;
@@ -153,10 +141,8 @@ namespace DynamicIsland.Services
                 var item = new MenuItem
                 {
                     Header = title,
-                    Foreground = textBrush,
-                    Background = Brushes.Transparent,
                     FontSize = 12.5,
-                    Padding = new Thickness(10, 6, 14, 6),
+                    Padding = new Thickness(12, 7, 16, 7),
                     Cursor = System.Windows.Input.Cursors.Hand
                 };
                 if (menuItemStyle != null)

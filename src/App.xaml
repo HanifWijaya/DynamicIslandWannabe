@@ -103,6 +103,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIconColumnGroup" x:Name="ColIcon"/>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
                                     <!-- Icon / Checkmark Area -->
@@ -135,6 +136,14 @@
                                                       RecognizesAccessKey="True"
                                                       VerticalAlignment="Center"
                                                       TextBlock.Foreground="{TemplateBinding Foreground}"/>
+
+                                    <!-- Shortcut Key Text -->
+                                    <TextBlock Grid.Column="2"
+                                               Text="{TemplateBinding InputGestureText}"
+                                               Foreground="#8E8E98"
+                                               Margin="16,0,0,0"
+                                               VerticalAlignment="Center"
+                                               SnapsToDevicePixels="True"/>
                                 </Grid>
                             </Border>
                             <ControlTemplate.Triggers>

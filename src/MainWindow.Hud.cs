@@ -70,9 +70,10 @@ namespace DynamicIsland
 
                     HudBarContainer.Visibility = Visibility.Visible;
                     HudSubtitleText.Visibility = Visibility.Collapsed;
-                    double volPct = Math.Clamp(e.ValuePercent, 0, 100);
+                    double volPct = Math.Clamp(e.IsMuted ? 0 : e.ValuePercent, 0, 100);
                     HudProgressFilledCol.Width = new GridLength(volPct, GridUnitType.Star);
                     HudProgressUnfilledCol.Width = new GridLength(100.0 - volPct, GridUnitType.Star);
+                    HudProgressFill.Visibility = volPct > 0 ? Visibility.Visible : Visibility.Collapsed;
                     HudValueText.Text = e.Title;
                     break;
 
@@ -83,6 +84,7 @@ namespace DynamicIsland
                     double briPct = Math.Clamp(e.ValuePercent, 0, 100);
                     HudProgressFilledCol.Width = new GridLength(briPct, GridUnitType.Star);
                     HudProgressUnfilledCol.Width = new GridLength(100.0 - briPct, GridUnitType.Star);
+                    HudProgressFill.Visibility = briPct > 0 ? Visibility.Visible : Visibility.Collapsed;
                     HudValueText.Text = e.Title;
                     break;
 
