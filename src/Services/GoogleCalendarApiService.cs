@@ -36,13 +36,56 @@ namespace DynamicIsland.Services
             return string.IsNullOrWhiteSpace(id) ? "primary" : id.Trim();
         }
 
+        public string? LastApiError { get; private set; }
+
+        private static string ParseGoogleErrorMessage(string json, HttpStatusCode statusCode)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("error", out var errObj))
+                {
+                    if (errObj.TryGetProperty("errors", out var errsArray) && errsArray.ValueKind == JsonValueKind.Array && errsArray.GetArrayLength() > 0)
+                    {
+                        var firstErr = errsArray[0];
+                        if (firstErr.TryGetProperty("reason", out var reasonProp))
+                        {
+                            string reason = reasonProp.GetString() ?? "";
+                            if (reason == "accessNotConfigured")
+                                return "Google Calendar API belum diaktifkan di Google Cloud Console. Silakan aktifkan di console.cloud.google.com";
+                            if (reason == "insufficientPermissions")
+                                return "Izin akses kalender belum dicentang saat login Google. Hubungkan ulang akun di Pengaturan.";
+                        }
+                    }
+
+                    if (errObj.TryGetProperty("message", out var msgProp))
+                    {
+                        string msg = msgProp.GetString() ?? "";
+                        if (msg.Contains("has not been used in project") || msg.Contains("disabled"))
+                        {
+                            return "Google Calendar API belum diaktifkan di Google Cloud Console! Buka Google Cloud Console -> APIs & Services -> Library -> cari dan klik 'Enable' pada Google Calendar API.";
+                        }
+                        if (msg.Contains("insufficient authentication scopes") || msg.Contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT"))
+                        {
+                            return "Izin akses kalender belum dicentang saat login Google. Putuskan akun di Pengaturan lalu hubungkan ulang dan pastikan centang izin Google Calendar.";
+                        }
+                        return msg;
+                    }
+                }
+            }
+            catch { }
+            return $"HTTP {(int)statusCode} {statusCode}";
+        }
+
         public async Task<string?> PushEventAsync(ScheduleItem item, CancellationToken cancellationToken = default)
         {
             if (item == null) return null;
+            LastApiError = null;
 
             string? accessToken = await _authService.GetValidAccessTokenAsync(cancellationToken);
             if (string.IsNullOrEmpty(accessToken))
             {
+                LastApiError = "Tidak ada access token valid. Hubungkan ulang akun Google.";
                 Debug.WriteLine("[GoogleCalendarApiService] PushEventAsync: No valid access token available.");
                 return null;
             }
@@ -50,25 +93,38 @@ namespace DynamicIsland.Services
             string calendarId = Uri.EscapeDataString(GetCalendarId());
             string url = $"{BaseApiUrl}/{calendarId}/events";
 
+            DateTime startDt = item.StartTime.Kind == DateTimeKind.Utc
+                ? item.StartTime.ToLocalTime()
+                : item.StartTime;
+
+            DateTime endDt = (item.EndTime.HasValue && item.EndTime.Value > startDt)
+                ? (item.EndTime.Value.Kind == DateTimeKind.Utc ? item.EndTime.Value.ToLocalTime() : item.EndTime.Value)
+                : startDt.AddMinutes(45);
+
+            TimeSpan startOffsetSpan = TimeZoneInfo.Local.GetUtcOffset(startDt);
+            TimeSpan endOffsetSpan = TimeZoneInfo.Local.GetUtcOffset(endDt);
+            DateTimeOffset startOffset = new DateTimeOffset(DateTime.SpecifyKind(startDt, DateTimeKind.Unspecified), startOffsetSpan);
+            DateTimeOffset endOffset = new DateTimeOffset(DateTime.SpecifyKind(endDt, DateTimeKind.Unspecified), endOffsetSpan);
+
             var payload = new Dictionary<string, object?>
             {
-                ["summary"] = item.Title,
+                ["summary"] = string.IsNullOrWhiteSpace(item.Title) ? "Untitled Event" : item.Title.Trim(),
                 ["description"] = string.IsNullOrWhiteSpace(item.Description)
                     ? "Dibuat via Dynamic Island for Windows"
-                    : item.Description,
+                    : item.Description.Trim(),
                 ["start"] = new Dictionary<string, string>
                 {
-                    ["dateTime"] = item.StartTime.ToString("yyyy-MM-ddTHH:mm:sszzz")
+                    ["dateTime"] = startOffset.ToString("yyyy-MM-ddTHH:mm:sszzz")
                 },
                 ["end"] = new Dictionary<string, string>
                 {
-                    ["dateTime"] = (item.EndTime ?? item.StartTime.AddMinutes(45)).ToString("yyyy-MM-ddTHH:mm:sszzz")
+                    ["dateTime"] = endOffset.ToString("yyyy-MM-ddTHH:mm:sszzz")
                 }
             };
 
             if (!string.IsNullOrWhiteSpace(item.Location))
             {
-                payload["location"] = item.Location;
+                payload["location"] = item.Location.Trim();
             }
 
             try
@@ -85,7 +141,8 @@ namespace DynamicIsland.Services
 
                 if (!resp.IsSuccessStatusCode)
                 {
-                    Debug.WriteLine($"[GoogleCalendarApiService] PushEventAsync failed ({resp.StatusCode}): {responseBody}");
+                    LastApiError = ParseGoogleErrorMessage(responseBody, resp.StatusCode);
+                    Debug.WriteLine($"[GoogleCalendarApiService] PushEventAsync failed ({resp.StatusCode}): {LastApiError}");
                     return null;
                 }
 
@@ -99,6 +156,7 @@ namespace DynamicIsland.Services
             }
             catch (Exception ex)
             {
+                LastApiError = ex.Message;
                 Debug.WriteLine($"[GoogleCalendarApiService] PushEventAsync exception: {ex.Message}");
             }
 
@@ -116,23 +174,36 @@ namespace DynamicIsland.Services
             string eventId = Uri.EscapeDataString(item.GoogleEventId);
             string url = $"{BaseApiUrl}/{calendarId}/events/{eventId}";
 
+            DateTime startDt = item.StartTime.Kind == DateTimeKind.Utc
+                ? item.StartTime.ToLocalTime()
+                : item.StartTime;
+
+            DateTime endDt = (item.EndTime.HasValue && item.EndTime.Value > startDt)
+                ? (item.EndTime.Value.Kind == DateTimeKind.Utc ? item.EndTime.Value.ToLocalTime() : item.EndTime.Value)
+                : startDt.AddMinutes(45);
+
+            TimeSpan startOffsetSpan = TimeZoneInfo.Local.GetUtcOffset(startDt);
+            TimeSpan endOffsetSpan = TimeZoneInfo.Local.GetUtcOffset(endDt);
+            DateTimeOffset startOffset = new DateTimeOffset(DateTime.SpecifyKind(startDt, DateTimeKind.Unspecified), startOffsetSpan);
+            DateTimeOffset endOffset = new DateTimeOffset(DateTime.SpecifyKind(endDt, DateTimeKind.Unspecified), endOffsetSpan);
+
             var payload = new Dictionary<string, object?>
             {
-                ["summary"] = item.Title,
-                ["description"] = item.Description,
+                ["summary"] = string.IsNullOrWhiteSpace(item.Title) ? "Untitled Event" : item.Title.Trim(),
+                ["description"] = item.Description ?? string.Empty,
                 ["start"] = new Dictionary<string, string>
                 {
-                    ["dateTime"] = item.StartTime.ToString("yyyy-MM-ddTHH:mm:sszzz")
+                    ["dateTime"] = startOffset.ToString("yyyy-MM-ddTHH:mm:sszzz")
                 },
                 ["end"] = new Dictionary<string, string>
                 {
-                    ["dateTime"] = (item.EndTime ?? item.StartTime.AddMinutes(45)).ToString("yyyy-MM-ddTHH:mm:sszzz")
+                    ["dateTime"] = endOffset.ToString("yyyy-MM-ddTHH:mm:sszzz")
                 }
             };
 
             if (!string.IsNullOrWhiteSpace(item.Location))
             {
-                payload["location"] = item.Location;
+                payload["location"] = item.Location.Trim();
             }
 
             try
@@ -204,8 +275,11 @@ namespace DynamicIsland.Services
                 using var resp = await _httpClient.SendAsync(req, cancellationToken);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    Debug.WriteLine($"[GoogleCalendarApiService] FetchUpcomingEventsAsync failed ({resp.StatusCode})");
-                    return results;
+                    string errBody = await resp.Content.ReadAsStringAsync(cancellationToken);
+                    string friendlyError = ParseGoogleErrorMessage(errBody, resp.StatusCode);
+                    LastApiError = friendlyError;
+                    Debug.WriteLine($"[GoogleCalendarApiService] FetchUpcomingEventsAsync failed ({resp.StatusCode}): {errBody}");
+                    throw new InvalidOperationException(friendlyError);
                 }
 
                 string json = await resp.Content.ReadAsStringAsync(cancellationToken);

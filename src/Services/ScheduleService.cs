@@ -250,13 +250,23 @@ namespace DynamicIsland.Services
                             {
                                 item.GoogleEventId = googleId;
                                 item.IsSyncedToGoogle = true;
+                                item.CloudSource = "Google Calendar";
                                 Save();
                             });
+                            LastSyncStatus = $"Event '{item.Title}' terkirim ke Google Calendar!";
+                            SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                        }
+                        else if (!string.IsNullOrEmpty(GoogleApiService.LastApiError))
+                        {
+                            LastSyncStatus = $"Gagal kirim ke Google: {GoogleApiService.LastApiError}";
+                            SyncStatusChanged?.Invoke(this, EventArgs.Empty);
                         }
                     }
                     catch (Exception ex)
                     {
                         System.Diagnostics.Debug.WriteLine($"[ScheduleService] Background Google push error: {ex.Message}");
+                        LastSyncStatus = $"Gagal kirim ke Google: {ex.Message}";
+                        SyncStatusChanged?.Invoke(this, EventArgs.Empty);
                     }
                 });
             }
@@ -355,6 +365,44 @@ namespace DynamicIsland.Services
 
             try
             {
+                // 1. Two-way sync: Push any local unsynced items to Google Calendar
+                // Matches non-completed user items that haven't been pushed yet (including today and upcoming)
+                var unsyncedLocalItems = Items
+                    .Where(i => !i.IsExternal && string.IsNullOrEmpty(i.GoogleEventId) && !i.IsCompleted && i.StartTime >= DateTime.Today.AddDays(-3))
+                    .ToList();
+
+                int pushedCount = 0;
+                string? pushError = null;
+
+                foreach (var item in unsyncedLocalItems)
+                {
+                    try
+                    {
+                        string? googleId = await GoogleApiService.PushEventAsync(item);
+                        if (!string.IsNullOrEmpty(googleId))
+                        {
+                            RunOnUI(() =>
+                            {
+                                item.GoogleEventId = googleId;
+                                item.IsSyncedToGoogle = true;
+                                item.CloudSource = "Google Calendar";
+                            });
+                            pushedCount++;
+                        }
+                        else if (!string.IsNullOrEmpty(GoogleApiService.LastApiError))
+                        {
+                            pushError = GoogleApiService.LastApiError;
+                            System.Diagnostics.Debug.WriteLine($"[ScheduleService] Gagal push item '{item.Title}': {pushError}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        pushError = ex.Message;
+                        System.Diagnostics.Debug.WriteLine($"[ScheduleService] Exception push item '{item.Title}': {ex.Message}");
+                    }
+                }
+
+                // 2. Fetch upcoming events from Google Calendar
                 var today = DateTime.Today;
                 var events = await GoogleApiService.FetchUpcomingEventsAsync(today.AddDays(-7), today.AddDays(30));
 
@@ -382,6 +430,7 @@ namespace DynamicIsland.Services
                             localMatch.EndTime = item.EndTime;
                             localMatch.Location = item.Location;
                             localMatch.IsSyncedToGoogle = true;
+                            localMatch.CloudSource = "Google Calendar";
                             continue;
                         }
 
@@ -401,7 +450,17 @@ namespace DynamicIsland.Services
 
                 LastSyncTime = DateTime.Now;
                 string syncTime = ScheduleItem.Use24HourFormat ? $"{LastSyncTime:HH:mm}" : $"{LastSyncTime:h:mm tt}";
-                LastSyncStatus = $"Google Calendar tersinkron! ({syncTime})";
+
+                if (!string.IsNullOrEmpty(pushError) && pushedCount == 0 && unsyncedLocalItems.Count > 0)
+                {
+                    LastSyncStatus = $"Gagal kirim ke Google: {pushError}";
+                    IsSyncing = false;
+                    SyncStatusChanged?.Invoke(this, EventArgs.Empty);
+                    return false;
+                }
+
+                string pushMsg = pushedCount > 0 ? $", {pushedCount} event terkirim" : "";
+                LastSyncStatus = $"Google Calendar tersinkron{pushMsg}! ({syncTime})";
                 IsSyncing = false;
                 SyncStatusChanged?.Invoke(this, EventArgs.Empty);
                 return true;

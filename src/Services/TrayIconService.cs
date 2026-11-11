@@ -127,7 +127,7 @@ namespace DynamicIsland.Services
 
         private void BuildContextMenu()
         {
-            var darkBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 28));
+            var darkBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 28, 34));
             var borderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255));
             var textBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 245));
 
@@ -136,8 +136,17 @@ namespace DynamicIsland.Services
                 Background = darkBg,
                 BorderBrush = borderBrush,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(4)
+                Padding = new Thickness(4),
+                HasDropShadow = true
             };
+
+            if (Application.Current?.TryFindResource(typeof(ContextMenu)) is Style menuStyle)
+            {
+                _contextMenu.Style = menuStyle;
+            }
+
+            var menuItemStyle = Application.Current?.TryFindResource(typeof(MenuItem)) as Style;
+            var separatorStyle = Application.Current?.TryFindResource(typeof(Separator)) as Style;
 
             MenuItem CreateItem(string title, Action action)
             {
@@ -150,6 +159,10 @@ namespace DynamicIsland.Services
                     Padding = new Thickness(10, 6, 14, 6),
                     Cursor = System.Windows.Input.Cursors.Hand
                 };
+                if (menuItemStyle != null)
+                {
+                    item.Style = menuItemStyle;
+                }
                 item.Click += (_, _) => action();
                 return item;
             }
@@ -161,7 +174,14 @@ namespace DynamicIsland.Services
             _contextMenu.Items.Add(_lockPositionMenuItem);
             _lockExpandMenuItem = CreateItem("📌  Lock Expanded View", () => ToggleLockExpandRequested?.Invoke(this, EventArgs.Empty));
             _contextMenu.Items.Add(_lockExpandMenuItem);
-            _contextMenu.Items.Add(new Separator { Margin = new Thickness(2, 4, 2, 4) });
+
+            var separator = new Separator { Margin = new Thickness(4, 3, 4, 3) };
+            if (separatorStyle != null)
+            {
+                separator.Style = separatorStyle;
+            }
+            _contextMenu.Items.Add(separator);
+
             _contextMenu.Items.Add(CreateItem("❌  Exit Dynamic Island", () => ExitRequested?.Invoke(this, EventArgs.Empty)));
         }
 

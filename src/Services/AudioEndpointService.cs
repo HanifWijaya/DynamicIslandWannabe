@@ -18,6 +18,10 @@ namespace DynamicIsland.Services
 
     public class AudioEndpointService : IDisposable
     {
+        // Unique GUID identifying volume/mute changes made by this application
+        // to prevent echo feedback and slider jitter in CoreAudio callbacks.
+        public static readonly Guid AppVolumeContextGuid = new Guid("4A7326B8-284C-4DF0-97F1-6DF3C5FDE199");
+
         private enum EDataFlow { eRender = 0, eCapture = 1, eAll = 2 }
         private enum ERole { eConsole = 0, eMultimedia = 1, eCommunications = 2 }
 
@@ -117,6 +121,12 @@ namespace DynamicIsland.Services
                     if (pNotify != IntPtr.Zero)
                     {
                         var data = Marshal.PtrToStructure<AUDIO_VOLUME_NOTIFICATION_DATA>(pNotify);
+                        // Filter out self-generated notifications: completely prevents echo and slider feedback jitter
+                        if (data.guidEventContext == AppVolumeContextGuid)
+                        {
+                            return 0;
+                        }
+
                         int percent = (int)Math.Round(data.fMasterVolume * 100f);
                         percent = Math.Clamp(percent, 0, 100);
                         _parent.OnVolumeChanged(percent, data.bMuted);
@@ -337,11 +347,50 @@ namespace DynamicIsland.Services
             return (_fallbackVolume, _fallbackMuted);
         }
 
+        private int _pendingHardwareVolume = -1;
+        private bool _isVolumeDispatching;
+        private readonly object _volumeDispatchLock = new();
+
         public void SetVolume(int percent)
         {
             percent = Math.Clamp(percent, 0, 100);
             _fallbackVolume = percent;
 
+            lock (_volumeDispatchLock)
+            {
+                _pendingHardwareVolume = percent;
+                if (!_isVolumeDispatching)
+                {
+                    _isVolumeDispatching = true;
+                    Task.Run(CommitHardwareVolumeLoop);
+                }
+            }
+
+            OnVolumeChanged(_fallbackVolume, _fallbackMuted);
+        }
+
+        private void CommitHardwareVolumeLoop()
+        {
+            while (true)
+            {
+                int target;
+                lock (_volumeDispatchLock)
+                {
+                    target = _pendingHardwareVolume;
+                    _pendingHardwareVolume = -1;
+                    if (target < 0)
+                    {
+                        _isVolumeDispatching = false;
+                        return;
+                    }
+                }
+
+                ApplyMasterVolumeScalar(target);
+            }
+        }
+
+        private void ApplyMasterVolumeScalar(int percent)
+        {
             lock (_lock)
             {
                 try
@@ -354,15 +403,15 @@ namespace DynamicIsland.Services
                     if (_endpointVolume != null)
                     {
                         float scalar = percent / 100f;
-                        Guid empty = Guid.Empty;
-                        int hr = _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref empty);
+                        Guid ctx = AppVolumeContextGuid;
+                        int hr = _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref ctx);
                         if (hr == 0) return;
 
                         // Endpoint was likely invalidated (device changed/sleep), reconnect once
                         ReinitializeAudio_NoLock();
                         if (_endpointVolume != null)
                         {
-                            hr = _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref empty);
+                            hr = _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref ctx);
                             if (hr == 0) return;
                         }
                     }
@@ -375,16 +424,14 @@ namespace DynamicIsland.Services
                         if (_endpointVolume != null)
                         {
                             float scalar = percent / 100f;
-                            Guid empty = Guid.Empty;
-                            _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref empty);
+                            Guid ctx = AppVolumeContextGuid;
+                            _endpointVolume.SetMasterVolumeLevelScalar(scalar, ref ctx);
                             return;
                         }
                     }
                     catch { }
                 }
             }
-
-            OnVolumeChanged(_fallbackVolume, _fallbackMuted);
         }
 
         public void ToggleMute()
@@ -405,8 +452,8 @@ namespace DynamicIsland.Services
                         int hrM = _endpointVolume.GetMute(out bool isMuted);
                         if (hrM == 0)
                         {
-                            Guid empty = Guid.Empty;
-                            int hrS = _endpointVolume.SetMute(!isMuted, ref empty);
+                            Guid ctx = AppVolumeContextGuid;
+                            int hrS = _endpointVolume.SetMute(!isMuted, ref ctx);
                             if (hrS == 0)
                             {
                                 _fallbackMuted = !isMuted;
@@ -418,8 +465,8 @@ namespace DynamicIsland.Services
                         if (_endpointVolume != null)
                         {
                             _endpointVolume.GetMute(out isMuted);
-                            Guid empty = Guid.Empty;
-                            _endpointVolume.SetMute(!isMuted, ref empty);
+                            Guid ctx = AppVolumeContextGuid;
+                            _endpointVolume.SetMute(!isMuted, ref ctx);
                             _fallbackMuted = !isMuted;
                             return;
                         }
@@ -433,8 +480,8 @@ namespace DynamicIsland.Services
                         if (_endpointVolume != null)
                         {
                             _endpointVolume.GetMute(out bool isMuted);
-                            Guid empty = Guid.Empty;
-                            _endpointVolume.SetMute(!isMuted, ref empty);
+                            Guid ctx = AppVolumeContextGuid;
+                            _endpointVolume.SetMute(!isMuted, ref ctx);
                             _fallbackMuted = !isMuted;
                             return;
                         }

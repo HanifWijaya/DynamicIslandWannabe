@@ -159,7 +159,12 @@ namespace DynamicIsland.ViewModels
                     }
                     else if (_hasActiveTrack && CurrentState == IslandState.Idle)
                     {
-                        CurrentState = IslandState.Compact;
+                        // Fix for: "sama pas standby mode kadang suka megar sendiri pas ngeplay spotify atau media lain padahal gak lagi di now playing"
+                        // Strictly preserve Standby/Idle state if user has chosen ActiveViewMode.Idle
+                        if (CurrentViewMode != ActiveViewMode.Idle)
+                        {
+                            CurrentState = IslandState.Compact;
+                        }
                     }
                     OnPropertyChanged(nameof(IsDualActive));
                 }
@@ -351,6 +356,7 @@ namespace DynamicIsland.ViewModels
         public ICommand SwitchToFileTrayCommand { get; }
         public ICommand CloseFileTrayCommand { get; }
         public ICommand ClearFileTrayCommand { get; }
+        public ICommand PasteToFileTrayCommand { get; }
         public ICommand RemoveFileTrayItemCommand { get; }
         public ICommand OpenFileTrayItemCommand { get; }
         public ICommand ExploreFileTrayItemCommand { get; }
@@ -393,6 +399,8 @@ namespace DynamicIsland.ViewModels
 
         public AudioEndpointService AudioService => _audioService;
 
+        private long _lastVolumeDragReleaseTick;
+
         public int VolumePercent
         {
             get => _volumePercent;
@@ -401,6 +409,12 @@ namespace DynamicIsland.ViewModels
                 int clamped = Math.Clamp(value, 0, 100);
                 if (SetProperty(ref _volumePercent, clamped))
                 {
+                    // Immediately dismiss any active notification banner so it doesn't overlap or pile up with volume adjustments
+                    if (_activeNotification != null)
+                    {
+                        DismissNotification();
+                    }
+
                     _audioService.SetVolume(clamped);
                     if (_isMuted && clamped > 0)
                     {
@@ -430,7 +444,18 @@ namespace DynamicIsland.ViewModels
         public bool IsDraggingVolume
         {
             get => _isDraggingVolume;
-            set => _isDraggingVolume = value;
+            set
+            {
+                if (_isDraggingVolume && !value)
+                {
+                    _lastVolumeDragReleaseTick = Environment.TickCount64;
+                }
+                _isDraggingVolume = value;
+                if (_isDraggingVolume && _activeNotification != null)
+                {
+                    DismissNotification();
+                }
+            }
         }
 
         public string VolumeTooltip => IsMuted ? $"Volume: Muted ({VolumePercent}%)" : $"Volume: {VolumePercent}%";
@@ -1043,6 +1068,17 @@ namespace DynamicIsland.ViewModels
             {
                 OnPropertyChanged(nameof(IsSyncingSchedule));
                 OnPropertyChanged(nameof(ScheduleSyncStatusText));
+                if (!string.IsNullOrEmpty(_scheduleService.LastSyncStatus) &&
+                    (_scheduleService.LastSyncStatus.StartsWith("Gagal") || _scheduleService.LastSyncStatus.Contains("terkirim")))
+                {
+                    ActiveNotification = new WindowsNotification
+                    {
+                        AppName = "Calendar",
+                        Title = _scheduleService.LastSyncStatus.StartsWith("Gagal") ? "Sinkronisasi Gagal" : "Google Calendar",
+                        Message = _scheduleService.LastSyncStatus,
+                        Timestamp = DateTime.Now
+                    };
+                }
             });
 
             ScheduleItem.Use24HourFormat = _settingsService.Settings.Use24HourClock;
@@ -1127,7 +1163,8 @@ namespace DynamicIsland.ViewModels
 
             _audioService.VolumeChanged += (_, e) => RunOnUIThread(() =>
             {
-                if (!_isDraggingVolume)
+                // Discard external volume changes while user is dragging or during 250ms cooldown after release
+                if (!_isDraggingVolume && (Environment.TickCount64 - _lastVolumeDragReleaseTick > 250))
                 {
                     bool volChanged = _volumePercent != e.VolumePercent;
                     bool muteChanged = _isMuted != e.IsMuted;
@@ -1174,10 +1211,12 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(LockExpandTooltip));
                 OnPropertyChanged(nameof(LockExpandIconBrush));
 
-                int periodicInterval = _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30;
+                int periodicInterval = _settingsService.Settings?.CalendarSyncIntervalMinutes is int val and > 0
+                    ? val
+                    : 30;
                 _scheduleService.StartPeriodicSync(
                     periodicInterval,
-                    () => _settingsService.Settings.ICalFeedUrl);
+                    () => _settingsService.Settings?.ICalFeedUrl ?? string.Empty);
             });
 
             _systemMonitorService.StatsUpdated += (_, _) => RunOnUIThread(() =>
@@ -1447,6 +1486,13 @@ namespace DynamicIsland.ViewModels
                 _fileTrayService.ClearAll();
             });
 
+            PasteToFileTrayCommand = new RelayCommand(async () =>
+            {
+                await _fileTrayService.PasteFromClipboardAsync();
+                CurrentViewMode = ActiveViewMode.FileTray;
+                CurrentState = IslandState.FileTray;
+            });
+
             RemoveFileTrayItemCommand = new RelayCommand(param =>
             {
                 if (param is FileTrayItem item)
@@ -1622,6 +1668,17 @@ namespace DynamicIsland.ViewModels
                         AppName = "Calendar",
                         Title = "Sinkronisasi Kalender",
                         Message = "Hubungkan Google Calendar atau atur URL iCal di Settings.",
+                        Timestamp = DateTime.Now
+                    };
+                }
+
+                if (!string.IsNullOrEmpty(_scheduleService.LastSyncStatus))
+                {
+                    ActiveNotification = new WindowsNotification
+                    {
+                        AppName = "Calendar",
+                        Title = _scheduleService.LastSyncStatus.StartsWith("Gagal") ? "Sinkronisasi Gagal" : "Google Calendar",
+                        Message = _scheduleService.LastSyncStatus,
                         Timestamp = DateTime.Now
                     };
                 }

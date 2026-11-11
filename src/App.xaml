@@ -35,6 +35,287 @@
             <SolidColorBrush x:Key="IslandTileBackgroundBrush" Color="#14FFFFFF"/>
             <SolidColorBrush x:Key="IslandTileHoverBackgroundBrush" Color="#2AFFFFFF"/>
 
+            <!-- Modern Dark ContextMenu Separator Style -->
+            <Style TargetType="{x:Type Separator}">
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="Height" Value="1"/>
+                <Setter Property="Margin" Value="4,3"/>
+                <Setter Property="Background" Value="#20FFFFFF"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type Separator}">
+                            <Border Height="1" Background="{TemplateBinding Background}" SnapsToDevicePixels="True"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Modern Dark Context Menu Style (Zero white gutter, zero white border artifacts) -->
+            <Style TargetType="{x:Type ContextMenu}">
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+                <Setter Property="Grid.IsSharedSizeScope" Value="True"/>
+                <Setter Property="HasDropShadow" Value="True"/>
+                <Setter Property="Background" Value="#1C1C22"/>
+                <Setter Property="BorderBrush" Value="#25FFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="#F0F0F5"/>
+                <Setter Property="Padding" Value="5"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type ContextMenu}">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="10"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.55"/>
+                                </Border.Effect>
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Modern Dark MenuItem Style (Zero white icon gutter, smooth translucent rounded hover) -->
+            <Style TargetType="{x:Type MenuItem}">
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="#E5E5EA"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type MenuItem}">
+                            <Border x:Name="ItemBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="Transparent"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="8,6"
+                                    Margin="2,1"
+                                    SnapsToDevicePixels="True">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIconColumnGroup" x:Name="ColIcon"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Icon / Checkmark Area -->
+                                    <Grid Grid.Column="0" x:Name="IconArea" Margin="0,0,8,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <!-- Crisp Vector Checkmark for IsChecked -->
+                                        <Path x:Name="CheckMark"
+                                              Data="M 1,5 L 4,8 L 9.5,1.5"
+                                              Stroke="{DynamicResource IslandAccentBrush}"
+                                              StrokeThickness="1.8"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round"
+                                              Width="10"
+                                              Height="9"
+                                              Stretch="Uniform"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Visibility="Collapsed"/>
+
+                                        <!-- Content Icon Presenter -->
+                                        <ContentPresenter x:Name="IconPresenter"
+                                                          ContentSource="Icon"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"/>
+                                    </Grid>
+
+                                    <!-- Header Text -->
+                                    <ContentPresenter Grid.Column="1"
+                                                      ContentSource="Header"
+                                                      RecognizesAccessKey="True"
+                                                      VerticalAlignment="Center"
+                                                      TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- Reserve icon column width if checkable -->
+                                <Trigger Property="IsCheckable" Value="True">
+                                    <Setter TargetName="IconArea" Property="MinWidth" Value="16"/>
+                                </Trigger>
+
+                                <!-- Show checkmark when checked -->
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="IconPresenter" Property="Visibility" Value="Collapsed"/>
+                                </Trigger>
+
+                                <!-- Smooth hover state -->
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="#25FFFFFF"/>
+                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#15FFFFFF"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </Trigger>
+
+                                <!-- Pressed state -->
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="ItemBorder" Property="Background" Value="#35FFFFFF"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </Trigger>
+
+                                <!-- Disabled state -->
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#45FFFFFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Sleek Modern Pill ScrollBar Style (Zero 3D bevels, zero retro buttons, ultra-clean mobile/fluent feel) -->
+            <Style TargetType="{x:Type ScrollBar}">
+                <Setter Property="OverridesDefaultStyle" Value="True"/>
+                <Setter Property="Stylus.IsPressAndHoldEnabled" Value="false"/>
+                <Setter Property="Stylus.IsFlicksEnabled" Value="false"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Style.Triggers>
+                    <!-- Horizontal ScrollBar (used in File Tray / Shelf) -->
+                    <Trigger Property="Orientation" Value="Horizontal">
+                        <Setter Property="Height" Value="6"/>
+                        <Setter Property="MinHeight" Value="6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type ScrollBar}">
+                                    <Grid x:Name="Bg" SnapsToDevicePixels="True" Background="Transparent" Height="6" Margin="0,2,0,0">
+                                        <!-- Subtle pill track background -->
+                                        <Border Height="4"
+                                                CornerRadius="2"
+                                                Background="#14FFFFFF"
+                                                VerticalAlignment="Center"
+                                                Margin="4,0"/>
+                                        <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                            <Track.DecreaseRepeatButton>
+                                                <RepeatButton Command="{x:Static ScrollBar.LineLeftCommand}"
+                                                              Focusable="False"
+                                                              IsTabStop="False">
+                                                    <RepeatButton.Template>
+                                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                            <Border Background="Transparent"/>
+                                                        </ControlTemplate>
+                                                    </RepeatButton.Template>
+                                                </RepeatButton>
+                                            </Track.DecreaseRepeatButton>
+                                            <Track.Thumb>
+                                                <Thumb Height="6" MinWidth="28">
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="{x:Type Thumb}">
+                                                            <Border x:Name="ThumbBorder"
+                                                                    Height="5"
+                                                                    CornerRadius="2.5"
+                                                                    Background="#45FFFFFF"
+                                                                    VerticalAlignment="Center"/>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="#75FFFFFF"/>
+                                                                    <Setter TargetName="ThumbBorder" Property="Height" Value="6"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsDragging" Value="True">
+                                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="#A5FFFFFF"/>
+                                                                    <Setter TargetName="ThumbBorder" Property="Height" Value="6"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+                                            </Track.Thumb>
+                                            <Track.IncreaseRepeatButton>
+                                                <RepeatButton Command="{x:Static ScrollBar.LineRightCommand}"
+                                                              Focusable="False"
+                                                              IsTabStop="False">
+                                                    <RepeatButton.Template>
+                                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                            <Border Background="Transparent"/>
+                                                        </ControlTemplate>
+                                                    </RepeatButton.Template>
+                                                </RepeatButton>
+                                            </Track.IncreaseRepeatButton>
+                                        </Track>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Trigger>
+
+                    <!-- Vertical ScrollBar (used in Calendar / Agenda / Settings) -->
+                    <Trigger Property="Orientation" Value="Vertical">
+                        <Setter Property="Width" Value="6"/>
+                        <Setter Property="MinWidth" Value="6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="{x:Type ScrollBar}">
+                                    <Grid x:Name="Bg" SnapsToDevicePixels="True" Background="Transparent" Width="6" Margin="0,0,2,0">
+                                        <!-- Subtle pill track background -->
+                                        <Border Width="4"
+                                                CornerRadius="2"
+                                                Background="#14FFFFFF"
+                                                HorizontalAlignment="Center"
+                                                Margin="0,4"/>
+                                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                            <Track.DecreaseRepeatButton>
+                                                <RepeatButton Command="{x:Static ScrollBar.LineUpCommand}"
+                                                              Focusable="False"
+                                                              IsTabStop="False">
+                                                    <RepeatButton.Template>
+                                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                            <Border Background="Transparent"/>
+                                                        </ControlTemplate>
+                                                    </RepeatButton.Template>
+                                                </RepeatButton>
+                                            </Track.DecreaseRepeatButton>
+                                            <Track.Thumb>
+                                                <Thumb Width="6" MinHeight="28">
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="{x:Type Thumb}">
+                                                            <Border x:Name="ThumbBorder"
+                                                                    Width="5"
+                                                                    CornerRadius="2.5"
+                                                                    Background="#45FFFFFF"
+                                                                    HorizontalAlignment="Center"/>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="#75FFFFFF"/>
+                                                                    <Setter TargetName="ThumbBorder" Property="Width" Value="6"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsDragging" Value="True">
+                                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="#A5FFFFFF"/>
+                                                                    <Setter TargetName="ThumbBorder" Property="Width" Value="6"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+                                            </Track.Thumb>
+                                            <Track.IncreaseRepeatButton>
+                                                <RepeatButton Command="{x:Static ScrollBar.LineDownCommand}"
+                                                              Focusable="False"
+                                                              IsTabStop="False">
+                                                    <RepeatButton.Template>
+                                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                            <Border Background="Transparent"/>
+                                                        </ControlTemplate>
+                                                    </RepeatButton.Template>
+                                                </RepeatButton>
+                                            </Track.IncreaseRepeatButton>
+                                        </Track>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
             <!-- Global Font Family: Coolvetica (Embedded with relaxed tracking + System Fallbacks) -->
             <FontFamily x:Key="AppFontFamily">pack://application:,,,/DynamicIsland;component/Resources/Fonts/#Coolvetica, pack://application:,,,/Resources/Fonts/#Coolvetica, ./Resources/Fonts/#Coolvetica, Coolvetica, Segoe UI</FontFamily>
 

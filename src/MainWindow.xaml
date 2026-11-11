@@ -165,8 +165,8 @@
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <!-- 0-width thumb: enables WPF Track layout without creating any gap or visible circle -->
-                                    <Thumb x:Name="Thumb" Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False">
+                                    <!-- 0-width thumb with Visibility="Hidden": enables precise WPF Track layout without creating any gap or visible circle -->
+                                    <Thumb x:Name="Thumb" Width="0" Height="0" Visibility="Hidden" IsHitTestVisible="False">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb"/>
                                         </Thumb.Template>
@@ -198,36 +198,106 @@
             </Setter>
         </Style>
 
-        <!-- Dark Context Menu Style -->
-        <Style TargetType="ContextMenu">
-            <Setter Property="Background" Value="#1C1C20"/>
-            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
+        <!-- Modern Sleek Horizontal ScrollBar Style for File Shelf / Dynamic Island -->
+        <Style x:Key="ModernFileShelfScrollBarStyle" TargetType="{x:Type ScrollBar}">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="MinHeight" Value="6"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
-                                Padding="4">
-                            <StackPanel IsItemsHost="True"/>
-                        </Border>
+                    <ControlTemplate TargetType="{x:Type ScrollBar}">
+                        <Grid x:Name="Bg" SnapsToDevicePixels="True" Background="Transparent" Height="6" Margin="0,4,0,0">
+                            <!-- Track Pill -->
+                            <Border Height="3.5"
+                                    CornerRadius="1.75"
+                                    Background="#18FFFFFF"
+                                    VerticalAlignment="Center"
+                                    Margin="4,0"/>
+                            <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Focusable="False" IsTabStop="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Height="6" MinWidth="36" Cursor="Hand">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="{x:Type Thumb}">
+                                                <Border x:Name="ThumbBorder"
+                                                        Height="5"
+                                                        CornerRadius="2.5"
+                                                        Background="#55FFFFFF"
+                                                        VerticalAlignment="Center"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbBorder" Property="Background" Value="#95FFFFFF"/>
+                                                        <Setter TargetName="ThumbBorder" Property="Height" Value="6"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource IslandAccentBrush}"/>
+                                                        <Setter TargetName="ThumbBorder" Property="Height" Value="6"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Focusable="False" IsTabStop="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <Style TargetType="MenuItem">
-            <Setter Property="Foreground" Value="#E5E5EA"/>
-            <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
+        <!-- Modern File Shelf ScrollViewer Style (Fluid Auto Horizontal Layout) -->
+        <Style x:Key="ModernFileShelfScrollViewerStyle" TargetType="{x:Type ScrollViewer}">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ScrollViewer}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <ScrollContentPresenter Grid.Row="0" CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar Grid.Row="1"
+                                       x:Name="PART_HorizontalScrollBar"
+                                       Orientation="Horizontal"
+                                       Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"
+                                       Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                       ViewportSize="{TemplateBinding ViewportWidth}"
+                                       Minimum="0"
+                                       Maximum="{TemplateBinding ScrollableWidth}"
+                                       Style="{StaticResource ModernFileShelfScrollBarStyle}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasStagedFiles}" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
-    <StackPanel x:Name="RootHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0">
+    <StackPanel x:Name="RootHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0" Background="Transparent" AllowDrop="True">
         <!-- Main Island Capsule Container -->
         <Grid x:Name="IslandContainer" HorizontalAlignment="Center">
             <!-- Vector Rounded Shadow Layer (Border perfectly matching IslandBorder geometry) -->
@@ -372,13 +442,18 @@
                                 CornerRadius="3"
                                 Background="{DynamicResource IslandProgressTrackBrush}"
                                 HorizontalAlignment="Stretch"
-                                VerticalAlignment="Center">
-                            <Grid HorizontalAlignment="Left">
-                                <Border x:Name="HudProgressFill"
+                                VerticalAlignment="Center"
+                                ClipToBounds="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="HudProgressFilledCol" Width="0*"/>
+                                    <ColumnDefinition x:Name="HudProgressUnfilledCol" Width="100*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0"
+                                        x:Name="HudProgressFill"
                                         Height="6"
                                         CornerRadius="3"
-                                        Background="{DynamicResource IslandHudProgressFillBrush}"
-                                        Width="100"/>
+                                        Background="{DynamicResource IslandHudProgressFillBrush}"/>
                             </Grid>
                         </Border>
 
@@ -1770,6 +1845,7 @@
                       Margin="16,10,16,12"
                       VerticalAlignment="Center"
                       Background="Transparent"
+                      AllowDrop="True"
                       MouseMove="FileTrayView_MouseMove">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -1795,8 +1871,21 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- Right: Actions (Drag All, Clear All) -->
+                        <!-- Right: Actions (Paste, Drag All, Clear All) -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Paste Button (Clipboard Ctrl+V) -->
+                            <Button Style="{StaticResource IslandFlatIconButtonStyle}"
+                                    Command="{Binding PasteToFileTrayCommand}"
+                                    Height="24"
+                                    Padding="6,0"
+                                    Margin="0,0,6,0"
+                                    ToolTip="Paste dari Clipboard (Gambar / Link / File - Ctrl+V)">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource ClipboardIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="10" Height="10" Stretch="Uniform" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Paste" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="10.5" FontWeight="Medium"/>
+                                </StackPanel>
+                            </Button>
+
                             <!-- Drag All Button -->
                             <Button x:Name="DragAllButton"
                                     Style="{StaticResource IslandFlatIconButtonStyle}"
@@ -1851,25 +1940,17 @@
                                 </Style>
                             </StackPanel.Style>
                             <Path Data="{StaticResource FolderIconGeometry}" Fill="#40FFFFFF" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <TextBlock Text="Drop files here to stage them" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Drop files or image links here (or Ctrl+V)" Foreground="{DynamicResource IslandSecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                             <TextBlock Text="Drag them out anytime to Discord, Browser, or Explorer" Foreground="#66FFFFFF" FontSize="10.5" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
 
-                        <!-- Horizontal Scrollable File Cards -->
+                        <!-- Horizontal Scrollable File Cards with Modern Sleek Glass ScrollBar -->
                         <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled"
                                       PanningMode="HorizontalOnly"
-                                      Focusable="False">
-                            <ScrollViewer.Style>
-                                <Style TargetType="ScrollViewer">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasStagedFiles}" Value="False">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ScrollViewer.Style>
+                                      Focusable="False"
+                                      AllowDrop="True"
+                                      Style="{StaticResource ModernFileShelfScrollViewerStyle}">
                             <ItemsControl ItemsSource="{Binding FileTrayService.StagedFiles}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

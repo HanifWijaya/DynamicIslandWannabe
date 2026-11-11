@@ -19,7 +19,7 @@ namespace DynamicIsland.Services
         private const string AuthEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
         private const string UserInfoEndpoint = "https://www.googleapis.com/oauth2/v2/userinfo";
         private const string RevokeEndpoint = "https://oauth2.googleapis.com/revoke";
-        private const string CalendarScope = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email";
+        private const string CalendarScope = "https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email";
 
         private readonly ISettingsService _settingsService;
         private readonly HttpClient _httpClient;

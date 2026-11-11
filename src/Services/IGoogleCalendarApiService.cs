@@ -9,6 +9,11 @@ namespace DynamicIsland.Services
     public interface IGoogleCalendarApiService
     {
         /// <summary>
+        /// Last error message from Google Calendar API, if any.
+        /// </summary>
+        string? LastApiError { get; }
+
+        /// <summary>
         /// Pushes a new ScheduleItem to Google Calendar.
         /// Returns the newly created Google Event ID if successful, or null on failure.
         /// </summary>
