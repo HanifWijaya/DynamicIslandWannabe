@@ -17,9 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Hard-limit managed GC heap to 48MB and force decommit of unused virtual pages -->
-    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="0x3000000" />
-    <RuntimeHostConfigurationOption Include="System.GC.HighMemoryPercent" Value="40" />
+    <!-- Aggressive decommit of unused virtual pages while allowing healthy image decode heap -->
     <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
   </ItemGroup>
 

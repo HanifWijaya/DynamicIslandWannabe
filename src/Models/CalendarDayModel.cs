@@ -7,13 +7,33 @@ namespace DynamicIsland.Models
 {
     public class CalendarDayModel : INotifyPropertyChanged
     {
+        private DateTime _date;
+        private bool _isCurrentMonth;
         private bool _isSelected;
         private bool _hasEvents;
 
-        public DateTime Date { get; set; }
-        public int DayNumber => Date.Day;
-        public bool IsCurrentMonth { get; set; }
-        public bool IsToday => Date.Date == DateTime.Today;
+        public DateTime Date
+        {
+            get => _date;
+            set
+            {
+                if (SetProperty(ref _date, value))
+                {
+                    OnPropertyChanged(nameof(DayNumber));
+                    OnPropertyChanged(nameof(IsToday));
+                }
+            }
+        }
+
+        public int DayNumber => _date.Day;
+        public bool IsToday => _date.Date == DateTime.Today;
+
+        public bool IsCurrentMonth
+        {
+            get => _isCurrentMonth;
+            set => SetProperty(ref _isCurrentMonth, value);
+        }
+
         public ICommand? SelectCommand { get; set; }
 
         public bool IsSelected
@@ -30,13 +50,20 @@ namespace DynamicIsland.Models
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        protected void SetProperty<T>(ref T storage, T value, [CallerMemberName] string? name = null)
+        protected bool SetProperty<T>(ref T storage, T value, [CallerMemberName] string? name = null)
         {
             if (!Equals(storage, value))
             {
                 storage = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+                return true;
             }
+            return false;
+        }
+
+        protected void OnPropertyChanged(string name)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
     }
 }

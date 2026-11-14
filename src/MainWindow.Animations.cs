@@ -212,7 +212,14 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
-                MemoryHelper.TrimMemoryAsync(200);
+                if (!isHovered)
+                {
+                    MemoryHelper.TrimWorkingSet();
+                }
+                else
+                {
+                    MemoryHelper.TrimMemoryAsync(300);
+                }
             }, DispatcherPriority.Background);
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -259,12 +266,14 @@ namespace DynamicIsland
             {
                 if (HomeDockBar.Visibility == Visibility.Visible)
                 {
-                    var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
+                    HomeDockBar.BeginAnimation(OpacityProperty, null);
+                    var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(160));
                     dockFadeOut.Completed += (_, _) =>
                     {
-                        if (!_isExpanded && !_isIdleHovered && !_viewModel.IsLauncherTrayActive && !HomeDockBar.IsMouseOver && !IslandBorder.IsMouseOver)
+                        if (!_isExpanded && !_isIdleHovered && !_viewModel.IsLauncherTrayActive && !_viewModel.IsFileTrayActive && !_viewModel.IsScheduleActive)
                         {
                             HomeDockBar.Visibility = Visibility.Collapsed;
+                            HomeDockBar.Opacity = 0.0;
                         }
                     };
                     HomeDockBar.BeginAnimation(OpacityProperty, dockFadeOut);
@@ -492,10 +501,7 @@ namespace DynamicIsland
                     return;
                 }
                 _isExpanded = false;
-                if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
-                {
-                    _isIdleHovered = false;
-                }
+                _isIdleHovered = false;
                 AnimateToState(IslandState.Idle);
             }
             else if (_viewModel.IsPomodoroViewActive)
@@ -519,10 +525,7 @@ namespace DynamicIsland
                     return;
                 }
                 _isExpanded = false;
-                if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
-                {
-                    _isIdleHovered = false;
-                }
+                _isIdleHovered = false;
                 AnimateToState(IslandState.Idle);
             }
         }
@@ -599,23 +602,23 @@ namespace DynamicIsland
                     break;
 
                 case IslandState.Expanded:
-                    if (_viewModel.IsLyricsModeActive)
+                    if (_viewModel.IsInternalLyricsVisible)
                     {
                         targetWidth = 700;
                         targetHeight = 242;
-                        targetRadius = 28;
                     }
                     else
                     {
                         targetWidth = 380;
-                        targetHeight = 210;
-                        targetRadius = 28;
+                        targetHeight = 215;
                     }
+                    targetRadius = 28;
                     break;
 
                 case IslandState.Compact:
                 default:
-                    targetWidth = _viewModel.IsDualActive ? 338 : 270;
+                    bool splitActive = _viewModel.IsSplitLyricsActive;
+                    targetWidth = splitActive ? 190 : (_viewModel.IsDualActive ? 338 : 270);
                     targetHeight = 42;
                     targetRadius = 21;
                     break;
@@ -626,19 +629,55 @@ namespace DynamicIsland
                 Math.Abs(IslandBorder.ActualWidth - targetWidth) < 1.0 &&
                 Math.Abs(IslandBorder.ActualHeight - targetHeight) < 1.0)
             {
+                if (targetState == IslandState.Expanded)
+                {
+                    SplitLyricsContainer.Visibility = Visibility.Collapsed;
+                    if (_viewModel.IsSplitLyricsEnabled && _viewModel.IsLyricsModeActive && _viewModel.HasSyncedLyrics)
+                    {
+                        EnsureLyricsWindow().ShowLyricsWindow();
+                    }
+                    else
+                    {
+                        _lyricsWindow?.HideLyricsWindow();
+                    }
+                }
+                else
+                {
+                    _lyricsWindow?.HideLyricsWindow();
+                    bool isSplitNow = targetState == IslandState.Compact && _viewModel.IsSplitLyricsActive;
+                    AnimateSplitLyrics(isSplitNow, false);
+                }
                 return;
             }
             _currentState = targetState;
 
-            // Floating Home Dock Bar: Visible during expand mode (Expanded, PomodoroExpanded, LauncherTray, FileTray, Schedule) or when user is hovering Island / Dock
+            if (targetState == IslandState.Expanded)
+            {
+                SplitLyricsContainer.Visibility = Visibility.Collapsed;
+                if (_viewModel.IsSplitLyricsEnabled && _viewModel.IsLyricsModeActive && _viewModel.HasSyncedLyrics)
+                {
+                    EnsureLyricsWindow().ShowLyricsWindow();
+                }
+                else
+                {
+                    _lyricsWindow?.HideLyricsWindow();
+                }
+            }
+            else
+            {
+                _lyricsWindow?.HideLyricsWindow();
+                bool isSplitActive = targetState == IslandState.Compact && _viewModel.IsSplitLyricsActive;
+                AnimateSplitLyrics(isSplitActive, false);
+            }
+
+            // Floating Home Dock Bar: Visible during expand mode (Expanded, PomodoroExpanded, LauncherTray, FileTray, Schedule) or when user is hovering Idle island
             bool isExpandMode = targetState == IslandState.Expanded || 
                                targetState == IslandState.PomodoroExpanded || 
                                targetState == IslandState.LauncherTray ||
                                targetState == IslandState.FileTray ||
-                               targetState == IslandState.Schedule ||
-                               (targetState == IslandState.Idle && _isIdleHovered);
+                               targetState == IslandState.Schedule;
 
-            bool shouldShowDock = isExpandMode || _isIdleHovered || HomeDockBar.IsMouseOver || IslandBorder.IsMouseOver;
+            bool shouldShowDock = isExpandMode || (targetState == IslandState.Idle && _isIdleHovered);
 
             if (shouldShowDock)
             {
@@ -648,14 +687,22 @@ namespace DynamicIsland
             }
             else
             {
+                HomeDockBar.BeginAnimation(OpacityProperty, null);
                 if (HomeDockBar.Visibility == Visibility.Visible)
                 {
-                    var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(180));
+                    var dockFadeOut = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(160));
                     dockFadeOut.Completed += (_, _) =>
                     {
-                        if (!_isExpanded && !_viewModel.IsLauncherTrayActive && !_isIdleHovered && !HomeDockBar.IsMouseOver && !IslandBorder.IsMouseOver)
+                        bool isStillExpanded = _currentState == IslandState.Expanded ||
+                                              _currentState == IslandState.PomodoroExpanded ||
+                                              _currentState == IslandState.LauncherTray ||
+                                              _currentState == IslandState.FileTray ||
+                                              _currentState == IslandState.Schedule ||
+                                              (_currentState == IslandState.Idle && _isIdleHovered);
+                        if (!isStillExpanded)
                         {
                             HomeDockBar.Visibility = Visibility.Collapsed;
+                            HomeDockBar.Opacity = 0.0;
                         }
                     };
                     HomeDockBar.BeginAnimation(OpacityProperty, dockFadeOut);
@@ -802,7 +849,15 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
-                MemoryHelper.TrimMemoryAsync(200);
+                if (targetState == IslandState.Idle)
+                {
+                    MemoryHelper.TrimWorkingSet();
+                }
+                else
+                {
+                    int delayMs = targetState == IslandState.Schedule ? 900 : 450;
+                    MemoryHelper.TrimMemoryAsync(delayMs);
+                }
             }, DispatcherPriority.Background);
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -945,20 +1000,165 @@ namespace DynamicIsland
             }
         }
 
+        private void AnimateSplitLyrics(bool show, bool expanded)
+        {
+            if (SplitLyricsContainer == null || SplitLyricsBorder == null || SplitLyricsShadow == null) return;
+
+            bool isLowMem = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+
+            if (!show)
+            {
+                if (SplitLyricsContainer.Visibility == Visibility.Collapsed && SplitLyricsContainer.Opacity <= 0.01)
+                {
+                    return;
+                }
+
+                if (isLowMem)
+                {
+                    SplitLyricsContainer.BeginAnimation(OpacityProperty, null);
+                    SplitLyricsContainer.Opacity = 0.0;
+                    SplitLyricsContainer.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                var fadeOut = new DoubleAnimation(SplitLyricsContainer.Opacity, 0.0, TimeSpan.FromMilliseconds(180))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeOut.Completed += (_, _) =>
+                {
+                    if (!_viewModel.IsSplitLyricsActive)
+                    {
+                        SplitLyricsContainer.Visibility = Visibility.Collapsed;
+                    }
+                };
+                SplitLyricsContainer.BeginAnimation(OpacityProperty, fadeOut);
+                return;
+            }
+
+            double targetWidth = expanded ? 360.0 : 240.0;
+            double targetHeight = expanded ? 215.0 : 42.0;
+            double targetRadius = expanded ? 28.0 : 21.0;
+
+            if (SplitLyricsContainer.Visibility != Visibility.Visible)
+            {
+                SplitLyricsContainer.Visibility = Visibility.Visible;
+                SplitLyricsContainer.Opacity = 0.0;
+            }
+
+            if (isLowMem)
+            {
+                SplitLyricsContainer.BeginAnimation(OpacityProperty, null);
+                SplitLyricsContainer.Opacity = 1.0;
+
+                SplitLyricsBorder.BeginAnimation(WidthProperty, null);
+                SplitLyricsBorder.BeginAnimation(HeightProperty, null);
+                SplitLyricsBorder.BeginAnimation(Border.CornerRadiusProperty, null);
+
+                SplitLyricsShadow.BeginAnimation(WidthProperty, null);
+                SplitLyricsShadow.BeginAnimation(HeightProperty, null);
+                SplitLyricsShadow.BeginAnimation(Border.CornerRadiusProperty, null);
+
+                SplitLyricsBorder.Width = targetWidth;
+                SplitLyricsBorder.Height = targetHeight;
+                SplitLyricsBorder.CornerRadius = new CornerRadius(targetRadius);
+
+                SplitLyricsShadow.Width = targetWidth;
+                SplitLyricsShadow.Height = targetHeight;
+                SplitLyricsShadow.CornerRadius = new CornerRadius(targetRadius);
+                return;
+            }
+
+            if (SplitLyricsContainer.Opacity < 0.99)
+            {
+                var fadeIn = new DoubleAnimation(SplitLyricsContainer.Opacity, 1.0, TimeSpan.FromMilliseconds(220))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                SplitLyricsContainer.BeginAnimation(OpacityProperty, fadeIn);
+            }
+
+            var duration = TimeSpan.FromMilliseconds(320);
+            IEasingFunction easing = expanded
+                ? new BackEase { Amplitude = 0.15, EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseInOut };
+
+            double curWidth = SplitLyricsBorder.ActualWidth > 0 ? SplitLyricsBorder.ActualWidth : (expanded ? 240.0 : 360.0);
+            double curHeight = SplitLyricsBorder.ActualHeight > 0 ? SplitLyricsBorder.ActualHeight : (expanded ? 42.0 : 215.0);
+            CornerRadius curRadius = SplitLyricsBorder.CornerRadius;
+
+            var widthAnim = new DoubleAnimation(curWidth, targetWidth, duration) { EasingFunction = easing };
+            var heightAnim = new DoubleAnimation(curHeight, targetHeight, duration) { EasingFunction = easing };
+            var radiusAnim = new CornerRadiusAnimation
+            {
+                From = curRadius,
+                To = new CornerRadius(targetRadius),
+                Duration = duration,
+                EasingFunction = easing
+            };
+
+            var shadowWidthAnim = new DoubleAnimation(SplitLyricsShadow.ActualWidth > 0 ? SplitLyricsShadow.ActualWidth : curWidth, targetWidth, duration) { EasingFunction = easing };
+            var shadowHeightAnim = new DoubleAnimation(SplitLyricsShadow.ActualHeight > 0 ? SplitLyricsShadow.ActualHeight : curHeight, targetHeight, duration) { EasingFunction = easing };
+
+            SplitLyricsBorder.BeginAnimation(WidthProperty, widthAnim);
+            SplitLyricsBorder.BeginAnimation(HeightProperty, heightAnim);
+            SplitLyricsBorder.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+
+            SplitLyricsShadow.BeginAnimation(WidthProperty, shadowWidthAnim);
+            SplitLyricsShadow.BeginAnimation(HeightProperty, shadowHeightAnim);
+            SplitLyricsShadow.BeginAnimation(Border.CornerRadiusProperty, radiusAnim);
+        }
+
+        private void AnimateSplitLyricLineChange()
+        {
+            if (SplitLyricTickerText == null || SplitLyricTickerTranslate == null) return;
+            if (!_viewModel.IsSplitLyricsActive || _viewModel.IsSplitLyricsExpanded) return;
+
+            bool isLowMem = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+            if (isLowMem) return;
+
+            var opacityAnim = new DoubleAnimation(0.2, 1.0, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            var slideAnim = new DoubleAnimation(4.0, 0.0, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            SplitLyricTickerText.BeginAnimation(OpacityProperty, opacityAnim);
+            SplitLyricTickerTranslate.BeginAnimation(TranslateTransform.YProperty, slideAnim);
+        }
+
         private Border? _previousActiveBorder;
+        private Border? _previousSplitActiveBorder;
 
         private void ResetLyricsScroll()
         {
-            if (LyricsScrollViewer == null) return;
+            if (LyricsScrollViewer != null)
+            {
+                LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
+                SetAnimatedVerticalOffset(LyricsScrollViewer, 0);
+                LyricsScrollViewer.ScrollToVerticalOffset(0);
+            }
 
-            LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
-            SetAnimatedVerticalOffset(LyricsScrollViewer, 0);
-            LyricsScrollViewer.ScrollToVerticalOffset(0);
+            if (SplitLyricsScrollViewer != null)
+            {
+                SplitLyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
+                SetAnimatedVerticalOffset(SplitLyricsScrollViewer, 0);
+                SplitLyricsScrollViewer.ScrollToVerticalOffset(0);
+            }
 
             if (_previousActiveBorder != null)
             {
                 ResetLineAnimation(_previousActiveBorder);
                 _previousActiveBorder = null;
+            }
+
+            if (_previousSplitActiveBorder != null)
+            {
+                ResetLineAnimation(_previousSplitActiveBorder);
+                _previousSplitActiveBorder = null;
             }
         }
 
@@ -978,7 +1178,7 @@ namespace DynamicIsland
             }
         }
 
-        private void AnimateActiveLyricTransition(FrameworkElement container)
+        private void AnimateActiveLyricTransition(FrameworkElement container, bool isSplit = false)
         {
             Border? currentBorder = container as Border;
             if (currentBorder == null && VisualTreeHelper.GetChildrenCount(container) > 0)
@@ -989,22 +1189,23 @@ namespace DynamicIsland
             if (currentBorder == null) return;
 
             bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
+            Border? prevBorder = isSplit ? _previousSplitActiveBorder : _previousActiveBorder;
 
             // In Low Memory Mode: zero animation clocks for ultra-low RAM usage
             if (isLowMemory)
             {
-                if (_previousActiveBorder != null && _previousActiveBorder != currentBorder)
+                if (prevBorder != null && prevBorder != currentBorder)
                 {
-                    ResetLineAnimation(_previousActiveBorder);
+                    ResetLineAnimation(prevBorder);
                 }
-                _previousActiveBorder = currentBorder;
+                if (isSplit) _previousSplitActiveBorder = currentBorder;
+                else _previousActiveBorder = currentBorder;
                 return;
             }
 
             // Animate previous active line out: smooth scale down to 1.0 and fade to 0.38
-            if (_previousActiveBorder != null && _previousActiveBorder != currentBorder)
+            if (prevBorder != null && prevBorder != currentBorder)
             {
-                var prevBorder = _previousActiveBorder;
                 if (prevBorder.RenderTransform is ScaleTransform prevScale)
                 {
                     var scaleDownAnim = new DoubleAnimation(prevScale.ScaleX, 1.0, TimeSpan.FromMilliseconds(240))
@@ -1044,20 +1245,37 @@ namespace DynamicIsland
                 currText.BeginAnimation(UIElement.OpacityProperty, fadeInAnim);
             }
 
-            _previousActiveBorder = currentBorder;
+            if (isSplit) _previousSplitActiveBorder = currentBorder;
+            else _previousActiveBorder = currentBorder;
         }
 
         private void ScrollToActiveLyric()
         {
-            if (!_viewModel.IsLyricsModeActive || LyricsItemsControl == null || LyricsScrollViewer == null) return;
+            if (_viewModel.IsInternalLyricsVisible && LyricsItemsControl != null && LyricsScrollViewer != null)
+            {
+                ScrollLyricsViewerToActive(LyricsItemsControl, LyricsScrollViewer, false);
+            }
+            else if (_viewModel.IsSplitLyricsActive && _viewModel.IsSplitLyricsExpanded && SplitLyricsItemsControl != null && SplitLyricsScrollViewer != null)
+            {
+                ScrollLyricsViewerToActive(SplitLyricsItemsControl, SplitLyricsScrollViewer, true);
+            }
+        }
 
+        private void ScrollLyricsViewerToActive(ItemsControl itemsControl, ScrollViewer scrollViewer, bool isSplit)
+        {
             int activeIdx = _viewModel.ActiveLyricIndex;
             if (activeIdx < 0)
             {
-                ResetLyricsScroll();
+                Border? prev = isSplit ? _previousSplitActiveBorder : _previousActiveBorder;
+                if (prev != null)
+                {
+                    ResetLineAnimation(prev);
+                    if (isSplit) _previousSplitActiveBorder = null;
+                    else _previousActiveBorder = null;
+                }
                 return;
             }
-            if (activeIdx >= LyricsItemsControl.Items.Count) return;
+            if (activeIdx >= itemsControl.Items.Count) return;
 
             Dispatcher.InvokeAsync(() =>
             {
@@ -1066,35 +1284,35 @@ namespace DynamicIsland
                     double itemTop = 0;
                     double itemHeight = 32;
 
-                    var container = LyricsItemsControl.ItemContainerGenerator.ContainerFromIndex(activeIdx) as FrameworkElement;
+                    var container = itemsControl.ItemContainerGenerator.ContainerFromIndex(activeIdx) as FrameworkElement;
                     if (container != null && container.IsLoaded)
                     {
-                        var transform = container.TransformToAncestor(LyricsItemsControl);
+                        var transform = container.TransformToAncestor(itemsControl);
                         var point = transform.Transform(new System.Windows.Point(0, 0));
                         itemTop = point.Y;
                         itemHeight = container.ActualHeight > 0 ? container.ActualHeight : 32;
 
                         // Smart Direct-Target Animation (runs on 2 items only, never 100+ items)
-                        AnimateActiveLyricTransition(container);
+                        AnimateActiveLyricTransition(container, isSplit);
                     }
                     else
                     {
                         itemTop = activeIdx * 34.0;
                     }
 
-                    double viewportHeight = LyricsScrollViewer.ViewportHeight > 0 ? LyricsScrollViewer.ViewportHeight : LyricsScrollViewer.ActualHeight;
+                    double viewportHeight = scrollViewer.ViewportHeight > 0 ? scrollViewer.ViewportHeight : scrollViewer.ActualHeight;
                     double targetOffset = Math.Max(0, itemTop - (viewportHeight / 2.0) + (itemHeight / 2.0));
 
-                    double currentOffset = LyricsScrollViewer.VerticalOffset;
+                    double currentOffset = scrollViewer.VerticalOffset;
                     if (Math.Abs(currentOffset - targetOffset) > 1.0)
                     {
-                        LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
-                        SetAnimatedVerticalOffset(LyricsScrollViewer, targetOffset);
+                        scrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, null);
+                        SetAnimatedVerticalOffset(scrollViewer, targetOffset);
 
                         bool isLowMem = _settingsService?.Settings?.IsLowMemoryMode ?? false;
                         if (isLowMem)
                         {
-                            LyricsScrollViewer.ScrollToVerticalOffset(targetOffset);
+                            scrollViewer.ScrollToVerticalOffset(targetOffset);
                         }
                         else
                         {
@@ -1105,7 +1323,7 @@ namespace DynamicIsland
                                 Duration = TimeSpan.FromMilliseconds(420),
                                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                             };
-                            LyricsScrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, scrollAnim);
+                            scrollViewer.BeginAnimation(AnimatedVerticalOffsetProperty, scrollAnim);
                         }
                     }
                 }
@@ -1312,6 +1530,11 @@ namespace DynamicIsland
                 DeleteObject(hBitmap);
                 DeleteDC(hdcDest);
                 ReleaseDC(IntPtr.Zero, hdcSrc);
+
+                if (_lyricsWindow != null && _lyricsWindow.IsVisible)
+                {
+                    _lyricsWindow.UpdateBackdrop();
+                }
             }
             catch (Exception ex)
             {

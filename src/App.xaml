@@ -35,6 +35,43 @@
             <SolidColorBrush x:Key="IslandTileBackgroundBrush" Color="#14FFFFFF"/>
             <SolidColorBrush x:Key="IslandTileHoverBackgroundBrush" Color="#2AFFFFFF"/>
 
+            <!-- Flat Borderless Icon Button Style for Windows and Popups -->
+            <Style x:Key="IslandFlatIconButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource IslandPrimaryTextBrush}"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="btnBorder"
+                                    Background="Transparent"
+                                    CornerRadius="8"
+                                    Width="{TemplateBinding Width}"
+                                    Height="{TemplateBinding Height}">
+                                <ContentPresenter x:Name="contentPresenter"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Opacity="0.85"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource IslandBorderBrush}"/>
+                                    <Setter TargetName="contentPresenter" Property="Opacity" Value="1.0"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="btnBorder" Property="Background" Value="{DynamicResource IslandBorderBrush}"/>
+                                    <Setter TargetName="contentPresenter" Property="Opacity" Value="0.6"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="contentPresenter" Property="Opacity" Value="0.3"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- Modern Dark ContextMenu Separator Style -->
             <Style TargetType="{x:Type Separator}">
                 <Setter Property="OverridesDefaultStyle" Value="True"/>

@@ -4,9 +4,12 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
@@ -59,6 +62,256 @@ namespace DynamicIsland.Services
 
         public event EventHandler? StagedFilesChanged;
 
+        private static readonly string AppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland");
+        private static readonly string PersistentShelfDir = Path.Combine(AppDataDir, "FileShelf");
+        private static readonly string ShelfMetadataPath = Path.Combine(AppDataDir, "fileshelf.json");
+        private static readonly string TempDownloadDir = Path.Combine(Path.GetTempPath(), "DynamicIsland", "StagedDownloads");
+
+        private ISettingsService? _settingsService;
+        public ISettingsService? SettingsService
+        {
+            get => _settingsService;
+            set
+            {
+                if (_settingsService != null)
+                {
+                    _settingsService.SettingsChanged -= OnSettingsChanged;
+                }
+                _settingsService = value;
+                if (_settingsService != null)
+                {
+                    _settingsService.SettingsChanged += OnSettingsChanged;
+                }
+            }
+        }
+
+        private void OnSettingsChanged(object? sender, AppSettings e)
+        {
+            if (!e.PersistFileTrayItems)
+            {
+                try
+                {
+                    if (File.Exists(ShelfMetadataPath))
+                    {
+                        File.Delete(ShelfMetadataPath);
+                    }
+                }
+                catch { }
+            }
+            else
+            {
+                QueueSavePersistentState();
+            }
+        }
+
+        private string GetStorageDir()
+        {
+            bool persist = _settingsService?.Settings?.PersistFileTrayItems ?? true;
+            string dir = persist ? PersistentShelfDir : TempDownloadDir;
+            try
+            {
+                Directory.CreateDirectory(dir);
+            }
+            catch { }
+            return dir;
+        }
+
+        private static bool IsInternalShelfFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath)) return false;
+            try
+            {
+                string fullPath = Path.GetFullPath(filePath);
+                string shelfDir = Path.GetFullPath(PersistentShelfDir);
+                string tempDir = Path.GetFullPath(TempDownloadDir);
+                return fullPath.StartsWith(shelfDir, StringComparison.OrdinalIgnoreCase) ||
+                       fullPath.StartsWith(tempDir, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private readonly SemaphoreSlim _saveLock = new(1, 1);
+        private CancellationTokenSource? _saveCts;
+
+        private void QueueSavePersistentState()
+        {
+            if (_settingsService?.Settings?.PersistFileTrayItems == false) return;
+
+            _saveCts?.Cancel();
+            _saveCts = new CancellationTokenSource();
+            var token = _saveCts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(300, token);
+                    if (token.IsCancellationRequested) return;
+                    await SavePersistentStateAsync();
+                }
+                catch (TaskCanceledException) { }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[FileTrayService] Debounced save error: {ex.Message}");
+                }
+            });
+        }
+
+        public async Task SavePersistentStateAsync()
+        {
+            if (_settingsService?.Settings?.PersistFileTrayItems == false)
+            {
+                try
+                {
+                    if (File.Exists(ShelfMetadataPath))
+                    {
+                        File.Delete(ShelfMetadataPath);
+                    }
+                }
+                catch { }
+                return;
+            }
+
+            await _saveLock.WaitAsync();
+            try
+            {
+                List<string> paths = new();
+                RunOnUI(() =>
+                {
+                    paths = StagedFiles.Select(f => f.FilePath).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+                });
+
+                Directory.CreateDirectory(AppDataDir);
+                string json = JsonSerializer.Serialize(paths, new JsonSerializerOptions { WriteIndented = true });
+                await File.WriteAllTextAsync(ShelfMetadataPath, json);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileTrayService] SavePersistentStateAsync error: {ex.Message}");
+            }
+            finally
+            {
+                _saveLock.Release();
+            }
+        }
+
+        public async Task LoadPersistentStateAsync()
+        {
+            if (_settingsService?.Settings?.PersistFileTrayItems == false)
+            {
+                return;
+            }
+
+            if (!File.Exists(ShelfMetadataPath))
+            {
+                return;
+            }
+
+            try
+            {
+                string json = await File.ReadAllTextAsync(ShelfMetadataPath);
+                if (string.IsNullOrWhiteSpace(json)) return;
+
+                var paths = JsonSerializer.Deserialize<List<string>>(json);
+                if (paths == null || paths.Count == 0) return;
+
+                var loadedItems = new List<FileTrayItem>();
+                foreach (var path in paths)
+                {
+                    if (string.IsNullOrWhiteSpace(path)) continue;
+                    if (!File.Exists(path) && !Directory.Exists(path)) continue;
+
+                    var item = await CreateTrayItemAsync(path);
+                    if (item != null)
+                    {
+                        loadedItems.Add(item);
+                    }
+                }
+
+                RunOnUI(() =>
+                {
+                    StagedFiles.Clear();
+                    foreach (var item in loadedItems)
+                    {
+                        StagedFiles.Add(item);
+                    }
+                    StagedFilesChanged?.Invoke(this, EventArgs.Empty);
+                });
+
+                CleanOrphanedStorageFiles(loadedItems.Select(i => i.FilePath));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileTrayService] LoadPersistentStateAsync error: {ex.Message}");
+            }
+        }
+
+        private static void CleanOrphanedStorageFiles(IEnumerable<string> activeFilePaths)
+        {
+            try
+            {
+                if (!Directory.Exists(PersistentShelfDir)) return;
+
+                var activeSet = new HashSet<string>(activeFilePaths, StringComparer.OrdinalIgnoreCase);
+                var dirInfo = new DirectoryInfo(PersistentShelfDir);
+                foreach (var file in dirInfo.GetFiles())
+                {
+                    if (!activeSet.Contains(file.FullName))
+                    {
+                        try { file.Delete(); } catch { }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileTrayService] CleanOrphanedStorageFiles error: {ex.Message}");
+            }
+        }
+
+        private static async Task<FileTrayItem?> CreateTrayItemAsync(string path)
+        {
+            try
+            {
+                bool isDir = Directory.Exists(path);
+                bool isFile = File.Exists(path);
+                if (!isDir && !isFile) return null;
+
+                string name = isDir ? Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) : Path.GetFileName(path);
+                if (string.IsNullOrWhiteSpace(name)) name = path;
+
+                string ext = isDir ? "" : Path.GetExtension(path);
+                long sizeBytes = 0;
+                if (isFile)
+                {
+                    try { sizeBytes = new FileInfo(path).Length; } catch { }
+                }
+
+                bool isImage = !isDir && ImageExtensions.Contains(ext);
+
+                var item = new FileTrayItem
+                {
+                    FilePath = path,
+                    FileName = name,
+                    Extension = ext,
+                    FileSizeBytes = sizeBytes,
+                    FormattedSize = isDir ? "Folder" : FileTrayItem.FormatFileSize(sizeBytes),
+                    IsDirectory = isDir,
+                    IsImage = isImage
+                };
+
+                item.ThumbnailOrIcon = await Task.Run(() => LoadPreviewOrIcon(path, isDir, isImage));
+                return item;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileTrayService] Error creating tray item for {path}: {ex.Message}");
+                return null;
+            }
+        }
+
         private readonly SemaphoreSlim _dropLock = new(1, 1);
         private DateTime _lastDropTime = DateTime.MinValue;
         private string _lastDropSignature = string.Empty;
@@ -85,10 +338,6 @@ namespace DynamicIsland.Services
 
                 try
                 {
-                    bool isDir = Directory.Exists(path);
-                    bool isFile = File.Exists(path);
-                    if (!isDir && !isFile) continue;
-
                     // If already present, remove old entry and re-add at front
                     RunOnUI(() =>
                     {
@@ -99,36 +348,14 @@ namespace DynamicIsland.Services
                         }
                     });
 
-                    string name = isDir ? Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) : Path.GetFileName(path);
-                    if (string.IsNullOrWhiteSpace(name)) name = path;
-
-                    string ext = isDir ? "" : Path.GetExtension(path);
-                    long sizeBytes = 0;
-                    if (isFile)
+                    var item = await CreateTrayItemAsync(path);
+                    if (item != null)
                     {
-                        try { sizeBytes = new FileInfo(path).Length; } catch { }
+                        RunOnUI(() =>
+                        {
+                            StagedFiles.Insert(0, item);
+                        });
                     }
-
-                    bool isImage = !isDir && ImageExtensions.Contains(ext);
-
-                    var item = new FileTrayItem
-                    {
-                        FilePath = path,
-                        FileName = name,
-                        Extension = ext,
-                        FileSizeBytes = sizeBytes,
-                        FormattedSize = isDir ? "Folder" : FileTrayItem.FormatFileSize(sizeBytes),
-                        IsDirectory = isDir,
-                        IsImage = isImage
-                    };
-
-                    // Load icon / thumbnail asynchronously
-                    item.ThumbnailOrIcon = await Task.Run(() => LoadPreviewOrIcon(path, isDir, isImage));
-
-                    RunOnUI(() =>
-                    {
-                        StagedFiles.Insert(0, item);
-                    });
                 }
                 catch (Exception ex)
                 {
@@ -140,13 +367,14 @@ namespace DynamicIsland.Services
             {
                 StagedFilesChanged?.Invoke(this, EventArgs.Empty);
             });
+
+            QueueSavePersistentState();
         }
 
         private static readonly HttpClient SharedHttpClient = new()
         {
-            Timeout = TimeSpan.FromSeconds(15)
+            Timeout = TimeSpan.FromSeconds(25)
         };
-        private static readonly string StagedDownloadDir = Path.Combine(Path.GetTempPath(), "DynamicIsland", "StagedDownloads");
 
         private static string? GetStringFromData(IDataObject dataObject, string format)
         {
@@ -301,9 +529,9 @@ namespace DynamicIsland.Services
                 {
                     if (dataObject.GetData("FileContents") is MemoryStream fileStream && fileStream.Length > 0)
                     {
-                        Directory.CreateDirectory(StagedDownloadDir);
+                        string storageDir = GetStorageDir();
                         string fileName = $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png";
-                        string destPath = Path.Combine(StagedDownloadDir, fileName);
+                        string destPath = Path.Combine(storageDir, fileName);
 
                         using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.Read))
                         {
@@ -329,9 +557,9 @@ namespace DynamicIsland.Services
                     var rawStream = (dataObject.GetData("PNG") ?? dataObject.GetData("image/png")) as MemoryStream;
                     if (rawStream != null && rawStream.Length > 0)
                     {
-                        Directory.CreateDirectory(StagedDownloadDir);
+                        string storageDir = GetStorageDir();
                         string fileName = $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png";
-                        string destPath = Path.Combine(StagedDownloadDir, fileName);
+                        string destPath = Path.Combine(storageDir, fileName);
 
                         using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.Read))
                         {
@@ -494,11 +722,11 @@ namespace DynamicIsland.Services
 
             try
             {
-                Directory.CreateDirectory(StagedDownloadDir);
+                string storageDir = GetStorageDir();
                 string fileName = string.IsNullOrWhiteSpace(preferredName)
                     ? $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png"
                     : preferredName;
-                string destPath = Path.Combine(StagedDownloadDir, fileName);
+                string destPath = Path.Combine(storageDir, fileName);
 
                 using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.Read))
                 {
@@ -533,7 +761,7 @@ namespace DynamicIsland.Services
 
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
 
-            Directory.CreateDirectory(StagedDownloadDir);
+            string storageDir = GetStorageDir();
 
             // Clean raw file name from URI path (removing any Discord / query parameters)
             string rawName = Path.GetFileName(uri.AbsolutePath);
@@ -589,18 +817,18 @@ namespace DynamicIsland.Services
                             }
 
                             string targetFileName = $"{baseName}{cleanExt}";
-                            string targetPath = Path.Combine(StagedDownloadDir, targetFileName);
+                            string targetPath = Path.Combine(storageDir, targetFileName);
 
                             int counter = 1;
                             while (File.Exists(targetPath))
                             {
-                                targetPath = Path.Combine(StagedDownloadDir, $"{baseName}_{counter++}{cleanExt}");
+                                targetPath = Path.Combine(storageDir, $"{baseName}_{counter++}{cleanExt}");
                             }
 
                             using (var stream = await response.Content.ReadAsStreamAsync())
-                            using (var fs = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.Read))
+                            using (var fs = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.Read, 81920, useAsync: true))
                             {
-                                await stream.CopyToAsync(fs);
+                                await stream.CopyToAsync(fs, 81920);
                             }
 
                             await AddFilesAsync(new string[] { targetPath });
@@ -612,6 +840,12 @@ namespace DynamicIsland.Services
                 {
                     Debug.WriteLine($"[FileTrayService] Download image error for {url}: {ex.Message}");
                 }
+            }
+
+            // Never fall back to .url Internet Shortcut if the dragged item was an image
+            if (looksLikeImage)
+            {
+                return;
             }
 
             // Fallback for generic web pages / non-image links: generate Windows .url Internet Shortcut
@@ -627,12 +861,12 @@ namespace DynamicIsland.Services
                 }
 
                 string urlFileName = $"{cleanSlug}.url";
-                string urlFilePath = Path.Combine(StagedDownloadDir, urlFileName);
+                string urlFilePath = Path.Combine(storageDir, urlFileName);
 
                 int counter = 1;
                 while (File.Exists(urlFilePath))
                 {
-                    urlFilePath = Path.Combine(StagedDownloadDir, $"{cleanSlug}_{counter++}.url");
+                    urlFilePath = Path.Combine(storageDir, $"{cleanSlug}_{counter++}.url");
                 }
 
                 string shortcutContent = $"[InternetShortcut]\r\nURL={url}\r\n";
@@ -765,24 +999,84 @@ namespace DynamicIsland.Services
 
         public void RemoveFile(FileTrayItem item)
         {
+            if (item == null) return;
+
+            string? pathToDelete = null;
+            if (IsInternalShelfFile(item.FilePath))
+            {
+                pathToDelete = item.FilePath;
+            }
+
             RunOnUI(() =>
             {
-                if (item != null && StagedFiles.Remove(item))
+                if (StagedFiles.Remove(item))
                 {
                     StagedFilesChanged?.Invoke(this, EventArgs.Empty);
                 }
             });
+
+            if (!string.IsNullOrWhiteSpace(pathToDelete))
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        if (File.Exists(pathToDelete))
+                        {
+                            File.Delete(pathToDelete);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[FileTrayService] Error deleting removed file {pathToDelete}: {ex.Message}");
+                    }
+                });
+            }
+
+            QueueSavePersistentState();
         }
 
         public void ClearAll()
         {
+            List<string> filesToDelete = new();
             RunOnUI(() =>
             {
                 if (StagedFiles.Count > 0)
                 {
+                    foreach (var item in StagedFiles)
+                    {
+                        if (IsInternalShelfFile(item.FilePath))
+                        {
+                            filesToDelete.Add(item.FilePath);
+                        }
+                    }
                     StagedFiles.Clear();
                     StagedFilesChanged?.Invoke(this, EventArgs.Empty);
                 }
+            });
+
+            _ = Task.Run(() =>
+            {
+                foreach (var path in filesToDelete)
+                {
+                    try
+                    {
+                        if (File.Exists(path))
+                        {
+                            File.Delete(path);
+                        }
+                    }
+                    catch { }
+                }
+
+                try
+                {
+                    if (File.Exists(ShelfMetadataPath))
+                    {
+                        File.Delete(ShelfMetadataPath);
+                    }
+                }
+                catch { }
             });
         }
 

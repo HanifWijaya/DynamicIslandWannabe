@@ -54,7 +54,7 @@ Fokus: Menghadirkan **File Tray (Drop Shelf)** pada Dynamic Island sebagai tempa
 
 Fokus: Memperluas kapabilitas staging file tanpa harus melakukan drag-and-drop manual dari layar.
 
-| Fitur | Deskripsi | Prioritas | Target |
+| Fitur | Deskripsi | Prioritas | Status |
 | :--- | :--- | :---: | :---: |
 | **Clipboard File & Screenshot Listener** | Opsi toggle di Settings: otomatis menangkap file yang disalin (`Ctrl+C`) atau hasil tangkapan layar (`Win+Shift+S`) ke dalam File Tray untuk ditarik langsung ke chat/dokumen. | P1 | v2.2.0 |
 | **Persistent vs Auto-Dismiss Shelf** | Pilihan perilaku shelf: tetap tersimpan hingga dihapus manual (*persistent*), atau otomatis terhapus setelah berhasil di-drag keluar (*drag-to-clear*). | P2 | v2.2.0 |
@@ -62,14 +62,16 @@ Fokus: Memperluas kapabilitas staging file tanpa harus melakukan drag-and-drop m
 
 ---
 
-## 🔮 Milestone 2.3: Split-Island Architecture & Dual Live Activities
+## 🔮 Milestone 2.3: Split-Island Architecture & Spotify Live Synced Lyrics (Selesai ✅)
 
-Fokus: Visual tingkat lanjut dengan kapsul terbelah saat dua aktivitas berjalan secara simultan.
+Fokus: Visual tingkat lanjut dengan kapsul terbelah saat dua aktivitas berjalan secara simultan serta integrasi Spotify Live Synced Lyrics.
 
-| Fitur | Deskripsi | Prioritas | Target |
+| Fitur | Deskripsi | Prioritas | Status |
 | :--- | :--- | :---: | :---: |
-| **Physics-Based Split-Island** | Pulau membelah secara organik menjadi dua kapsul terpisah: satu untuk aktivitas primer (`[ Media Player / File Tray ]`) dan satu lingkaran/kapsul kecil status sekunder (`[ ⏱ Timer / 📁 Counter ]`). | P1 | v2.3.0 |
-| **Independent Capsule Expansion** | Pengguna dapat mengklik salah satu pulau yang terbelah untuk memperluas (*expand*) aktivitas tersebut secara independen tanpa memengaruhi kapsul pasangannya. | P2 | v2.3.0 |
+| **Physics-Based Split-Island** | Pulau membelah secara organik menjadi dua kapsul terpisah: satu untuk media primer (`190px`) dan satu kapsul sekunder (`240px`) untuk Spotify Live Synced Lyrics atau status sekunder (`[ ⏱ Timer / 📁 Counter ]`). | P1 | ✅ Selesai (v2.3.0) |
+| **Spotify Live Synced Lyrics Capsule** | Secondary pill menampilkan baris lirik lagu yang sedang aktif secara real-time (*live ticker*) dengan animasi slide-fade transisi antar-baris lirik. | **P0 (Kritis)** | ✅ Selesai (v2.3.0) |
+| **Independent Capsule Expansion (Karaoke Card)** | Mengklik kapsul lirik sekunder memperluasnya menjadi *Floating Karaoke Card* (`320x180px`) independen dengan autoscroll lirik tersinkronisasi dan click-to-seek, tanpa memperbesar kapsul musik primer. | **P0 (Kritis)** | ✅ Selesai (v2.3.0) |
+| **Seamless Contextual Merging** | Saat musik dijeda (*paused*), dihentikan, atau lagu instrumental (tanpa lirik), kapsul lirik otomatis memudar dan menyatu kembali (*merge*) ke pulau tunggal (`270px`). Dilengkapi toggle pengaturan di Settings. | P1 | ✅ Selesai (v2.3.0) |
 
 ---
 
@@ -77,7 +79,7 @@ Fokus: Visual tingkat lanjut dengan kapsul terbelah saat dua aktivitas berjalan 
 
 Fokus: Menghadirkan pelacak progres *real-time* untuk unduhan file dan transfer data Windows.
 
-| Fitur | Deskripsi | Prioritas | Target |
+| Fitur | Deskripsi | Prioritas | Status |
 | :--- | :--- | :---: | :---: |
 | **Download Progress Tracker** | Menampilkan bilah kemajuan unduhan file dari browser (Chrome, Edge, Firefox) secara langsung di kapsul pulau dengan persentase dan estimasi waktu sisa. | P2 | v2.4.0 |
 | **Completion Celebration Bubble** | Animasi pop halus saat unduhan selesai, langsung memasukkan file hasil unduhan ke dalam File Tray agar siap dibuka/dipindahkan seketika. | P2 | v2.4.0 |

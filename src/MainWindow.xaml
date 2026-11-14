@@ -5,8 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Dynamic Island"
-        Width="780"
-        Height="340"
+        Width="840"
+        Height="360"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="{x:Null}"
@@ -297,8 +297,10 @@
     </Window.Resources>
 
     <StackPanel x:Name="RootHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0" Background="Transparent" AllowDrop="True">
-        <!-- Main Island Capsule Container -->
-        <Grid x:Name="IslandContainer" HorizontalAlignment="Center">
+        <!-- Islands Row (Holds Primary Main Island and Secondary Split Capsule - Milestone 2.3) -->
+        <StackPanel x:Name="IslandsRowPanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top">
+            <!-- Main Island Capsule Container -->
+            <Grid x:Name="IslandContainer" HorizontalAlignment="Center" VerticalAlignment="Top">
             <!-- Vector Rounded Shadow Layer (Border perfectly matching IslandBorder geometry) -->
         <Border x:Name="IslandShadow"
                 Width="270"
@@ -307,6 +309,9 @@
                 Background="{DynamicResource IslandBackgroundBrush}"
                 IsHitTestVisible="False"
                 RenderTransformOrigin="0.5,0.5">
+            <Border.CacheMode>
+                <BitmapCache RenderAtScale="1" EnableClearType="False" SnapsToDevicePixels="True"/>
+            </Border.CacheMode>
             <Border.RenderTransform>
                 <TransformGroup>
                     <ScaleTransform x:Name="IslandShadowScale" ScaleX="1" ScaleY="1"/>
@@ -381,11 +386,7 @@
                            Stretch="Fill"
                            Opacity="0.45"
                            Margin="-20"
-                           RenderOptions.BitmapScalingMode="HighQuality">
-                        <Image.Effect>
-                            <BlurEffect Radius="15" KernelType="Gaussian"/>
-                        </Image.Effect>
-                    </Image>
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
 
                 <!-- Glass Specular Sheen Layer (Active in Frosted & Pure Glass Themes) -->
@@ -1004,15 +1005,15 @@
                         <ScaleTransform x:Name="ExpandedScale" ScaleX="1" ScaleY="1"/>
                     </Grid.RenderTransform>
                     <Grid.ColumnDefinitions>
-                        <!-- Left 50% / Main: Player Controls -->
+                        <!-- Main Player Controls Column -->
                         <ColumnDefinition Width="*" x:Name="PlayerControlsCol"/>
-                        <!-- Center Divider (Visible in Lyrics Mode) -->
+                        <!-- Center Divider (Visible when IsInternalLyricsVisible) -->
                         <ColumnDefinition Width="Auto"/>
-                        <!-- Right 50%: Live Synced Lyrics -->
+                        <!-- Internal Synced Lyrics (Visible when IsInternalLyricsVisible) -->
                         <ColumnDefinition Width="Auto" x:Name="LyricsCol"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left Section: Controls -->
+                    <!-- Main Player Controls -->
                     <Grid Grid.Column="0" VerticalAlignment="Center">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -1300,17 +1301,17 @@
                         </Grid>
                     </Grid>
 
-                    <!-- Center Divider Line (Visible in Lyrics Mode) -->
+                    <!-- Center Divider Line (Visible when IsInternalLyricsVisible) -->
                     <Border Grid.Column="1"
                             Width="1"
                             Background="{DynamicResource IslandBorderBrush}"
                             Margin="16,0,16,0"
-                            Visibility="{Binding IsLyricsModeActive, Converter={StaticResource BoolToVisConverter}}"/>
+                            Visibility="{Binding IsInternalLyricsVisible, Converter={StaticResource BoolToVisConverter}}"/>
 
-                    <!-- Right Section: Synced Lyrics (50% Split) -->
+                    <!-- Right Section: Synced Lyrics (Internal 50% Split) -->
                     <Grid Grid.Column="2"
                           Width="310"
-                          Visibility="{Binding IsLyricsModeActive, Converter={StaticResource BoolToVisConverter}}">
+                          Visibility="{Binding IsInternalLyricsVisible, Converter={StaticResource BoolToVisConverter}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -1338,7 +1339,7 @@
                                        TextWrapping="Wrap"/>
                         </Grid>
 
-                        <!-- Scrollable Karaoke Lyrics List (Clean & Razor Sharp ClearType, zero heavy storyboards) -->
+                        <!-- Scrollable Karaoke Lyrics List -->
                         <ScrollViewer Grid.Row="1"
                                       x:Name="LyricsScrollViewer"
                                       VerticalScrollBarVisibility="Hidden"
@@ -2613,6 +2614,215 @@
             </Grid>
         </Border>
     </Grid>
+
+            <!-- Secondary Split Island Capsule Container (Milestone 2.3) -->
+            <Grid x:Name="SplitLyricsContainer"
+                  Margin="12,0,0,0"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  Visibility="Collapsed"
+                  Opacity="0">
+
+                <!-- Split Lyrics Shadow Layer -->
+                <Border x:Name="SplitLyricsShadow"
+                        Width="240"
+                        Height="42"
+                        CornerRadius="21"
+                        Background="{DynamicResource IslandBackgroundBrush}"
+                        IsHitTestVisible="False"
+                        RenderTransformOrigin="0.5,0.5">
+                    <Border.Effect>
+                        <DropShadowEffect Color="{DynamicResource IslandShadowColor}" BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.45"/>
+                    </Border.Effect>
+                </Border>
+
+                <!-- Split Lyrics Pill Border -->
+                <Border x:Name="SplitLyricsBorder"
+                        Width="240"
+                        Height="42"
+                        CornerRadius="21"
+                        Background="{DynamicResource IslandBackgroundBrush}"
+                        BorderBrush="{DynamicResource IslandBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True"
+                        SnapsToDevicePixels="True"
+                        RenderTransformOrigin="0.5,0.5"
+                        Cursor="Hand"
+                        MouseLeftButtonDown="SplitLyricsBorder_MouseLeftButtonDown">
+                    <Border.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="SplitLyricsScale" ScaleX="1" ScaleY="1"/>
+                            <TranslateTransform x:Name="SplitLyricsTranslate" X="0" Y="0"/>
+                        </TransformGroup>
+                    </Border.RenderTransform>
+
+                    <Grid>
+                        <!-- Glass Specular Sheen Layer -->
+                        <Border CornerRadius="21"
+                                IsHitTestVisible="False"
+                                Visibility="{DynamicResource IslandGlassSheenVisibility}">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#22FFFFFF" Offset="0.0"/>
+                                    <GradientStop Color="#0AFFFFFF" Offset="0.35"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="0.55"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+
+                        <!-- Frosted Glass Diffuse Frosting / Mist Layer -->
+                        <Border CornerRadius="21"
+                                IsHitTestVisible="False"
+                                Visibility="{DynamicResource IslandGlassFrostVisibility}"
+                                Background="{DynamicResource IslandGlassFrostBrush}"
+                                Margin="1"/>
+
+                        <!-- 1. COMPACT STATE: Live Synced Lyrics Ticker -->
+                        <Grid x:Name="SplitLyricsCompactView"
+                              Height="42"
+                              Visibility="{Binding IsSplitLyricsExpanded, Converter={StaticResource InverseBoolToVisConverter}}"
+                              ToolTip="Live Karaoke Lyrics (Klik untuk memperluas karaoke)">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Lyrics Mic Icon -->
+                            <Path Grid.Column="0"
+                                  Data="{StaticResource LyricsIconGeometry}"
+                                  Fill="#A78BFA"
+                                  Width="13"
+                                  Height="13"
+                                  Margin="12,0,8,0"
+                                  Stretch="Uniform"
+                                  VerticalAlignment="Center"/>
+
+                            <!-- Live Ticker Text with Smooth Transition -->
+                            <Grid Grid.Column="1" Margin="0,0,14,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="SplitLyricTickerText"
+                                           Text="{Binding CurrentLyricLineText}"
+                                           Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                           FontFamily="{DynamicResource AppFontFamily}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.RenderTransform>
+                                        <TranslateTransform x:Name="SplitLyricTickerTranslate" X="0" Y="0"/>
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
+                            </Grid>
+                        </Grid>
+
+                        <!-- 2. EXPANDED STATE: Dedicated Full Lyrics Island -->
+                        <Grid x:Name="SplitLyricsExpandedView"
+                              Margin="14,14,14,14"
+                              Visibility="{Binding IsSplitLyricsExpanded, Converter={StaticResource BoolToVisConverter}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Header: Title & Close Button -->
+                            <Grid Grid.Row="0" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource LyricsIconGeometry}" Fill="#A78BFA" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="LIVE LYRICS" Foreground="#A78BFA" FontSize="10" FontWeight="Bold"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding CurrentTrack.Title, FallbackValue=''}"
+                                           Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                           FontSize="9.5"
+                                           Margin="8,0,8,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+
+                                <Button Grid.Column="2"
+                                        Command="{Binding CloseSplitLyricsExpandCommand}"
+                                        Width="20"
+                                        Height="20"
+                                        Style="{StaticResource IslandFlatIconButtonStyle}"
+                                        ToolTip="Tutup Lirik">
+                                    <Path Data="{StaticResource CloseSmallIconGeometry}" Fill="{DynamicResource IslandSecondaryTextBrush}" Width="7" Height="7" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Status text (Loading / Instrumental / Not found) -->
+                            <Grid Grid.Row="1"
+                                  Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource InverseBoolToVisConverter}}">
+                                <TextBlock Text="{Binding LyricsStatusText}"
+                                           Foreground="{DynamicResource IslandMutedTextBrush}"
+                                           FontSize="12"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <!-- Scrollable Karaoke Lyrics List -->
+                            <ScrollViewer Grid.Row="1"
+                                          x:Name="SplitLyricsScrollViewer"
+                                          VerticalScrollBarVisibility="Hidden"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Focusable="False"
+                                          Padding="0,4,0,4"
+                                          TextOptions.TextFormattingMode="Display"
+                                          TextOptions.TextRenderingMode="ClearType"
+                                          SnapsToDevicePixels="True"
+                                          Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource BoolToVisConverter}}">
+                                <ItemsControl ItemsSource="{Binding CurrentLyrics.Lines}"
+                                              x:Name="SplitLyricsItemsControl"
+                                              TextOptions.TextFormattingMode="Display"
+                                              TextOptions.TextRenderingMode="ClearType">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="LineBorder"
+                                                    CornerRadius="6"
+                                                    Padding="6,4"
+                                                    Margin="0,1"
+                                                    Background="Transparent"
+                                                    Cursor="Hand"
+                                                    RenderTransformOrigin="0,0.5"
+                                                    MouseLeftButtonDown="LyricLine_MouseLeftButtonDown">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform ScaleX="1.0" ScaleY="1.0"/>
+                                                </Border.RenderTransform>
+                                                <TextBlock x:Name="LyricText"
+                                                           Text="{Binding Text}"
+                                                           FontFamily="{DynamicResource AppFontFamily}"
+                                                           FontSize="13"
+                                                           Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                                           Opacity="0.38"
+                                                           FontWeight="Normal"
+                                                           TextWrapping="Wrap"
+                                                           TextOptions.TextFormattingMode="Display"
+                                                           TextOptions.TextRenderingMode="ClearType"/>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                    <Setter TargetName="LyricText" Property="Opacity" Value="1.0"/>
+                                                    <Setter TargetName="LyricText" Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter TargetName="LyricText" Property="FontSize" Value="14"/>
+                                                    <Setter TargetName="LyricText" Property="Foreground" Value="#A78BFA"/>
+                                                    <Setter TargetName="LineBorder" Property="Background" Value="#18A78BFA"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </StackPanel>
 
     <!-- Floating Home Switcher Dock (as shown in example.png!) -->
     <Border x:Name="HomeDockBar"

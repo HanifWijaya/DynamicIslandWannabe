@@ -73,6 +73,7 @@ namespace DynamicIsland.ViewModels
         private double _seekProgress;
         private ShuffleMode _currentShuffleMode = ShuffleMode.Off;
         private bool _isLyricsModeActive;
+        private bool _isSplitLyricsExpanded;
         private SongLyrics? _currentLyrics;
         private int _activeLyricIndex = -1;
         private string _lyricsStatusText = "No lyrics available";
@@ -123,7 +124,14 @@ namespace DynamicIsland.ViewModels
         public bool IsPlaying
         {
             get => _isPlaying;
-            private set => SetProperty(ref _isPlaying, value);
+            private set
+            {
+                if (SetProperty(ref _isPlaying, value))
+                {
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
+                }
+            }
         }
 
         public IslandState CurrentState
@@ -137,6 +145,8 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsCompact));
                     OnPropertyChanged(nameof(IsExpanded));
                     OnPropertyChanged(nameof(IsLyricsExpanded));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
                     if (value == IslandState.Expanded)
                     {
                         RefreshVolumeForCurrentTrack();
@@ -167,6 +177,8 @@ namespace DynamicIsland.ViewModels
                         }
                     }
                     OnPropertyChanged(nameof(IsDualActive));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
                 }
             }
         }
@@ -185,6 +197,9 @@ namespace DynamicIsland.ViewModels
                 {
                     OnPropertyChanged(nameof(IsLyricsExpanded));
                     OnPropertyChanged(nameof(LyricsIconBrush));
+                    OnPropertyChanged(nameof(IsSplitLyricsExpanded));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
                     if (_isLyricsModeActive)
                     {
                         LoadLyricsForCurrentTrack();
@@ -196,8 +211,59 @@ namespace DynamicIsland.ViewModels
         public SongLyrics? CurrentLyrics
         {
             get => _currentLyrics;
-            internal set => SetProperty(ref _currentLyrics, value);
+            internal set
+            {
+                if (SetProperty(ref _currentLyrics, value))
+                {
+                    OnPropertyChanged(nameof(HasSyncedLyrics));
+                    OnPropertyChanged(nameof(CurrentLyricLineText));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
+                }
+            }
         }
+
+        public bool IsSplitLyricsExpanded
+        {
+            get => _isSplitLyricsExpanded || (CurrentState == IslandState.Expanded && IsLyricsModeActive);
+            set
+            {
+                if (SetProperty(ref _isSplitLyricsExpanded, value))
+                {
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
+                }
+            }
+        }
+
+        public bool IsSplitLyricsEnabled => _settingsService?.Settings?.IsSplitLyricsEnabled ?? true;
+
+        public bool IsInternalLyricsVisible => !IsSplitLyricsEnabled && IsLyricsModeActive && CurrentState == IslandState.Expanded;
+
+        public bool HasSyncedLyrics => CurrentLyrics?.HasLyrics == true && CurrentLyrics.Lines.Count > 0;
+
+        public string CurrentLyricLineText
+        {
+            get
+            {
+                if (CurrentLyrics != null && _activeLyricIndex >= 0 && _activeLyricIndex < CurrentLyrics.Lines.Count)
+                {
+                    var text = CurrentLyrics.Lines[_activeLyricIndex].Text;
+                    if (!string.IsNullOrWhiteSpace(text)) return text;
+                }
+                return HasSyncedLyrics ? (CurrentTrack?.Title ?? "Lyrics") : string.Empty;
+            }
+        }
+
+        public bool IsSplitLyricsActive =>
+            IsSplitLyricsEnabled &&
+            HasActiveTrack &&
+            HasSyncedLyrics &&
+            (
+                (CurrentState == IslandState.Compact && (IsPlaying || IsSplitLyricsExpanded)) ||
+                (CurrentState == IslandState.Expanded && (IsLyricsModeActive || IsSplitLyricsExpanded)) ||
+                IsSplitLyricsExpanded
+            );
 
         public int ActiveLyricIndex
         {
@@ -327,6 +393,8 @@ namespace DynamicIsland.ViewModels
         public ICommand PreviousCommand { get; }
         public ICommand ToggleShuffleCommand { get; }
         public ICommand ToggleLyricsCommand { get; }
+        public ICommand ToggleSplitLyricsExpandCommand { get; }
+        public ICommand CloseSplitLyricsExpandCommand { get; }
         public ICommand ExpandCommand { get; }
         public ICommand CollapseCommand { get; }
         public ICommand CloseAppCommand { get; }
@@ -799,31 +867,66 @@ namespace DynamicIsland.ViewModels
         {
             RunOnUIThread(() =>
             {
-                _calendarDays.Clear();
                 var firstDayOfMonth = new DateTime(DisplayMonth.Year, DisplayMonth.Month, 1);
                 int dayOffset = ((int)firstDayOfMonth.DayOfWeek + 6) % 7;
                 var startDate = firstDayOfMonth.AddDays(-dayOffset);
-
                 int totalCells = (dayOffset + DateTime.DaysInMonth(DisplayMonth.Year, DisplayMonth.Month) > 35) ? 42 : 35;
+
+                var eventDates = _scheduleService.Items
+                    .Select(item => item.StartTime.Date)
+                    .ToHashSet();
+
+                var selectedDate = SelectedCalendarDate.Date;
+                int currentMonth = DisplayMonth.Month;
+
+                // 1. In-place update if cell count matches (zero allocation, reuses existing visual tree)
+                if (_calendarDays.Count == totalCells)
+                {
+                    for (int i = 0; i < totalCells; i++)
+                    {
+                        var date = startDate.AddDays(i);
+                        var item = _calendarDays[i];
+                        item.Date = date;
+                        item.IsCurrentMonth = (date.Month == currentMonth);
+                        item.HasEvents = eventDates.Contains(date.Date);
+                        item.IsSelected = (date.Date == selectedDate);
+                    }
+                    return;
+                }
+
+                // 2. Adjust collection size smoothly
+                while (_calendarDays.Count > totalCells)
+                {
+                    _calendarDays.RemoveAt(_calendarDays.Count - 1);
+                }
 
                 for (int i = 0; i < totalCells; i++)
                 {
                     var date = startDate.AddDays(i);
-                    bool isCurrentMonth = date.Month == DisplayMonth.Month;
-                    bool hasEvents = _scheduleService.Items.Any(item => item.StartTime.Date == date.Date);
-                    bool isSelected = date.Date == SelectedCalendarDate.Date;
+                    bool isCurrent = (date.Month == currentMonth);
+                    bool hasEvts = eventDates.Contains(date.Date);
+                    bool isSel = (date.Date == selectedDate);
 
-                    var dayModel = new CalendarDayModel
+                    if (i < _calendarDays.Count)
                     {
-                        Date = date,
-                        IsCurrentMonth = isCurrentMonth,
-                        IsSelected = isSelected,
-                        HasEvents = hasEvents,
-                        SelectCommand = SelectCalendarDayCommand
-                    };
-                    _calendarDays.Add(dayModel);
+                        var item = _calendarDays[i];
+                        item.Date = date;
+                        item.IsCurrentMonth = isCurrent;
+                        item.HasEvents = hasEvts;
+                        item.IsSelected = isSel;
+                    }
+                    else
+                    {
+                        _calendarDays.Add(new CalendarDayModel
+                        {
+                            Date = date,
+                            IsCurrentMonth = isCurrent,
+                            IsSelected = isSel,
+                            HasEvents = hasEvts,
+                            SelectCommand = SelectCalendarDayCommand
+                        });
+                    }
                 }
-                OnPropertyChanged(nameof(CalendarDays));
             });
         }
 
@@ -839,12 +942,17 @@ namespace DynamicIsland.ViewModels
         {
             RunOnUIThread(() =>
             {
-                _selectedDateItems.Clear();
                 var list = _scheduleService.Items
                     .Where(i => i.StartTime.Date == SelectedCalendarDate.Date)
                     .OrderBy(i => i.StartTime)
                     .ToList();
 
+                if (_selectedDateItems.SequenceEqual(list))
+                {
+                    return;
+                }
+
+                _selectedDateItems.Clear();
                 foreach (var item in list)
                 {
                     _selectedDateItems.Add(item);
@@ -1038,6 +1146,7 @@ namespace DynamicIsland.ViewModels
 
             _scheduleService.SettingsService = _settingsService;
             _scheduleService.GoogleApiService = _googleApiService;
+            _fileTrayService.SettingsService = _settingsService;
 
             ApplyScheduleFilter();
 
@@ -1085,18 +1194,20 @@ namespace DynamicIsland.ViewModels
             NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
 
             // Start periodic calendar sync if interval is set
-            int syncInterval = _settingsService.Settings.CalendarSyncIntervalMinutes > 0 ? _settingsService.Settings.CalendarSyncIntervalMinutes : 30;
+            int syncInterval = (_settingsService?.Settings?.CalendarSyncIntervalMinutes > 0)
+                ? _settingsService.Settings.CalendarSyncIntervalMinutes
+                : 30;
             _scheduleService.StartPeriodicSync(
                 syncInterval,
-                () => _settingsService.Settings.ICalFeedUrl);
+                () => _settingsService?.Settings?.ICalFeedUrl ?? string.Empty);
 
             // Automatically sync cloud calendar on startup if configured
-            if (_settingsService.Settings.AutoSyncCalendarOnStartup && !string.IsNullOrWhiteSpace(_settingsService.Settings.ICalFeedUrl))
+            if (_settingsService?.Settings?.AutoSyncCalendarOnStartup == true && !string.IsNullOrWhiteSpace(_settingsService?.Settings?.ICalFeedUrl))
             {
                 _ = Task.Run(async () =>
                 {
                     await Task.Delay(2500);
-                    string icalUrl = _settingsService.Settings.ICalFeedUrl;
+                    string? icalUrl = _settingsService?.Settings?.ICalFeedUrl;
                     if (!string.IsNullOrWhiteSpace(icalUrl))
                     {
                         await _scheduleService.SyncICalFeedAsync(icalUrl);
@@ -1104,7 +1215,7 @@ namespace DynamicIsland.ViewModels
                 });
             }
 
-            if (_settingsService.Settings.IsGoogleCalendarEnabled)
+            if (_settingsService?.Settings?.IsGoogleCalendarEnabled == true)
             {
                 _ = Task.Run(async () =>
                 {
@@ -1115,7 +1226,7 @@ namespace DynamicIsland.ViewModels
 
             _scheduleService.EventReminderTriggered += (s, item) => RunOnUIThread(() =>
             {
-                if (!_settingsService.Settings.IsNotificationBannerEnabled) return;
+                if (_settingsService?.Settings?.IsNotificationBannerEnabled != true) return;
                 var notif = new WindowsNotification
                 {
                     AppName = "Calendar",
@@ -1210,13 +1321,17 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsExpandLocked));
                 OnPropertyChanged(nameof(LockExpandTooltip));
                 OnPropertyChanged(nameof(LockExpandIconBrush));
+                OnPropertyChanged(nameof(IsSplitLyricsEnabled));
+                OnPropertyChanged(nameof(IsSplitLyricsActive));
+                OnPropertyChanged(nameof(IsInternalLyricsVisible));
 
-                int periodicInterval = _settingsService.Settings?.CalendarSyncIntervalMinutes is int val and > 0
-                    ? val
+                var appSettings = _settingsService?.Settings;
+                int periodicInterval = (appSettings != null && appSettings.CalendarSyncIntervalMinutes > 0)
+                    ? appSettings.CalendarSyncIntervalMinutes
                     : 30;
                 _scheduleService.StartPeriodicSync(
                     periodicInterval,
-                    () => _settingsService.Settings?.ICalFeedUrl ?? string.Empty);
+                    () => _settingsService?.Settings?.ICalFeedUrl ?? string.Empty);
             });
 
             _systemMonitorService.StatsUpdated += (_, _) => RunOnUIThread(() =>
@@ -1316,6 +1431,27 @@ namespace DynamicIsland.ViewModels
             ToggleLyricsCommand = new RelayCommand(() =>
             {
                 IsLyricsModeActive = !IsLyricsModeActive;
+                if (IsLyricsModeActive)
+                {
+                    _isSplitLyricsExpanded = true;
+                }
+                else
+                {
+                    _isSplitLyricsExpanded = false;
+                }
+                OnPropertyChanged(nameof(IsSplitLyricsExpanded));
+                OnPropertyChanged(nameof(IsSplitLyricsActive));
+            });
+            ToggleSplitLyricsExpandCommand = new RelayCommand(() =>
+            {
+                IsSplitLyricsExpanded = !IsSplitLyricsExpanded;
+            });
+            CloseSplitLyricsExpandCommand = new RelayCommand(() =>
+            {
+                _isSplitLyricsExpanded = false;
+                IsLyricsModeActive = false;
+                OnPropertyChanged(nameof(IsSplitLyricsExpanded));
+                OnPropertyChanged(nameof(IsSplitLyricsActive));
             });
 
             OpenActiveMediaAppCommand = new RelayCommand(async () => await _mediaService.OpenActiveMediaAppAsync());
@@ -1651,17 +1787,17 @@ namespace DynamicIsland.ViewModels
 
             SyncICalCommand = new RelayCommand(async () =>
             {
-                if (_settingsService.Settings.IsGoogleCalendarEnabled)
+                if (_settingsService?.Settings?.IsGoogleCalendarEnabled == true)
                 {
                     await _scheduleService.SyncGoogleCalendarAsync();
                 }
 
-                string url = _settingsService.Settings.ICalFeedUrl;
+                string url = _settingsService?.Settings?.ICalFeedUrl ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(url))
                 {
                     await _scheduleService.SyncICalFeedAsync(url);
                 }
-                else if (!_settingsService.Settings.IsGoogleCalendarEnabled)
+                else if (_settingsService?.Settings?.IsGoogleCalendarEnabled != true)
                 {
                     ActiveNotification = new WindowsNotification
                     {
@@ -1921,17 +2057,28 @@ namespace DynamicIsland.ViewModels
                 if (HasActiveTrack)
                 {
                     CurrentState = IslandState.Expanded;
+                    if (HasSyncedLyrics && IsSplitLyricsEnabled)
+                    {
+                        IsLyricsModeActive = true;
+                        _isSplitLyricsExpanded = true;
+                    }
                     RefreshVolumeForCurrentTrack();
+                    OnPropertyChanged(nameof(IsSplitLyricsExpanded));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
                 }
             });
 
             CollapseCommand = new RelayCommand(() =>
             {
+                _isSplitLyricsExpanded = false;
                 CurrentState = HasActiveTrack ? IslandState.Compact : IslandState.Idle;
                 if (CurrentViewMode == ActiveViewMode.NowPlaying || CurrentViewMode == ActiveViewMode.FileTray || CurrentViewMode == ActiveViewMode.Schedule)
                 {
                     CurrentViewMode = ActiveViewMode.Auto;
                 }
+                OnPropertyChanged(nameof(IsSplitLyricsExpanded));
+                OnPropertyChanged(nameof(IsSplitLyricsActive));
             });
 
             CloseAppCommand = new RelayCommand(() =>
@@ -1959,6 +2106,11 @@ namespace DynamicIsland.ViewModels
             UpdateClockTimerState();
             RebuildCalendarGrid();
             RefreshSelectedDateItems();
+
+            _ = Task.Run(async () =>
+            {
+                await _fileTrayService.LoadPersistentStateAsync();
+            });
         }
 
         private void UpdateIdleClock()
@@ -2153,6 +2305,7 @@ namespace DynamicIsland.ViewModels
 
                 _activeLyricIndex = matchedIndex;
                 OnPropertyChanged(nameof(ActiveLyricIndex));
+                OnPropertyChanged(nameof(CurrentLyricLineText));
 
                 if (_activeLyricIndex >= 0 && _activeLyricIndex < lines.Count)
                 {
@@ -2211,6 +2364,10 @@ namespace DynamicIsland.ViewModels
                         CurrentLyrics = null;
                         LyricsStatusText = "No lyrics found";
                     }
+                    OnPropertyChanged(nameof(HasSyncedLyrics));
+                    OnPropertyChanged(nameof(CurrentLyricLineText));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
                     MemoryHelper.TrimMemoryAsync(300);
                 });
             }, token);

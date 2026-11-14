@@ -11,6 +11,7 @@ namespace DynamicIsland.Services
         int Count { get; }
         bool HasFiles { get; }
         event EventHandler? StagedFilesChanged;
+        ISettingsService? SettingsService { get; set; }
 
         bool CanHandleDropData(System.Windows.IDataObject? data);
         Task AddFilesAsync(string[] paths);
@@ -22,5 +23,7 @@ namespace DynamicIsland.Services
         void ClearAll();
         void OpenFile(FileTrayItem item);
         void ShowInExplorer(FileTrayItem item);
+        Task LoadPersistentStateAsync();
+        Task SavePersistentStateAsync();
     }
 }

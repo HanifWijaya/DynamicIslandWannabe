@@ -25,6 +25,8 @@ namespace DynamicIsland.ViewModels
         private bool _isLowMemoryMode;
         private bool _isDualActivityEnabled;
         private int _fileTrayAutoCloseSeconds = 30;
+        private bool _persistFileTrayItems = true;
+        private bool _isSplitLyricsEnabled = true;
         private ThemePreset _selectedTheme;
         private string _selectedFontFamily = "Coolvetica";
         private bool _useSystemFont;
@@ -173,6 +175,18 @@ namespace DynamicIsland.ViewModels
         {
             get => FileTrayAutoCloseSeconds == 60;
             set { if (value) FileTrayAutoCloseSeconds = 60; }
+        }
+
+        public bool PersistFileTrayItems
+        {
+            get => _persistFileTrayItems;
+            set => SetProperty(ref _persistFileTrayItems, value);
+        }
+
+        public bool IsSplitLyricsEnabled
+        {
+            get => _isSplitLyricsEnabled;
+            set => SetProperty(ref _isSplitLyricsEnabled, value);
         }
 
         public ThemePreset SelectedTheme
@@ -535,6 +549,8 @@ namespace DynamicIsland.ViewModels
             _isLowMemoryMode = _settingsService.Settings.IsLowMemoryMode;
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
             _fileTrayAutoCloseSeconds = _settingsService.Settings.FileTrayAutoCloseSeconds;
+            _persistFileTrayItems = _settingsService.Settings.PersistFileTrayItems;
+            _isSplitLyricsEnabled = _settingsService.Settings.IsSplitLyricsEnabled;
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
             _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
             _iCalFeedUrl = _settingsService.Settings.ICalFeedUrl ?? string.Empty;
@@ -797,6 +813,8 @@ namespace DynamicIsland.ViewModels
                 IsLowMemoryMode = IsLowMemoryMode,
                 IsDualActivityEnabled = IsDualActivityEnabled,
                 FileTrayAutoCloseSeconds = FileTrayAutoCloseSeconds,
+                PersistFileTrayItems = PersistFileTrayItems,
+                IsSplitLyricsEnabled = IsSplitLyricsEnabled,
                 IdleWidget = SelectedIdleWidget,
                 IsNotificationBannerEnabled = IsNotificationBannerEnabled,
                 Theme = SelectedTheme,

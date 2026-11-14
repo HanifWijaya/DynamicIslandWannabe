@@ -702,6 +702,40 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 8: Simpan Isi File Shelf Permanen -->
+                            <CheckBox IsChecked="{Binding PersistFileTrayItems}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="💾 Simpan Isi File Shelf (Permanen)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="File dan gambar tetap tersimpan di shelf meskipun aplikasi ditutup atau laptop direstart"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 9: Split-Island Lyrics Mode (Milestone 2.3) -->
+                            <CheckBox IsChecked="{Binding IsSplitLyricsEnabled}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="✨ Kapsul &amp; Pulau Lirik Terpisah (Split-Island Lyrics)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Lirik tampil di pulau terpisah yang dapat dipindah bebas (jika nonaktif, lirik menyatu di dalam pulau utama)"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
                         </StackPanel>
                     </Border>
 

@@ -51,6 +51,16 @@ namespace DynamicIsland.Models
         /// </summary>
         public int FileTrayAutoCloseSeconds { get; set; } = 30;
 
+        /// <summary>
+        /// Whether File Tray preserves staged items across app restarts and Windows reboots.
+        /// </summary>
+        public bool PersistFileTrayItems { get; set; } = true;
+
+        /// <summary>
+        /// Whether Split-Island Lyrics Pill is enabled when playing tracks with synced lyrics (Milestone 2.3).
+        /// </summary>
+        public bool IsSplitLyricsEnabled { get; set; } = true;
+
         public IdleWidgetType IdleWidget { get; set; } = IdleWidgetType.DigitalClock;
 
         public bool IsNotificationBannerEnabled { get; set; } = true;

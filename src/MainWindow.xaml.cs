@@ -54,6 +54,25 @@ namespace DynamicIsland
         private RectangleGeometry? _cachedOuterClipGeom;
         private RectangleGeometry? _cachedInnerClipGeom;
         private WriteableBitmap? _backdropWriteableBitmap;
+        private Views.LyricsIslandWindow? _lyricsWindow;
+
+        internal Views.LyricsIslandWindow EnsureLyricsWindow()
+        {
+            if (_lyricsWindow == null)
+            {
+                _lyricsWindow = new Views.LyricsIslandWindow(this, _viewModel, _settingsService);
+                _lyricsWindow.Owner = this;
+            }
+            return _lyricsWindow;
+        }
+
+        public void UpdateLyricsWindowPosition()
+        {
+            if (_lyricsWindow != null && _lyricsWindow.IsVisible && !_lyricsWindow.IsCustomPositioned)
+            {
+                _lyricsWindow.UpdateDockedPosition();
+            }
+        }
 
         public MainWindow(IslandViewModel viewModel, ISettingsService? settingsService = null)
         {
@@ -84,12 +103,16 @@ namespace DynamicIsland
                     UpdateDesktopBackdrop();
                 }
             };
-            _backdropTimer.Start();
 
-            ThemeService.ThemeChanged += (_, preset) => Dispatcher.InvokeAsync(() =>
+            void ApplyGlassBackdropEffect(ThemePreset preset)
             {
                 if (preset == ThemePreset.FrostedGlass || preset == ThemePreset.PureGlass)
                 {
+                    DesktopBackdropImage.Effect ??= new System.Windows.Media.Effects.BlurEffect
+                    {
+                        Radius = 15,
+                        KernelType = System.Windows.Media.Effects.KernelType.Gaussian
+                    };
                     UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                     if (!_backdropTimer.IsEnabled) _backdropTimer.Start();
                     UpdateDesktopBackdrop();
@@ -99,8 +122,15 @@ namespace DynamicIsland
                     _backdropTimer.Stop();
                     _backdropWriteableBitmap = null;
                     DesktopBackdropImage.Source = null;
+                    DesktopBackdropImage.Effect = null;
                 }
-            });
+                _lyricsWindow?.ApplyThemeEffects();
+            }
+
+            var initialTheme = _settingsService.Settings.Theme;
+            ApplyGlassBackdropEffect(initialTheme);
+
+            ThemeService.ThemeChanged += (_, preset) => Dispatcher.InvokeAsync(() => ApplyGlassBackdropEffect(preset));
 
             _trayIconService = new TrayIconService();
             _trayIconService.OpenSettingsRequested += (_, _) => Dispatcher.InvokeAsync(OpenSettings);
@@ -132,17 +162,13 @@ namespace DynamicIsland
 
             _memoryTrimTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(3)
+                Interval = TimeSpan.FromSeconds(30)
             };
             _memoryTrimTimer.Tick += (_, _) =>
             {
-                if (_settingsService?.Settings?.IsLowMemoryMode ?? false)
+                if (!_isExpanded && !_isIdleHovered && _currentState == IslandState.Idle)
                 {
                     MemoryHelper.TrimWorkingSet();
-                }
-                else
-                {
-                    MemoryHelper.TrimMemoryAsync(0);
                 }
             };
             _memoryTrimTimer.Start();
@@ -192,6 +218,7 @@ namespace DynamicIsland
 
         private void MainWindow_Closed(object? sender, EventArgs e)
         {
+            _lyricsWindow?.Close();
             _backdropTimer?.Stop();
             _notificationTimer?.Stop();
             _systemHudService?.Dispose();
@@ -205,6 +232,7 @@ namespace DynamicIsland
             WindowHelper.CenterTop(this, this.Width, 0);
             WindowHelper.MakeTopmost(this);
 
+            LocationChanged += MainWindow_LocationChanged;
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
 
             IslandBorder.SizeChanged += (_, args) =>
@@ -235,6 +263,11 @@ namespace DynamicIsland
             Dispatcher.InvokeAsync(() => WindowHelper.CenterTop(this, this.Width, 0));
         }
 
+        private void MainWindow_LocationChanged(object? sender, EventArgs e)
+        {
+            UpdateLyricsWindowPosition();
+        }
+
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(IslandViewModel.CurrentState) ||
@@ -247,7 +280,11 @@ namespace DynamicIsland
                 e.PropertyName == nameof(IslandViewModel.IsFileTrayActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsPomodoroViewActive) ||
                 e.PropertyName == nameof(IslandViewModel.IsIdleViewModeActive) ||
-                e.PropertyName == nameof(IslandViewModel.CurrentIdleWidget))
+                e.PropertyName == nameof(IslandViewModel.CurrentIdleWidget) ||
+                e.PropertyName == nameof(IslandViewModel.IsSplitLyricsActive) ||
+                e.PropertyName == nameof(IslandViewModel.IsSplitLyricsExpanded) ||
+                e.PropertyName == nameof(IslandViewModel.IsSplitLyricsEnabled) ||
+                e.PropertyName == nameof(IslandViewModel.IsInternalLyricsVisible))
             {
                 Dispatcher.InvokeAsync(() =>
                 {
@@ -275,24 +312,18 @@ namespace DynamicIsland
                             _isExpanded = _viewModel.TimerService.IsActive || _settingsService.Settings.IsExpandLocked;
                             _isIdleHovered = false;
                         }
-                        else if (_viewModel.CurrentViewMode == ActiveViewMode.Auto)
+                        else if (_viewModel.CurrentViewMode == ActiveViewMode.Auto || _viewModel.CurrentViewMode == ActiveViewMode.Idle)
                         {
                             _isExpanded = false;
-                            if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
-                            {
-                                _isIdleHovered = false;
-                            }
+                            _isIdleHovered = false;
                         }
                     }
                     else if (e.PropertyName == nameof(IslandViewModel.CurrentState))
                     {
-                        if (_viewModel.CurrentState == IslandState.Idle)
+                        if (_viewModel.CurrentState == IslandState.Idle || _viewModel.CurrentState == IslandState.Compact)
                         {
                             _isExpanded = false;
-                            if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
-                            {
-                                _isIdleHovered = false;
-                            }
+                            _isIdleHovered = false;
                         }
                     }
                     else if (e.PropertyName == nameof(IslandViewModel.HasActiveTrack))
@@ -300,13 +331,16 @@ namespace DynamicIsland
                         if (!_viewModel.HasActiveTrack && !_viewModel.IsIdleViewModeActive)
                         {
                             _isExpanded = false;
-                            if (!IslandBorder.IsMouseOver && !HomeDockBar.IsMouseOver)
-                            {
-                                _isIdleHovered = false;
-                            }
+                            _isIdleHovered = false;
                         }
                     }
                     UpdateViewState();
+                    if (((e.PropertyName == nameof(IslandViewModel.IsSplitLyricsExpanded) && _viewModel.IsSplitLyricsExpanded) ||
+                         (e.PropertyName == nameof(IslandViewModel.IsLyricsModeActive) && _viewModel.IsLyricsModeActive) ||
+                         (e.PropertyName == nameof(IslandViewModel.IsInternalLyricsVisible) && _viewModel.IsInternalLyricsVisible)))
+                    {
+                        ScrollToActiveLyric();
+                    }
                     MemoryHelper.TrimMemoryAsync(250);
                 });
             }
@@ -355,6 +389,10 @@ namespace DynamicIsland
             else if (e.PropertyName == nameof(IslandViewModel.ActiveLyricIndex))
             {
                 ScrollToActiveLyric();
+            }
+            else if (e.PropertyName == nameof(IslandViewModel.CurrentLyricLineText))
+            {
+                Dispatcher.InvokeAsync(AnimateSplitLyricLineChange);
             }
         }
 
@@ -533,6 +571,27 @@ namespace DynamicIsland
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
             }
+            else
+            {
+                EnsureHomeDockBarVisibility();
+            }
+        }
+
+        private void EnsureHomeDockBarVisibility()
+        {
+            bool isExpand = _isExpanded || 
+                            _viewModel.IsLauncherTrayActive || 
+                            _viewModel.IsFileTrayActive || 
+                            _viewModel.IsScheduleActive || 
+                            _currentState == IslandState.PomodoroExpanded ||
+                            (_currentState == IslandState.Idle && _isIdleHovered);
+
+            if (!isExpand)
+            {
+                HomeDockBar.BeginAnimation(OpacityProperty, null);
+                HomeDockBar.Visibility = Visibility.Collapsed;
+                HomeDockBar.Opacity = 0.0;
+            }
         }
 
         private void IslandBorder_MouseMove(object sender, MouseEventArgs e)
@@ -574,8 +633,10 @@ namespace DynamicIsland
                 if (_isExpanded && !_viewModel.IsSeeking && !_viewModel.IsDraggingVolume && !_isDraggingOut)
                 {
                     _isExpanded = false;
+                    _isIdleHovered = false;
                     _viewModel.CollapseCommand.Execute(null);
                     UpdateViewState();
+                    EnsureHomeDockBarVisibility();
                     MemoryHelper.TrimMemoryAsync(200);
                 }
                 else if (_isIdleHovered)
@@ -583,6 +644,10 @@ namespace DynamicIsland
                     _isIdleHovered = false;
                     AnimateIdleHover(false);
                     MemoryHelper.TrimMemoryAsync(200);
+                }
+                else
+                {
+                    EnsureHomeDockBarVisibility();
                 }
             }
         }
@@ -692,12 +757,32 @@ namespace DynamicIsland
 
         private void HomeDockBar_MouseLeave(object sender, MouseEventArgs e)
         {
-            var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.85, TimeSpan.FromMilliseconds(240));
-            HomeDockBar.BeginAnimation(OpacityProperty, anim);
-            if (!_settingsService.Settings.IsExpandLocked && !IslandBorder.IsMouseOver)
+            bool isExpand = _isExpanded || 
+                            _viewModel.IsLauncherTrayActive || 
+                            _viewModel.IsFileTrayActive || 
+                            _viewModel.IsScheduleActive || 
+                            _currentState == IslandState.PomodoroExpanded ||
+                            (_currentState == IslandState.Idle && _isIdleHovered);
+
+            if (!isExpand)
             {
-                _collapseTimer.Stop();
-                _collapseTimer.Start();
+                var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.0, TimeSpan.FromMilliseconds(150));
+                anim.Completed += (_, _) =>
+                {
+                    HomeDockBar.Visibility = Visibility.Collapsed;
+                    HomeDockBar.Opacity = 0.0;
+                };
+                HomeDockBar.BeginAnimation(OpacityProperty, anim);
+            }
+            else
+            {
+                var anim = new DoubleAnimation(HomeDockBar.Opacity, 0.85, TimeSpan.FromMilliseconds(240));
+                HomeDockBar.BeginAnimation(OpacityProperty, anim);
+                if (!_settingsService.Settings.IsExpandLocked && !IslandBorder.IsMouseOver)
+                {
+                    _collapseTimer.Stop();
+                    _collapseTimer.Start();
+                }
             }
         }
 
@@ -1048,6 +1133,19 @@ namespace DynamicIsland
                     _isIdleHovered = true;
                     AnimateIdleHover(true);
                 }
+            }
+        }
+
+        private void SplitLyricsBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (IsInteractiveElement(e.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (!_viewModel.IsSplitLyricsExpanded)
+            {
+                _viewModel.IsSplitLyricsExpanded = true;
             }
         }
 
