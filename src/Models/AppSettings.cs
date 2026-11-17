@@ -15,7 +15,8 @@ namespace DynamicIsland.Models
         DigitalClock = 0,
         SystemPerformance = 1,
         Weather = 2,
-        CalendarDate = 3
+        CalendarDate = 3,
+        DownloadTracker = 4
     }
 
     public class AppSettings
@@ -57,9 +58,34 @@ namespace DynamicIsland.Models
         public bool PersistFileTrayItems { get; set; } = true;
 
         /// <summary>
+        /// Automatically capture screenshots (Win+Shift+S / Snipping Tool) into File Tray (Milestone 2.2).
+        /// </summary>
+        public bool AutoCaptureScreenshots { get; set; } = true;
+
+        /// <summary>
+        /// Automatically capture files copied in Windows Explorer (Ctrl+C) into File Tray (Milestone 2.2).
+        /// </summary>
+        public bool AutoCaptureCopiedFiles { get; set; } = false;
+
+        /// <summary>
+        /// Automatically remove item from File Tray after successfully dragging it out to another app (Drag-to-Clear) (Milestone 2.2).
+        /// </summary>
+        public bool AutoRemoveFileOnDragOut { get; set; } = false;
+
+        /// <summary>
         /// Whether Split-Island Lyrics Pill is enabled when playing tracks with synced lyrics (Milestone 2.3).
         /// </summary>
         public bool IsSplitLyricsEnabled { get; set; } = true;
+
+        /// <summary>
+        /// Custom width for floating Lyrics Island (Min: 320, Max: 600, Default: 380).
+        /// </summary>
+        public double LyricsIslandWidth { get; set; } = 380;
+
+        /// <summary>
+        /// Custom height for floating Lyrics Island (Min: 180, Max: 500, Default: 215).
+        /// </summary>
+        public double LyricsIslandHeight { get; set; } = 215;
 
         public IdleWidgetType IdleWidget { get; set; } = IdleWidgetType.DigitalClock;
 
@@ -88,5 +114,11 @@ namespace DynamicIsland.Models
         public string GoogleCalendarId { get; set; } = "primary";
         public int GoogleCalendarSyncIntervalMinutes { get; set; } = 15;
         public bool AutoPushNewEventsToGoogle { get; set; } = true;
+
+        // Milestone 2.4: Live Activities & Download Progress Tracker
+        public bool IsDownloadTrackerEnabled { get; set; } = true;
+        public bool AutoAddDownloadToFileTray { get; set; } = false;
+        public int DownloadAutoDismissSeconds { get; set; } = 4;
+        public List<string> WatchedDownloadFolders { get; set; } = new();
     }
 }

@@ -97,6 +97,14 @@ namespace DynamicIsland.Helpers
             IntPtr hMonitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
             if (hMonitor == IntPtr.Zero) return false;
 
+            // Multi-monitor support: Only consider it fullscreen if the foreground window
+            // is on the SAME monitor as Dynamic Island itself!
+            IntPtr ourMonitor = MonitorFromWindow(ourHwnd, MONITOR_DEFAULTTONEAREST);
+            if (ourMonitor != IntPtr.Zero && hMonitor != ourMonitor)
+            {
+                return false;
+            }
+
             var monitorInfo = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
             if (!GetMonitorInfo(hMonitor, ref monitorInfo)) return false;
 

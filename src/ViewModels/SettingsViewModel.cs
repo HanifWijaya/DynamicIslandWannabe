@@ -26,7 +26,12 @@ namespace DynamicIsland.ViewModels
         private bool _isDualActivityEnabled;
         private int _fileTrayAutoCloseSeconds = 30;
         private bool _persistFileTrayItems = true;
+        private bool _autoCaptureScreenshots = true;
+        private bool _autoCaptureCopiedFiles = false;
+        private bool _autoRemoveFileOnDragOut = false;
         private bool _isSplitLyricsEnabled = true;
+        private bool _isDownloadTrackerEnabled = true;
+        private bool _autoAddDownloadToFileTray = false;
         private ThemePreset _selectedTheme;
         private string _selectedFontFamily = "Coolvetica";
         private bool _useSystemFont;
@@ -183,10 +188,40 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _persistFileTrayItems, value);
         }
 
+        public bool AutoCaptureScreenshots
+        {
+            get => _autoCaptureScreenshots;
+            set => SetProperty(ref _autoCaptureScreenshots, value);
+        }
+
+        public bool AutoCaptureCopiedFiles
+        {
+            get => _autoCaptureCopiedFiles;
+            set => SetProperty(ref _autoCaptureCopiedFiles, value);
+        }
+
+        public bool AutoRemoveFileOnDragOut
+        {
+            get => _autoRemoveFileOnDragOut;
+            set => SetProperty(ref _autoRemoveFileOnDragOut, value);
+        }
+
         public bool IsSplitLyricsEnabled
         {
             get => _isSplitLyricsEnabled;
             set => SetProperty(ref _isSplitLyricsEnabled, value);
+        }
+
+        public bool IsDownloadTrackerEnabled
+        {
+            get => _isDownloadTrackerEnabled;
+            set => SetProperty(ref _isDownloadTrackerEnabled, value);
+        }
+
+        public bool AutoAddDownloadToFileTray
+        {
+            get => _autoAddDownloadToFileTray;
+            set => SetProperty(ref _autoAddDownloadToFileTray, value);
         }
 
         public ThemePreset SelectedTheme
@@ -379,6 +414,7 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(IsIdleSystem));
                     OnPropertyChanged(nameof(IsIdleWeather));
                     OnPropertyChanged(nameof(IsIdleCalendar));
+                    OnPropertyChanged(nameof(IsIdleDownload));
                 }
             }
         }
@@ -405,6 +441,12 @@ namespace DynamicIsland.ViewModels
         {
             get => SelectedIdleWidget == IdleWidgetType.CalendarDate;
             set { if (value) SelectedIdleWidget = IdleWidgetType.CalendarDate; }
+        }
+
+        public bool IsIdleDownload
+        {
+            get => SelectedIdleWidget == IdleWidgetType.DownloadTracker;
+            set { if (value) SelectedIdleWidget = IdleWidgetType.DownloadTracker; }
         }
 
         public bool IsNotificationBannerEnabled
@@ -550,7 +592,12 @@ namespace DynamicIsland.ViewModels
             _isDualActivityEnabled = _settingsService.Settings.IsDualActivityEnabled;
             _fileTrayAutoCloseSeconds = _settingsService.Settings.FileTrayAutoCloseSeconds;
             _persistFileTrayItems = _settingsService.Settings.PersistFileTrayItems;
+            _autoCaptureScreenshots = _settingsService.Settings.AutoCaptureScreenshots;
+            _autoCaptureCopiedFiles = _settingsService.Settings.AutoCaptureCopiedFiles;
+            _autoRemoveFileOnDragOut = _settingsService.Settings.AutoRemoveFileOnDragOut;
             _isSplitLyricsEnabled = _settingsService.Settings.IsSplitLyricsEnabled;
+            _isDownloadTrackerEnabled = _settingsService.Settings.IsDownloadTrackerEnabled;
+            _autoAddDownloadToFileTray = _settingsService.Settings.AutoAddDownloadToFileTray;
             _selectedIdleWidget = _settingsService.Settings.IdleWidget;
             _isNotificationBannerEnabled = _settingsService.Settings.IsNotificationBannerEnabled;
             _iCalFeedUrl = _settingsService.Settings.ICalFeedUrl ?? string.Empty;
@@ -814,7 +861,14 @@ namespace DynamicIsland.ViewModels
                 IsDualActivityEnabled = IsDualActivityEnabled,
                 FileTrayAutoCloseSeconds = FileTrayAutoCloseSeconds,
                 PersistFileTrayItems = PersistFileTrayItems,
+                AutoCaptureScreenshots = AutoCaptureScreenshots,
+                AutoCaptureCopiedFiles = AutoCaptureCopiedFiles,
+                AutoRemoveFileOnDragOut = AutoRemoveFileOnDragOut,
                 IsSplitLyricsEnabled = IsSplitLyricsEnabled,
+                IsDownloadTrackerEnabled = IsDownloadTrackerEnabled,
+                AutoAddDownloadToFileTray = AutoAddDownloadToFileTray,
+                DownloadAutoDismissSeconds = _settingsService.Settings.DownloadAutoDismissSeconds,
+                WatchedDownloadFolders = _settingsService.Settings.WatchedDownloadFolders,
                 IdleWidget = SelectedIdleWidget,
                 IsNotificationBannerEnabled = IsNotificationBannerEnabled,
                 Theme = SelectedTheme,

@@ -4,7 +4,7 @@ using DynamicIsland.Models;
 
 namespace DynamicIsland.Services
 {
-    public interface IMediaService
+    public interface IMediaService : IDisposable
     {
         event EventHandler<MediaTrackInfo>? TrackChanged;
         event EventHandler<bool>? PlaybackStateChanged;

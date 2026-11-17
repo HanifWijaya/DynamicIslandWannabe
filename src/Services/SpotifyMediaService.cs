@@ -753,5 +753,17 @@ namespace DynamicIsland.Services
                 }
             });
         }
+
+        public void Dispose()
+        {
+            try
+            {
+                _timelineTimer.Stop();
+                _timelineTimer.Dispose();
+                _reconnectTimer.Stop();
+                _reconnectTimer.Dispose();
+            }
+            catch { }
+        }
     }
 }

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -66,6 +68,8 @@ namespace DynamicIsland.Services
         private static readonly string PersistentShelfDir = Path.Combine(AppDataDir, "FileShelf");
         private static readonly string ShelfMetadataPath = Path.Combine(AppDataDir, "fileshelf.json");
         private static readonly string TempDownloadDir = Path.Combine(Path.GetTempPath(), "DynamicIsland", "StagedDownloads");
+
+        public IClipboardWatcherService? ClipboardWatcherService { get; set; }
 
         private ISettingsService? _settingsService;
         public ISettingsService? SettingsService
@@ -482,15 +486,130 @@ namespace DynamicIsland.Services
             return string.Empty;
         }
 
+        public static ExtractedDropPackage ExtractDropData(IDataObject? dataObject)
+        {
+            var package = new ExtractedDropPackage();
+            if (dataObject == null) return package;
+
+            package.Signature = GetDropDataSignature(dataObject);
+
+            try
+            {
+                // 1. Native File Drop
+                if (dataObject.GetDataPresent(DataFormats.FileDrop))
+                {
+                    if (dataObject.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+                    {
+                        package.FileDropPaths = files;
+                        return package;
+                    }
+                }
+
+                // 2. Virtual File Stream (FileContents)
+                if (dataObject.GetDataPresent("FileContents"))
+                {
+                    if (dataObject.GetData("FileContents") is MemoryStream ms && ms.Length > 0)
+                    {
+                        package.FileContentsBytes = ms.ToArray();
+                        return package;
+                    }
+                }
+
+                // 3. Direct Lossless PNG Stream
+                if (dataObject.GetDataPresent("PNG") || dataObject.GetDataPresent("image/png"))
+                {
+                    if ((dataObject.GetData("PNG") ?? dataObject.GetData("image/png")) is MemoryStream ms && ms.Length > 0)
+                    {
+                        package.PngBytes = ms.ToArray();
+                        return package;
+                    }
+                }
+
+                // 4. Direct Bitmap Source Drop / Paste
+                if (dataObject.GetDataPresent(DataFormats.Bitmap))
+                {
+                    if (dataObject.GetData(DataFormats.Bitmap) is BitmapSource bmp)
+                    {
+                        if (!bmp.IsFrozen && bmp.CanFreeze)
+                        {
+                            bmp.Freeze();
+                        }
+                        package.Bitmap = bmp;
+                        return package;
+                    }
+                }
+
+                // 5. Device Independent Bitmap (DIB / CF_DIB)
+                if (dataObject.GetDataPresent("DeviceIndependentBitmap"))
+                {
+                    if (dataObject.GetData("DeviceIndependentBitmap") is MemoryStream ms && ms.Length > 0)
+                    {
+                        package.DibBytes = ms.ToArray();
+                        return package;
+                    }
+                }
+
+                // 6. Direct URLs / Links / Text
+                string? rawUrl = GetStringFromData(dataObject, "UniformResourceLocatorW")
+                              ?? GetStringFromData(dataObject, "UniformResourceLocator")
+                              ?? GetStringFromData(dataObject, "text/uri-list")
+                              ?? GetStringFromData(dataObject, DataFormats.UnicodeText)
+                              ?? GetStringFromData(dataObject, DataFormats.Text);
+
+                if (!string.IsNullOrWhiteSpace(rawUrl))
+                {
+                    var lines = rawUrl.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (var line in lines)
+                    {
+                        var trimmed = line.Trim();
+                        if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                            trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                            trimmed.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+                        {
+                            package.RawUrl = trimmed;
+                            return package;
+                        }
+                    }
+                }
+
+                // 7. HTML Format with embedded <img src="...">
+                string? html = GetStringFromData(dataObject, DataFormats.Html)
+                            ?? GetStringFromData(dataObject, "text/html");
+
+                if (!string.IsNullOrWhiteSpace(html))
+                {
+                    var match = Regex.Match(html, @"<img\s+[^>]*src\s*=\s*[""'](https?://[^""']+)[""']", RegexOptions.IgnoreCase);
+                    if (match.Success)
+                    {
+                        package.HtmlImgUrl = System.Net.WebUtility.HtmlDecode(match.Groups[1].Value);
+                        return package;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileTrayService] ExtractDropData error: {ex.Message}");
+            }
+
+            return package;
+        }
+
         public async Task ProcessDropDataAsync(IDataObject dataObject)
         {
             if (dataObject == null) return;
+            var package = ExtractDropData(dataObject);
+            await ProcessExtractedPackageAsync(package);
+        }
+
+        public async Task ProcessExtractedPackageAsync(ExtractedDropPackage package)
+        {
+            if (package == null || !package.HasData) return;
 
             await _dropLock.WaitAsync();
             try
             {
                 // De-duplicate rapid duplicate drop events (< 750ms) with matching signature
-                string signature = GetDropDataSignature(dataObject);
+                string signature = package.Signature;
                 var now = DateTime.UtcNow;
                 if (!string.IsNullOrEmpty(signature) && signature == _lastDropSignature && (now - _lastDropTime).TotalMilliseconds < 750)
                 {
@@ -500,165 +619,86 @@ namespace DynamicIsland.Services
                 _lastDropSignature = signature;
                 _lastDropTime = now;
 
-                await ProcessDropDataInternalAsync(dataObject);
+                // 1. Native File Drop
+                if (package.FileDropPaths != null && package.FileDropPaths.Length > 0)
+                {
+                    await AddFilesAsync(package.FileDropPaths);
+                    return;
+                }
+
+                // 2. Virtual File Stream (FileContents)
+                if (package.FileContentsBytes != null && package.FileContentsBytes.Length > 0)
+                {
+                    try
+                    {
+                        string storageDir = GetStorageDir();
+                        string fileName = $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png";
+                        string destPath = Path.Combine(storageDir, fileName);
+
+                        await File.WriteAllBytesAsync(destPath, package.FileContentsBytes);
+                        await AddFilesAsync(new string[] { destPath });
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[FileTrayService] Error saving FileContents: {ex.Message}");
+                    }
+                }
+
+                // 3. Lossless PNG Stream
+                if (package.PngBytes != null && package.PngBytes.Length > 0)
+                {
+                    try
+                    {
+                        string storageDir = GetStorageDir();
+                        string fileName = $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png";
+                        string destPath = Path.Combine(storageDir, fileName);
+
+                        await File.WriteAllBytesAsync(destPath, package.PngBytes);
+                        await AddFilesAsync(new string[] { destPath });
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[FileTrayService] Error saving PNG stream: {ex.Message}");
+                    }
+                }
+
+                // 4. Direct Bitmap
+                if (package.Bitmap != null)
+                {
+                    await AddBitmapAsync(package.Bitmap);
+                    return;
+                }
+
+                // 5. Device Independent Bitmap (DIB)
+                if (package.DibBytes != null && package.DibBytes.Length > 0)
+                {
+                    var dibBmp = DibToBitmapSource(package.DibBytes);
+                    if (dibBmp != null)
+                    {
+                        await AddBitmapAsync(dibBmp);
+                        return;
+                    }
+                }
+
+                // 6. Direct URLs
+                if (!string.IsNullOrWhiteSpace(package.RawUrl))
+                {
+                    await AddUrlAsync(package.RawUrl);
+                    return;
+                }
+
+                // 7. HTML Image URL
+                if (!string.IsNullOrWhiteSpace(package.HtmlImgUrl))
+                {
+                    await AddUrlAsync(package.HtmlImgUrl);
+                    return;
+                }
             }
             finally
             {
                 _dropLock.Release();
-            }
-        }
-
-        private async Task ProcessDropDataInternalAsync(IDataObject dataObject)
-        {
-            if (dataObject == null) return;
-
-            // 1. Native File Drop (dragged files from Windows Explorer or saved files)
-            if (dataObject.GetDataPresent(DataFormats.FileDrop))
-            {
-                if (dataObject.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-                {
-                    await AddFilesAsync(files);
-                    return;
-                }
-            }
-
-            // 2. Virtual File Stream (FileContents e.g. dragging attachment/image from Discord/Outlook)
-            if (dataObject.GetDataPresent("FileContents"))
-            {
-                try
-                {
-                    if (dataObject.GetData("FileContents") is MemoryStream fileStream && fileStream.Length > 0)
-                    {
-                        string storageDir = GetStorageDir();
-                        string fileName = $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png";
-                        string destPath = Path.Combine(storageDir, fileName);
-
-                        using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.Read))
-                        {
-                            fileStream.Position = 0;
-                            await fileStream.CopyToAsync(fs);
-                        }
-
-                        await AddFilesAsync(new string[] { destPath });
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[FileTrayService] Error reading FileContents: {ex.Message}");
-                }
-            }
-
-            // 3. Direct Lossless PNG Stream (Chromium, Discord, Firefox, Telegram, etc. place lossless PNG byte streams)
-            if (dataObject.GetDataPresent("PNG") || dataObject.GetDataPresent("image/png"))
-            {
-                try
-                {
-                    var rawStream = (dataObject.GetData("PNG") ?? dataObject.GetData("image/png")) as MemoryStream;
-                    if (rawStream != null && rawStream.Length > 0)
-                    {
-                        string storageDir = GetStorageDir();
-                        string fileName = $"image_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.png";
-                        string destPath = Path.Combine(storageDir, fileName);
-
-                        using (var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.Read))
-                        {
-                            rawStream.Position = 0;
-                            await rawStream.CopyToAsync(fs);
-                        }
-
-                        await AddFilesAsync(new string[] { destPath });
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[FileTrayService] Error saving raw PNG stream: {ex.Message}");
-                }
-            }
-
-            // 4. Direct Bitmap Source Drop / Paste
-            if (dataObject.GetDataPresent(DataFormats.Bitmap))
-            {
-                try
-                {
-                    if (dataObject.GetData(DataFormats.Bitmap) is BitmapSource bmp)
-                    {
-                        await AddBitmapAsync(bmp);
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[FileTrayService] Error extracting DataFormats.Bitmap: {ex.Message}");
-                }
-            }
-
-            // 5. Device Independent Bitmap (DIB / CF_DIB)
-            if (dataObject.GetDataPresent("DeviceIndependentBitmap"))
-            {
-                try
-                {
-                    if (dataObject.GetData("DeviceIndependentBitmap") is MemoryStream ms)
-                    {
-                        byte[] dibBytes = ms.ToArray();
-                        var dibBmp = DibToBitmapSource(dibBytes);
-                        if (dibBmp != null)
-                        {
-                            await AddBitmapAsync(dibBmp);
-                            return;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[FileTrayService] Error decoding DeviceIndependentBitmap: {ex.Message}");
-                }
-            }
-
-            // 6. Direct URLs / Links / Text (UniformResourceLocatorW, text/uri-list, UnicodeText, Text)
-            string? rawUrl = GetStringFromData(dataObject, "UniformResourceLocatorW")
-                          ?? GetStringFromData(dataObject, "UniformResourceLocator")
-                          ?? GetStringFromData(dataObject, "text/uri-list")
-                          ?? GetStringFromData(dataObject, DataFormats.UnicodeText)
-                          ?? GetStringFromData(dataObject, DataFormats.Text);
-
-            if (!string.IsNullOrWhiteSpace(rawUrl))
-            {
-                var lines = rawUrl.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var line in lines)
-                {
-                    var trimmed = line.Trim();
-                    if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                        trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-                        trimmed.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-                    {
-                        await AddUrlAsync(trimmed);
-                        return;
-                    }
-                }
-            }
-
-            // 7. HTML Format with embedded <img src="..."> (web images, Discord Web, rich pages)
-            string? html = GetStringFromData(dataObject, DataFormats.Html)
-                        ?? GetStringFromData(dataObject, "text/html");
-
-            if (!string.IsNullOrWhiteSpace(html))
-            {
-                try
-                {
-                    var match = Regex.Match(html, @"<img\s+[^>]*src\s*=\s*[""'](https?://[^""']+)[""']", RegexOptions.IgnoreCase);
-                    if (match.Success)
-                    {
-                        string imgUrl = System.Net.WebUtility.HtmlDecode(match.Groups[1].Value);
-                        await AddUrlAsync(imgUrl);
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[FileTrayService] Error parsing HTML img src: {ex.Message}");
-                }
             }
         }
 
@@ -1109,6 +1149,91 @@ namespace DynamicIsland.Services
             catch (Exception ex)
             {
                 Debug.WriteLine($"[FileTrayService] ShowInExplorer error: {ex.Message}");
+            }
+        }
+
+        public async Task<string?> CompressToZipAsync(FileTrayItem item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return null;
+
+            return await Task.Run(async () =>
+            {
+                try
+                {
+                    string sourcePath = item.FilePath;
+                    string targetZipPath;
+
+                    if (item.IsDirectory && Directory.Exists(sourcePath))
+                    {
+                        string parentDir = Path.GetDirectoryName(sourcePath) ?? PersistentShelfDir;
+                        string dirName = Path.GetFileName(sourcePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                        targetZipPath = Path.Combine(parentDir, $"{dirName}.zip");
+                        if (File.Exists(targetZipPath))
+                        {
+                            targetZipPath = Path.Combine(parentDir, $"{dirName}_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+                        }
+                        ZipFile.CreateFromDirectory(sourcePath, targetZipPath, CompressionLevel.Optimal, false);
+                    }
+                    else if (File.Exists(sourcePath))
+                    {
+                        string parentDir = Path.GetDirectoryName(sourcePath) ?? PersistentShelfDir;
+                        string baseName = Path.GetFileNameWithoutExtension(sourcePath);
+                        targetZipPath = Path.Combine(parentDir, $"{baseName}.zip");
+                        if (File.Exists(targetZipPath))
+                        {
+                            targetZipPath = Path.Combine(parentDir, $"{baseName}_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+                        }
+
+                        using var zip = ZipFile.Open(targetZipPath, ZipArchiveMode.Create);
+                        zip.CreateEntryFromFile(sourcePath, Path.GetFileName(sourcePath), CompressionLevel.Optimal);
+                    }
+                    else
+                    {
+                        return null;
+                    }
+
+                    // Automatically stage the newly created zip into the shelf!
+                    await AddFilesAsync(new[] { targetZipPath });
+                    return targetZipPath;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[FileTrayService] CompressToZip error: {ex.Message}");
+                    return null;
+                }
+            });
+        }
+
+        public void CopyFileToClipboard(FileTrayItem item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+
+            try
+            {
+                if (ClipboardWatcherService != null)
+                {
+                    ClipboardWatcherService.IsInternalOperation = true;
+                }
+
+                var list = new StringCollection { item.FilePath };
+                var data = new DataObject();
+                data.SetFileDropList(list);
+                data.SetData(DataFormats.FileDrop, new string[] { item.FilePath });
+                Clipboard.SetDataObject(data, true);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FileTrayService] CopyFileToClipboard error: {ex.Message}");
+            }
+            finally
+            {
+                if (ClipboardWatcherService != null)
+                {
+                    Task.Delay(500).ContinueWith(_ =>
+                    {
+                        ClipboardWatcherService.IsInternalOperation = false;
+                    });
+                }
             }
         }
     }

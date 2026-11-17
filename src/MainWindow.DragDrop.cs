@@ -113,13 +113,14 @@ namespace DynamicIsland
 
             if (FileTrayService.IsSupportedDropData(e.Data))
             {
-                var dropData = e.Data;
+                // Synchronously extract all data before leaving OLE Drop context
+                var dropPackage = FileTrayService.ExtractDropData(e.Data);
                 _viewModel.CurrentViewMode = ActiveViewMode.FileTray;
                 _isExpanded = true;
                 AnimateToState(IslandState.FileTray);
                 ResetFileTrayIdleTimer();
 
-                await _viewModel.FileTrayService.ProcessDropDataAsync(dropData);
+                await _viewModel.FileTrayService.ProcessExtractedPackageAsync(dropPackage);
             }
             else if (!wasInFileTray)
             {
@@ -240,7 +241,11 @@ namespace DynamicIsland
                         data.SetFileDropList(fileList);
                         data.SetData(DataFormats.FileDrop, new string[] { item.FilePath });
 
-                        DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+                        var effects = DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+                        if (effects != DragDropEffects.None && (_settingsService?.Settings?.AutoRemoveFileOnDragOut ?? false))
+                        {
+                            _viewModel.FileTrayService.RemoveFile(item);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -310,7 +315,11 @@ namespace DynamicIsland
                             data.SetFileDropList(fileList);
                             data.SetData(DataFormats.FileDrop, paths);
 
-                            DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+                            var effects = DragDrop.DoDragDrop(elem, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+                            if (effects != DragDropEffects.None && (_settingsService?.Settings?.AutoRemoveFileOnDragOut ?? false))
+                            {
+                                _viewModel.FileTrayService.ClearAll();
+                            }
                         }
                         catch (Exception ex)
                         {

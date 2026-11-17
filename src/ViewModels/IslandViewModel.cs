@@ -32,20 +32,26 @@ namespace DynamicIsland.ViewModels
         Cloud = 3
     }
 
-    public class IslandViewModel : ViewModelBase
+    public class IslandViewModel : ViewModelBase, IDisposable
     {
         private readonly ISpotifyMediaService _mediaService;
         private readonly ILyricsService _lyricsService;
-        private readonly ISettingsService _settingsService;
+        private readonly ISettingsService? _settingsService;
         private readonly IFocusTimerService _timerService;
         private readonly ISystemMonitorService _systemMonitorService;
         private readonly IWeatherService _weatherService;
         private readonly IWindowsNotificationService _notificationService;
         private readonly IFileTrayService _fileTrayService;
+        private readonly IClipboardWatcherService _clipboardWatcherService;
         private readonly IScheduleService _scheduleService;
         private readonly AudioEndpointService _audioService;
         private readonly IGoogleCalendarAuthService _googleAuthService;
         private readonly IGoogleCalendarApiService _googleApiService;
+        private readonly IDownloadMonitorService _downloadMonitorService;
+
+        private DownloadItem? _activeDownload;
+        private bool _isDownloadCompleted;
+        private DispatcherTimer? _downloadDismissTimer;
 
         private ScheduleFilterType _activeScheduleFilter = ScheduleFilterType.All;
         private readonly ObservableCollection<ScheduleItem> _filteredTodayScheduleItems = new();
@@ -416,6 +422,9 @@ namespace DynamicIsland.ViewModels
         public ICommand DismissNotificationCommand { get; }
         public ICommand TestNotificationCommand { get; }
 
+        public ICommand OpenDownloadedFileCommand { get; }
+        public ICommand DismissDownloadCommand { get; }
+
         public ICommand SwitchToNowPlayingCommand { get; }
         public ICommand SwitchToPomodoroCommand { get; }
         public ICommand SwitchToLauncherTrayCommand { get; }
@@ -428,6 +437,8 @@ namespace DynamicIsland.ViewModels
         public ICommand RemoveFileTrayItemCommand { get; }
         public ICommand OpenFileTrayItemCommand { get; }
         public ICommand ExploreFileTrayItemCommand { get; }
+        public ICommand CopyFileTrayItemToClipboardCommand { get; }
+        public ICommand CompressFileTrayItemToZipCommand { get; }
         public ICommand SwitchToScheduleCommand { get; }
         public ICommand CloseScheduleCommand { get; }
         public ICommand AddScheduleItemCommand { get; }
@@ -580,6 +591,7 @@ namespace DynamicIsland.ViewModels
         public bool IsIdleWidgetSystem => CurrentIdleWidget == IdleWidgetType.SystemPerformance;
         public bool IsIdleWidgetWeather => CurrentIdleWidget == IdleWidgetType.Weather;
         public bool IsIdleWidgetCalendar => CurrentIdleWidget == IdleWidgetType.CalendarDate;
+        public bool IsIdleWidgetDownload => CurrentIdleWidget == IdleWidgetType.DownloadTracker;
 
         public string IdleCpuRamText => _systemMonitorService.SummaryText;
         public string IdleWeatherText => _weatherService.WeatherSummary;
@@ -587,6 +599,14 @@ namespace DynamicIsland.ViewModels
         public string IdleCalendarDateText => _scheduleService.CurrentOngoingItem != null
             ? $"🔴 {_scheduleService.CurrentOngoingItem.Title}"
             : DateTime.Now.ToString("ddd, dd MMM");
+
+        public string IdleDownloadSummaryText => _activeDownload != null
+            ? $"{_activeDownload.SpeedText} ({_activeDownload.ProgressPercentage:F0}%)"
+            : "0 KB/s";
+
+        public string IdleDownloadTooltip => _activeDownload != null
+            ? $"{_activeDownload.SourceApp} - {_activeDownload.FileName} • {_activeDownload.FormattedSizeProgress} ({_activeDownload.SpeedText})"
+            : "Monitor Unduhan & Jaringan: Tidak ada proses unduhan aktif";
 
         public string DualCapsuleWidgetText => CurrentIdleWidget switch
         {
@@ -597,6 +617,11 @@ namespace DynamicIsland.ViewModels
                 : (_scheduleService.NextUpcomingItem != null 
                     ? $"📅 {FormatScheduleTime(_scheduleService.NextUpcomingItem.StartTime)}" 
                     : DateTime.Now.ToString("dd MMM")),
+            IdleWidgetType.DownloadTracker => _activeDownload != null
+                ? (_activeDownload.IsIndeterminate
+                    ? $"📥 {_activeDownload.SourceApp}: {DownloadItem.FormatBytes(_activeDownload.BytesReceived)} ({_activeDownload.SpeedText})"
+                    : $"📥 {_activeDownload.SourceApp}: {_activeDownload.ProgressPercentage:F0}% ({_activeDownload.SpeedText})")
+                : "📥 Siap",
             _ => IdleTimeText
         };
 
@@ -610,6 +635,224 @@ namespace DynamicIsland.ViewModels
         public double TimerRemainingFraction => _timerService.RemainingFraction;
         public Geometry TimerRingArcGeometry => GetProgressArcGeometry(_timerService.RemainingFraction, 20.0, 2.5);
         public IFocusTimerService TimerService => _timerService;
+
+        // Milestone 2.4: Live Activities & Download Progress Tracker Properties
+        public DownloadItem? ActiveDownload => _activeDownload;
+        public ImageSource? DownloadBannerImage => _activeDownload?.BannerImage;
+        public bool IsDownloadActive => (_settingsService?.Settings?.IsDownloadTrackerEnabled ?? true) && _activeDownload != null;
+        public bool IsDownloadCompleted => _isDownloadCompleted;
+        public string DownloadDisplayName => _activeDownload != null 
+            ? (!string.IsNullOrWhiteSpace(_activeDownload.FileName) ? _activeDownload.FileName : "Mengunduh...")
+            : string.Empty;
+        public string DownloadDisplayTitle => _activeDownload != null
+            ? (!string.IsNullOrWhiteSpace(_activeDownload.FileName) ? _activeDownload.FileName : "Mengunduh file...")
+            : "Download & Jaringan";
+        public string DownloadDisplaySubtitle
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return "Tidak ada proses unduhan aktif";
+                }
+                string source = !string.IsNullOrEmpty(_activeDownload.SourceApp) ? _activeDownload.SourceApp : "Browser";
+                string speed = !string.IsNullOrEmpty(_activeDownload.SpeedText) ? _activeDownload.SpeedText : "0 KB/s";
+                if (_activeDownload.IsIndeterminate)
+                {
+                    string received = DownloadItem.FormatBytes(_activeDownload.BytesReceived);
+                    return $"{source} • {received} • {speed}";
+                }
+                string sizeProg = _activeDownload.FormattedSizeProgress;
+                return $"{source} • {sizeProg} • {speed}";
+            }
+        }
+        public Geometry DownloadProgressArcGeometry
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return GetProgressArcGeometry(0.0, 26.0, 2.0);
+                }
+                if (_activeDownload.IsIndeterminate)
+                {
+                    double phase = ((DateTime.Now.Millisecond / 1000.0) + DateTime.Now.Second) % 2.0 / 2.0;
+                    return GetIndeterminateArcGeometry(phase, 0.28, 26.0, 2.0);
+                }
+                double frac = Math.Clamp(_activeDownload.ProgressPercentage / 100.0, 0.0, 1.0);
+                return GetProgressArcGeometry(frac, 26.0, 2.0);
+            }
+        }
+        public string DownloadPercentSimpleText
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return "0%";
+                }
+                if (_activeDownload.IsCompleted || _activeDownload.ProgressPercentage >= 99.5)
+                {
+                    return "✓";
+                }
+                if (_activeDownload.IsIndeterminate)
+                {
+                    if (_activeDownload.BytesReceived > 0)
+                    {
+                        if (_activeDownload.BytesReceived < 1024 * 1024)
+                            return $"{_activeDownload.BytesReceived / 1024}K";
+                        if (_activeDownload.BytesReceived < 1024L * 1024 * 1024)
+                            return $"{_activeDownload.BytesReceived / (1024.0 * 1024.0):F0}M";
+                        return $"{_activeDownload.BytesReceived / (1024.0 * 1024.0 * 1024.0):F1}G";
+                    }
+                    return "•••";
+                }
+                return $"{_activeDownload.ProgressPercentage:F0}%";
+            }
+        }
+
+        private static readonly Brush DownloadBrushDefault = CreateFrozenBrush("#0A84FF");
+        private static readonly Brush DownloadBrushCompleted = CreateFrozenBrush("#30D158");
+        private static readonly Brush DownloadBrushPaused = CreateFrozenBrush("#FF9F0A");
+        private static readonly Brush DownloadBrushSteam = CreateFrozenBrush("#66C0F4");
+        private static readonly Brush DownloadBrushChromeEdge = CreateFrozenBrush("#4FACFE");
+        private static readonly Brush DownloadBrushFirefox = CreateFrozenBrush("#FF7139");
+
+        private static readonly Brush BadgeBgDefault = CreateFrozenBrush("#18181C");
+        private static readonly Brush BadgeBgSteam = CreateFrozenBrush("#171D25");
+        private static readonly Brush BadgeBgChrome = CreateFrozenBrush("#0F2744");
+        private static readonly Brush BadgeBgEdge = CreateFrozenBrush("#0A2B3B");
+        private static readonly Brush BadgeBgFirefox = CreateFrozenBrush("#3E1B10");
+
+        private static Brush CreateFrozenBrush(string hex)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
+        }
+
+        public Brush DownloadProgressStrokeBrush
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return DownloadBrushDefault;
+                }
+                if (_activeDownload.IsCompleted || _activeDownload.ProgressPercentage >= 99.5)
+                {
+                    return DownloadBrushCompleted;
+                }
+                string speed = _activeDownload.SpeedText.ToLowerInvariant();
+                if (speed.Contains("dijeda") || speed.Contains("paused"))
+                {
+                    return DownloadBrushPaused;
+                }
+                string src = _activeDownload.SourceApp.ToLowerInvariant();
+                if (src.Contains("steam"))
+                {
+                    return DownloadBrushSteam;
+                }
+                if (src.Contains("chrome") || src.Contains("edge"))
+                {
+                    return DownloadBrushChromeEdge;
+                }
+                if (src.Contains("firefox"))
+                {
+                    return DownloadBrushFirefox;
+                }
+                return DownloadBrushCompleted;
+            }
+        }
+        public Brush DownloadSourceBadgeBackground
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return BadgeBgDefault;
+                }
+                string src = _activeDownload.SourceApp.ToLowerInvariant();
+                if (src.Contains("steam"))
+                {
+                    return BadgeBgSteam;
+                }
+                if (src.Contains("chrome"))
+                {
+                    return BadgeBgChrome;
+                }
+                if (src.Contains("edge"))
+                {
+                    return BadgeBgEdge;
+                }
+                if (src.Contains("firefox"))
+                {
+                    return BadgeBgFirefox;
+                }
+                return BadgeBgDefault;
+            }
+        }
+        public Brush DownloadSourceBadgeBrush
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return DownloadBrushDefault;
+                }
+                string src = _activeDownload.SourceApp.ToLowerInvariant();
+                if (src.Contains("steam"))
+                {
+                    return DownloadBrushSteam;
+                }
+                if (src.Contains("chrome") || src.Contains("edge"))
+                {
+                    return DownloadBrushChromeEdge;
+                }
+                if (src.Contains("firefox"))
+                {
+                    return DownloadBrushFirefox;
+                }
+                return DownloadBrushCompleted;
+            }
+        }
+        public Geometry? DownloadSourceBadgeGeometry
+        {
+            get
+            {
+                if (_activeDownload == null)
+                {
+                    return Application.Current?.TryFindResource("DownloadIconGeometry") as Geometry;
+                }
+                string src = _activeDownload.SourceApp.ToLowerInvariant();
+                if (src.Contains("steam"))
+                {
+                    return Application.Current?.TryFindResource("SteamIconGeometry") as Geometry;
+                }
+                if (src.Contains("chrome") || src.Contains("edge") || src.Contains("browser"))
+                {
+                    return Application.Current?.TryFindResource("GlobeBrowserIconGeometry") as Geometry;
+                }
+                return Application.Current?.TryFindResource("DownloadIconGeometry") as Geometry;
+            }
+        }
+        public string DownloadSpeedText => _activeDownload?.SpeedText ?? "0 KB/s";
+        public double DownloadProgress
+        {
+            get => _activeDownload?.ProgressPercentage ?? 0;
+            set
+            {
+                if (_activeDownload != null)
+                {
+                    _activeDownload.ProgressPercentage = value;
+                }
+                OnPropertyChanged(nameof(DownloadProgress));
+            }
+        }
+        public bool IsDownloadIndeterminate => _activeDownload?.IsIndeterminate ?? true;
+        public string DownloadSourceApp => _activeDownload?.SourceApp ?? "Browser";
+        public string DownloadCompletionStatusText => $"✅ Selesai: {DownloadDisplayName}";
+        public IDownloadMonitorService DownloadMonitorService => _downloadMonitorService;
 
         private int _customTimeMinutes = 25;
         public int CustomTimeMinutes
@@ -657,7 +900,15 @@ namespace DynamicIsland.ViewModels
         {
             if (fraction <= 0.005)
             {
-                return Geometry.Empty;
+                var emptyGeom = new PathGeometry();
+                var a1 = new PathFigure { StartPoint = new Point(0, 0), IsClosed = false };
+                a1.Segments.Add(new LineSegment(new Point(0, 0), false));
+                var a2 = new PathFigure { StartPoint = new Point(size, size), IsClosed = false };
+                a2.Segments.Add(new LineSegment(new Point(size, size), false));
+                emptyGeom.Figures.Add(a1);
+                emptyGeom.Figures.Add(a2);
+                emptyGeom.Freeze();
+                return emptyGeom;
             }
 
             double cx = size / 2.0;
@@ -688,7 +939,50 @@ namespace DynamicIsland.ViewModels
             figure.Segments.Add(new ArcSegment(endPoint, new Size(r, r), 0, isLargeArc, SweepDirection.Clockwise, true));
 
             var geometry = new PathGeometry();
+            // Invisible anchor points at (0, 0) and (size, size) lock the bounding box so the arc never shifts!
+            var anchor1 = new PathFigure { StartPoint = new Point(0, 0), IsClosed = false };
+            anchor1.Segments.Add(new LineSegment(new Point(0, 0), false));
+            var anchor2 = new PathFigure { StartPoint = new Point(size, size), IsClosed = false };
+            anchor2.Segments.Add(new LineSegment(new Point(size, size), false));
+            geometry.Figures.Add(anchor1);
+            geometry.Figures.Add(anchor2);
             geometry.Figures.Add(figure);
+
+            geometry.Freeze();
+            return geometry;
+        }
+
+        public static Geometry GetIndeterminateArcGeometry(double startFraction, double sweepFraction, double size = 26.0, double thickness = 2.0)
+        {
+            double cx = size / 2.0;
+            double cy = size / 2.0;
+            double r = (size - thickness) / 2.0;
+
+            double startAngleRad = -Math.PI / 2.0 + (startFraction * 2.0 * Math.PI);
+            double sweepAngleRad = sweepFraction * 2.0 * Math.PI;
+            double endAngleRad = startAngleRad + sweepAngleRad;
+
+            Point startPoint = new Point(cx + r * Math.Cos(startAngleRad), cy + r * Math.Sin(startAngleRad));
+            Point endPoint = new Point(cx + r * Math.Cos(endAngleRad), cy + r * Math.Sin(endAngleRad));
+
+            bool isLargeArc = sweepFraction > 0.5;
+
+            var figure = new PathFigure
+            {
+                StartPoint = startPoint,
+                IsClosed = false
+            };
+            figure.Segments.Add(new ArcSegment(endPoint, new Size(r, r), 0, isLargeArc, SweepDirection.Clockwise, true));
+
+            var geometry = new PathGeometry();
+            var anchor1 = new PathFigure { StartPoint = new Point(0, 0), IsClosed = false };
+            anchor1.Segments.Add(new LineSegment(new Point(0, 0), false));
+            var anchor2 = new PathFigure { StartPoint = new Point(size, size), IsClosed = false };
+            anchor2.Segments.Add(new LineSegment(new Point(size, size), false));
+            geometry.Figures.Add(anchor1);
+            geometry.Figures.Add(anchor2);
+            geometry.Figures.Add(figure);
+
             geometry.Freeze();
             return geometry;
         }
@@ -1018,6 +1312,7 @@ namespace DynamicIsland.ViewModels
             set => SetProperty(ref _newEventCategory, value);
         }
         public IFileTrayService FileTrayService => _fileTrayService;
+        public IClipboardWatcherService ClipboardWatcherService => _clipboardWatcherService;
         public bool HasStagedFiles => _fileTrayService.HasFiles;
         public int StagedFileCount => _fileTrayService.Count;
         public string StagedFilesCountBadge => _fileTrayService.Count > 0 ? _fileTrayService.Count.ToString() : "";
@@ -1126,9 +1421,11 @@ namespace DynamicIsland.ViewModels
             IWindowsNotificationService? notificationService = null,
             AudioEndpointService? audioService = null,
             IFileTrayService? fileTrayService = null,
+            IClipboardWatcherService? clipboardWatcherService = null,
             IScheduleService? scheduleService = null,
             IGoogleCalendarAuthService? googleAuthService = null,
-            IGoogleCalendarApiService? googleApiService = null)
+            IGoogleCalendarApiService? googleApiService = null,
+            IDownloadMonitorService? downloadMonitorService = null)
         {
             _mediaService = mediaService;
             _lyricsService = lyricsService ?? new LyricsService();
@@ -1139,7 +1436,14 @@ namespace DynamicIsland.ViewModels
             _notificationService = notificationService ?? new WindowsNotificationService();
             _audioService = audioService ?? new AudioEndpointService();
             _fileTrayService = fileTrayService ?? new FileTrayService();
+            _clipboardWatcherService = clipboardWatcherService ?? new ClipboardWatcherService(_fileTrayService, _settingsService);
             _scheduleService = scheduleService ?? new ScheduleService();
+            _downloadMonitorService = downloadMonitorService ?? new DownloadMonitorService(_settingsService);
+
+            if (_fileTrayService is FileTrayService fts)
+            {
+                fts.ClipboardWatcherService = _clipboardWatcherService;
+            }
 
             _googleAuthService = googleAuthService ?? new GoogleCalendarAuthService(_settingsService);
             _googleApiService = googleApiService ?? new GoogleCalendarApiService(_googleAuthService, _settingsService);
@@ -1268,6 +1572,39 @@ namespace DynamicIsland.ViewModels
                 OnPropertyChanged(nameof(IsDualActive));
             });
 
+            _clipboardWatcherService.ScreenshotCaptured += (_, filePath) => RunOnUIThread(() =>
+            {
+                if (_settingsService?.Settings?.IsNotificationBannerEnabled != true) return;
+                var notif = new WindowsNotification
+                {
+                    AppName = "File Shelf",
+                    Title = "📸 Screenshot Disimpan",
+                    Message = "Tangkapan layar siap di-drag ke chat atau dokumen",
+                    Timestamp = DateTime.Now,
+                    AccentBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9500")),
+                    IconGeometry = Application.Current?.TryFindResource("FolderIconGeometry") as Geometry,
+                    ActionText = "Buka Shelf"
+                };
+                ActiveNotification = notif;
+            });
+
+            _clipboardWatcherService.FilesCaptured += (_, paths) => RunOnUIThread(() =>
+            {
+                if (_settingsService?.Settings?.IsNotificationBannerEnabled != true) return;
+                string title = paths.Count == 1 ? $"📁 {System.IO.Path.GetFileName(paths[0])}" : $"📁 {paths.Count} File Disalin";
+                var notif = new WindowsNotification
+                {
+                    AppName = "File Shelf",
+                    Title = title,
+                    Message = "File berhasil ditambahkan ke shelf",
+                    Timestamp = DateTime.Now,
+                    AccentBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A84FF")),
+                    IconGeometry = Application.Current?.TryFindResource("FolderIconGeometry") as Geometry,
+                    ActionText = "Buka Shelf"
+                };
+                ActiveNotification = notif;
+            });
+
             var (initVol, initMuted) = _audioService.GetCurrentVolume();
             _volumePercent = initVol;
             _isMuted = initMuted;
@@ -1292,47 +1629,52 @@ namespace DynamicIsland.ViewModels
                 }
             });
 
-            _settingsService.SettingsChanged += (_, _) => RunOnUIThread(() =>
+            if (_settingsService != null)
             {
-                UpdateIdleClock();
-                UpdateIdleWidgetServices();
-                ScheduleItem.Use24HourFormat = _settingsService?.Settings?.Use24HourClock ?? true;
-                foreach (var item in _scheduleService.Items)
+                _settingsService.SettingsChanged += (_, _) => RunOnUIThread(() =>
                 {
-                    item.RefreshTimeFormat();
-                }
-                NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
-                RefreshSelectedDateItems();
-                OnPropertyChanged(nameof(Is24HourClock));
-                OnPropertyChanged(nameof(PresetMorningHeader));
-                OnPropertyChanged(nameof(PresetAfternoonHeader));
-                OnPropertyChanged(nameof(PresetEveningHeader));
-                OnPropertyChanged(nameof(PresetNightHeader));
-                OnPropertyChanged(nameof(TodayScheduleItems));
-                OnPropertyChanged(nameof(SelectedDateItems));
-                OnPropertyChanged(nameof(NextUpcomingEventText));
-                OnPropertyChanged(nameof(DualCapsuleWidgetText));
-                OnPropertyChanged(nameof(IsDualActive));
-                OnPropertyChanged(nameof(CurrentIdleWidget));
-                OnPropertyChanged(nameof(IsIdleWidgetClock));
-                OnPropertyChanged(nameof(IsIdleWidgetSystem));
-                OnPropertyChanged(nameof(IsIdleWidgetWeather));
-                OnPropertyChanged(nameof(IsIdleWidgetCalendar));
-                OnPropertyChanged(nameof(IsExpandLocked));
-                OnPropertyChanged(nameof(LockExpandTooltip));
-                OnPropertyChanged(nameof(LockExpandIconBrush));
-                OnPropertyChanged(nameof(IsSplitLyricsEnabled));
-                OnPropertyChanged(nameof(IsSplitLyricsActive));
-                OnPropertyChanged(nameof(IsInternalLyricsVisible));
+                    UpdateIdleClock();
+                    UpdateIdleWidgetServices();
+                    ScheduleItem.Use24HourFormat = _settingsService?.Settings?.Use24HourClock ?? true;
+                    foreach (var item in _scheduleService.Items)
+                    {
+                        item.RefreshTimeFormat();
+                    }
+                    NewEventTimeString = FormatScheduleTime(DateTime.Now.AddHours(1).Date.AddHours(DateTime.Now.Hour + 1));
+                    RefreshSelectedDateItems();
+                    OnPropertyChanged(nameof(Is24HourClock));
+                    OnPropertyChanged(nameof(PresetMorningHeader));
+                    OnPropertyChanged(nameof(PresetAfternoonHeader));
+                    OnPropertyChanged(nameof(PresetEveningHeader));
+                    OnPropertyChanged(nameof(PresetNightHeader));
+                    OnPropertyChanged(nameof(TodayScheduleItems));
+                    OnPropertyChanged(nameof(SelectedDateItems));
+                    OnPropertyChanged(nameof(NextUpcomingEventText));
+                    OnPropertyChanged(nameof(DualCapsuleWidgetText));
+                    OnPropertyChanged(nameof(IsDualActive));
+                    OnPropertyChanged(nameof(CurrentIdleWidget));
+                    OnPropertyChanged(nameof(IsIdleWidgetClock));
+                    OnPropertyChanged(nameof(IsIdleWidgetSystem));
+                    OnPropertyChanged(nameof(IsIdleWidgetWeather));
+                    OnPropertyChanged(nameof(IsIdleWidgetCalendar));
+                    OnPropertyChanged(nameof(IsIdleWidgetDownload));
+                    OnPropertyChanged(nameof(IdleDownloadSummaryText));
+                    OnPropertyChanged(nameof(IsExpandLocked));
+                    OnPropertyChanged(nameof(LockExpandTooltip));
+                    OnPropertyChanged(nameof(LockExpandIconBrush));
+                    OnPropertyChanged(nameof(IsSplitLyricsEnabled));
+                    OnPropertyChanged(nameof(IsSplitLyricsActive));
+                    OnPropertyChanged(nameof(IsInternalLyricsVisible));
 
-                var appSettings = _settingsService?.Settings;
-                int periodicInterval = (appSettings != null && appSettings.CalendarSyncIntervalMinutes > 0)
-                    ? appSettings.CalendarSyncIntervalMinutes
-                    : 30;
-                _scheduleService.StartPeriodicSync(
-                    periodicInterval,
-                    () => _settingsService?.Settings?.ICalFeedUrl ?? string.Empty);
-            });
+                    var appSettings = _settingsService?.Settings;
+                    int periodicInterval = (appSettings != null && appSettings.CalendarSyncIntervalMinutes > 0)
+                        ? appSettings.CalendarSyncIntervalMinutes
+                        : 30;
+                    _scheduleService.StartPeriodicSync(
+                        periodicInterval,
+                        () => _settingsService?.Settings?.ICalFeedUrl ?? string.Empty);
+                });
+            }
 
             _systemMonitorService.StatsUpdated += (_, _) => RunOnUIThread(() =>
             {
@@ -1653,6 +1995,22 @@ namespace DynamicIsland.ViewModels
                 }
             });
 
+            CopyFileTrayItemToClipboardCommand = new RelayCommand(param =>
+            {
+                if (param is FileTrayItem item)
+                {
+                    _fileTrayService.CopyFileToClipboard(item);
+                }
+            });
+
+            CompressFileTrayItemToZipCommand = new RelayCommand(async param =>
+            {
+                if (param is FileTrayItem item)
+                {
+                    await _fileTrayService.CompressToZipAsync(item);
+                }
+            });
+
             SwitchToScheduleCommand = new RelayCommand(() =>
             {
                 CurrentViewMode = ActiveViewMode.Schedule;
@@ -1695,8 +2053,8 @@ namespace DynamicIsland.ViewModels
                     endTime = startTime.AddMinutes(45);
                 }
 
-                string detectedCategory = NewEventCategory;
-                string titleLower = NewEventTitle.ToLowerInvariant();
+                string detectedCategory = NewEventCategory ?? "General";
+                string titleLower = (NewEventTitle ?? string.Empty).ToLowerInvariant();
                 if (detectedCategory == "General")
                 {
                     if (titleLower.Contains("meet") || titleLower.Contains("zoom") || titleLower.Contains("teams") || titleLower.Contains("sync") || titleLower.Contains("call") || titleLower.Contains("standup") || titleLower.Contains("rapat") || titleLower.Contains("diskusi") || titleLower.Contains("1-on-1"))
@@ -1724,7 +2082,7 @@ namespace DynamicIsland.ViewModels
 
                 var item = new ScheduleItem
                 {
-                    Title = NewEventTitle.Trim(),
+                    Title = NewEventTitle?.Trim() ?? string.Empty,
                     StartTime = startTime,
                     EndTime = endTime,
                     Category = detectedCategory,
@@ -2111,6 +2469,101 @@ namespace DynamicIsland.ViewModels
             {
                 await _fileTrayService.LoadPersistentStateAsync();
             });
+
+            OpenDownloadedFileCommand = new RelayCommand(() =>
+            {
+                if (_activeDownload != null)
+                {
+                    _downloadMonitorService.OpenDownloadedFile(_activeDownload);
+                }
+            });
+
+            DismissDownloadCommand = new RelayCommand(() =>
+            {
+                _downloadDismissTimer?.Stop();
+                _isDownloadCompleted = false;
+                _activeDownload = null;
+                NotifyDownloadProperties();
+            });
+
+            _downloadMonitorService.DownloadStarted += (_, item) => RunOnUIThread(() =>
+            {
+                _downloadDismissTimer?.Stop();
+                _isDownloadCompleted = false;
+                _activeDownload = item;
+                NotifyDownloadProperties();
+            });
+
+            _downloadMonitorService.DownloadUpdated += (_, item) => RunOnUIThread(() =>
+            {
+                _activeDownload = item;
+                NotifyDownloadProperties();
+            });
+
+            _downloadMonitorService.DownloadCompleted += (_, item) => RunOnUIThread(() =>
+            {
+                _activeDownload = item;
+                _isDownloadCompleted = true;
+                NotifyDownloadProperties();
+
+                if (_settingsService?.Settings?.AutoAddDownloadToFileTray == true && !string.IsNullOrEmpty(item.FilePath))
+                {
+                    _ = _fileTrayService.AddFilesAsync(new[] { item.FilePath });
+                }
+
+                int dismissSecs = _settingsService?.Settings?.DownloadAutoDismissSeconds ?? 4;
+                if (dismissSecs > 0)
+                {
+                    _downloadDismissTimer?.Stop();
+                    _downloadDismissTimer = new DispatcherTimer
+                    {
+                        Interval = TimeSpan.FromSeconds(dismissSecs)
+                    };
+                    _downloadDismissTimer.Tick += (s, e) =>
+                    {
+                        _downloadDismissTimer.Stop();
+                        _isDownloadCompleted = false;
+                        _activeDownload = null;
+                        NotifyDownloadProperties();
+                    };
+                    _downloadDismissTimer.Start();
+                }
+            });
+
+            _downloadMonitorService.DownloadCancelled += (_, item) => RunOnUIThread(() =>
+            {
+                _downloadDismissTimer?.Stop();
+                _isDownloadCompleted = false;
+                _activeDownload = null;
+                NotifyDownloadProperties();
+            });
+
+            _downloadMonitorService.Start();
+        }
+
+        private void NotifyDownloadProperties()
+        {
+            OnPropertyChanged(nameof(ActiveDownload));
+            OnPropertyChanged(nameof(DownloadBannerImage));
+            OnPropertyChanged(nameof(IsDownloadActive));
+            OnPropertyChanged(nameof(IsDownloadCompleted));
+            OnPropertyChanged(nameof(DownloadDisplayName));
+            OnPropertyChanged(nameof(DownloadDisplayTitle));
+            OnPropertyChanged(nameof(DownloadDisplaySubtitle));
+            OnPropertyChanged(nameof(DownloadSpeedText));
+            OnPropertyChanged(nameof(DownloadProgress));
+            OnPropertyChanged(nameof(DownloadProgressArcGeometry));
+            OnPropertyChanged(nameof(DownloadPercentSimpleText));
+            OnPropertyChanged(nameof(DownloadProgressStrokeBrush));
+            OnPropertyChanged(nameof(DownloadSourceBadgeBackground));
+            OnPropertyChanged(nameof(DownloadSourceBadgeBrush));
+            OnPropertyChanged(nameof(DownloadSourceBadgeGeometry));
+            OnPropertyChanged(nameof(IsDownloadIndeterminate));
+            OnPropertyChanged(nameof(DownloadSourceApp));
+            OnPropertyChanged(nameof(DownloadCompletionStatusText));
+            OnPropertyChanged(nameof(IdleDownloadSummaryText));
+            OnPropertyChanged(nameof(IdleDownloadTooltip));
+            OnPropertyChanged(nameof(DualCapsuleWidgetText));
         }
 
         private void UpdateIdleClock()
@@ -2368,7 +2821,6 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(CurrentLyricLineText));
                     OnPropertyChanged(nameof(IsSplitLyricsActive));
                     OnPropertyChanged(nameof(IsInternalLyricsVisible));
-                    MemoryHelper.TrimMemoryAsync(300);
                 });
             }, token);
         }
@@ -2407,6 +2859,28 @@ namespace DynamicIsland.ViewModels
             return time.Hours > 0
                 ? time.ToString(@"h\:mm\:ss")
                 : time.ToString(@"m\:ss");
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                _clockTimer?.Stop();
+                _downloadDismissTimer?.Stop();
+                _downloadDismissTimer = null;
+
+                (_mediaService as IDisposable)?.Dispose();
+                (_lyricsService as IDisposable)?.Dispose();
+                (_timerService as IDisposable)?.Dispose();
+                (_weatherService as IDisposable)?.Dispose();
+                (_systemMonitorService as IDisposable)?.Dispose();
+                (_scheduleService as IDisposable)?.Dispose();
+                (_downloadMonitorService as IDisposable)?.Dispose();
+                (_fileTrayService as IDisposable)?.Dispose();
+                (_clipboardWatcherService as IDisposable)?.Dispose();
+                (_audioService as IDisposable)?.Dispose();
+            }
+            catch { }
         }
     }
 }

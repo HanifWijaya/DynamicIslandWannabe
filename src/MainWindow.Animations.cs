@@ -128,25 +128,27 @@ namespace DynamicIsland
             {
                 normalWidth = _viewModel.CurrentIdleWidget switch
                 {
-                    IdleWidgetType.SystemPerformance => 195,
-                    IdleWidgetType.Weather => 185,
-                    IdleWidgetType.CalendarDate => (is24H ? 190 : 210),
-                    _ => (is24H ? 165 : 205)
+                    IdleWidgetType.SystemPerformance => 210,
+                    IdleWidgetType.Weather => 200,
+                    IdleWidgetType.CalendarDate => (is24H ? 210 : 230),
+                    IdleWidgetType.DownloadTracker => 338,
+                    _ => (is24H ? 180 : 220)
                 };
             }
             else
             {
                 normalWidth = _viewModel.CurrentIdleWidget switch
                 {
-                    IdleWidgetType.SystemPerformance => 140,
-                    IdleWidgetType.Weather => 130,
-                    IdleWidgetType.CalendarDate => 150,
-                    _ => (is24H ? 88 : 132)
+                    IdleWidgetType.SystemPerformance => 150,
+                    IdleWidgetType.Weather => 140,
+                    IdleWidgetType.CalendarDate => 160,
+                    IdleWidgetType.DownloadTracker => 270,
+                    _ => (is24H ? 110 : 140)
                 };
             }
-            double targetWidth = isHovered ? (is24H ? 250 : 275) : normalWidth;
-            double targetHeight = isHovered ? 34 : (_viewModel.IsDualActive ? 32 : 30);
-            double targetRadius = isHovered ? 17 : (_viewModel.IsDualActive ? 16 : 15);
+            double targetWidth = isHovered ? Math.Max(285, normalWidth + 15) : normalWidth;
+            double targetHeight = 42;
+            double targetRadius = 21;
 
             bool isLowMemory = _settingsService?.Settings?.IsLowMemoryMode ?? false;
             if (isLowMemory)
@@ -181,8 +183,6 @@ namespace DynamicIsland
 
                 HomeDockBar.Visibility = isHovered ? Visibility.Visible : Visibility.Collapsed;
                 HomeDockBar.Opacity = isHovered ? 0.90 : 0.0;
-
-                MemoryHelper.TrimWorkingSet();
                 return;
             }
 
@@ -212,14 +212,6 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
-                if (!isHovered)
-                {
-                    MemoryHelper.TrimWorkingSet();
-                }
-                else
-                {
-                    MemoryHelper.TrimMemoryAsync(300);
-                }
             }, DispatcherPriority.Background);
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -496,7 +488,7 @@ namespace DynamicIsland
             }
             else if (_viewModel.IsIdleViewModeActive || _viewModel.CurrentViewMode == ActiveViewMode.Idle)
             {
-                if (_currentState == IslandState.Idle && _isIdleHovered)
+                if (_isIdleHovered)
                 {
                     return;
                 }
@@ -520,7 +512,7 @@ namespace DynamicIsland
             }
             else
             {
-                if (_currentState == IslandState.Idle && _isIdleHovered)
+                if (_isIdleHovered)
                 {
                     return;
                 }
@@ -579,25 +571,27 @@ namespace DynamicIsland
                     {
                         targetWidth = _viewModel.CurrentIdleWidget switch
                         {
-                            IdleWidgetType.SystemPerformance => 195,
-                            IdleWidgetType.Weather => 185,
-                            IdleWidgetType.CalendarDate => (is24H ? 190 : 210),
-                            _ => (is24H ? 165 : 205)
+                            IdleWidgetType.SystemPerformance => 210,
+                            IdleWidgetType.Weather => 200,
+                            IdleWidgetType.CalendarDate => (is24H ? 210 : 230),
+                            IdleWidgetType.DownloadTracker => 338,
+                            _ => (is24H ? 180 : 220)
                         };
-                        targetHeight = 32;
-                        targetRadius = 16;
+                        targetHeight = 42;
+                        targetRadius = 21;
                     }
                     else
                     {
                         targetWidth = _viewModel.CurrentIdleWidget switch
                         {
-                            IdleWidgetType.SystemPerformance => 140,
-                            IdleWidgetType.Weather => 130,
-                            IdleWidgetType.CalendarDate => 150,
-                            _ => (is24H ? 88 : 132)
+                            IdleWidgetType.SystemPerformance => 150,
+                            IdleWidgetType.Weather => 140,
+                            IdleWidgetType.CalendarDate => 160,
+                            IdleWidgetType.DownloadTracker => 270,
+                            _ => (is24H ? 110 : 140)
                         };
-                        targetHeight = 30;
-                        targetRadius = 15;
+                        targetHeight = 42;
+                        targetRadius = 21;
                     }
                     break;
 
@@ -650,6 +644,14 @@ namespace DynamicIsland
                 return;
             }
             _currentState = targetState;
+            if (targetState == IslandState.Idle)
+            {
+                ResetIdleTrimTimer();
+            }
+            else
+            {
+                _idleTrimTimer?.Stop();
+            }
 
             if (targetState == IslandState.Expanded)
             {
@@ -677,7 +679,7 @@ namespace DynamicIsland
                                targetState == IslandState.FileTray ||
                                targetState == IslandState.Schedule;
 
-            bool shouldShowDock = isExpandMode || (targetState == IslandState.Idle && _isIdleHovered);
+            bool shouldShowDock = isExpandMode || (targetState == IslandState.Idle && _isIdleHovered) || _isIdleHovered;
 
             if (shouldShowDock)
             {
@@ -698,7 +700,7 @@ namespace DynamicIsland
                                               _currentState == IslandState.LauncherTray ||
                                               _currentState == IslandState.FileTray ||
                                               _currentState == IslandState.Schedule ||
-                                              (_currentState == IslandState.Idle && _isIdleHovered);
+                                              _isIdleHovered;
                         if (!isStillExpanded)
                         {
                             HomeDockBar.Visibility = Visibility.Collapsed;
@@ -806,8 +808,6 @@ namespace DynamicIsland
                 {
                     ScheduleView.Opacity = 1.0;
                 }
-
-                MemoryHelper.TrimWorkingSet();
                 return;
             }
 
@@ -849,15 +849,6 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
-                if (targetState == IslandState.Idle)
-                {
-                    MemoryHelper.TrimWorkingSet();
-                }
-                else
-                {
-                    int delayMs = targetState == IslandState.Schedule ? 900 : 450;
-                    MemoryHelper.TrimMemoryAsync(delayMs);
-                }
             }, DispatcherPriority.Background);
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -1208,39 +1199,61 @@ namespace DynamicIsland
             {
                 if (prevBorder.RenderTransform is ScaleTransform prevScale)
                 {
-                    var scaleDownAnim = new DoubleAnimation(prevScale.ScaleX, 1.0, TimeSpan.FromMilliseconds(240))
+                    var scaleDownAnim = new DoubleAnimation(prevScale.ScaleX, 1.0, TimeSpan.FromMilliseconds(200))
                     {
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    scaleDownAnim.Completed += (_, _) =>
+                    {
+                        prevScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                        prevScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                        prevScale.ScaleX = 1.0;
+                        prevScale.ScaleY = 1.0;
                     };
                     prevScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleDownAnim);
                     prevScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleDownAnim);
                 }
                 if (prevBorder.Child is TextBlock prevText)
                 {
-                    var fadeOutAnim = new DoubleAnimation(prevText.Opacity, 0.38, TimeSpan.FromMilliseconds(240))
+                    var fadeOutAnim = new DoubleAnimation(prevText.Opacity, 0.38, TimeSpan.FromMilliseconds(200))
                     {
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    fadeOutAnim.Completed += (_, _) =>
+                    {
+                        prevText.BeginAnimation(UIElement.OpacityProperty, null);
+                        prevText.Opacity = 0.38;
                     };
                     prevText.BeginAnimation(UIElement.OpacityProperty, fadeOutAnim);
                 }
             }
 
-            // Animate current active line in: gentle spring zoom to 1.05 and crisp fade in to 1.0
+            // Animate current active line in: punch pop and settle back to exact 1.0 (no persistent GPU stretch)
             if (currentBorder.RenderTransform is ScaleTransform currScale)
             {
-                var springEase = new BackEase { Amplitude = 0.15, EasingMode = EasingMode.EaseOut };
-                var scaleUpAnim = new DoubleAnimation(currScale.ScaleX, 1.05, TimeSpan.FromMilliseconds(320))
+                var bounceAnim = new DoubleAnimationUsingKeyFrames();
+                bounceAnim.KeyFrames.Add(new SplineDoubleKeyFrame(1.03, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(120)), new KeySpline(0.2, 0.8, 0.2, 1.0)));
+                bounceAnim.KeyFrames.Add(new SplineDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), new KeySpline(0.2, 0.0, 0.2, 1.0)));
+                bounceAnim.Completed += (_, _) =>
                 {
-                    EasingFunction = springEase
+                    currScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    currScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    currScale.ScaleX = 1.0;
+                    currScale.ScaleY = 1.0;
                 };
-                currScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleUpAnim);
-                currScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleUpAnim);
+                currScale.BeginAnimation(ScaleTransform.ScaleXProperty, bounceAnim);
+                currScale.BeginAnimation(ScaleTransform.ScaleYProperty, bounceAnim);
             }
             if (currentBorder.Child is TextBlock currText)
             {
-                var fadeInAnim = new DoubleAnimation(currText.Opacity, 1.0, TimeSpan.FromMilliseconds(280))
+                var fadeInAnim = new DoubleAnimation(currText.Opacity, 1.0, TimeSpan.FromMilliseconds(240))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeInAnim.Completed += (_, _) =>
+                {
+                    currText.BeginAnimation(UIElement.OpacityProperty, null);
+                    currText.Opacity = 1.0;
                 };
                 currText.BeginAnimation(UIElement.OpacityProperty, fadeInAnim);
             }
@@ -1491,45 +1504,76 @@ namespace DynamicIsland
                 IntPtr hdcSrc = GetDC(IntPtr.Zero);
                 if (hdcSrc == IntPtr.Zero) return;
 
-                IntPtr hdcDest = CreateCompatibleDC(hdcSrc);
-                IntPtr hBitmap = CreateCompatibleBitmap(hdcSrc, targetW, targetH);
-                IntPtr hOld = SelectObject(hdcDest, hBitmap);
-
-                SetStretchBltMode(hdcDest, 3); // COLORONCOLOR
-                StretchBlt(hdcDest, 0, 0, targetW, targetH, hdcSrc, x, y, srcW, srcH, SRCCOPY);
-
-                // Prepare reusable WriteableBitmap backbuffer without per-tick managed heap allocations
-                if (_backdropWriteableBitmap == null ||
-                    _backdropWriteableBitmap.PixelWidth != targetW ||
-                    _backdropWriteableBitmap.PixelHeight != targetH)
-                {
-                    _backdropWriteableBitmap = new WriteableBitmap(targetW, targetH, 96, 96, PixelFormats.Bgr32, null);
-                    DesktopBackdropImage.Source = _backdropWriteableBitmap;
-                }
-
-                BITMAPINFO bmi = default;
-                bmi.bmiHeader.biSize = Marshal.SizeOf<BITMAPINFOHEADER>();
-                bmi.bmiHeader.biWidth = targetW;
-                bmi.bmiHeader.biHeight = -targetH; // Top-down scan lines
-                bmi.bmiHeader.biPlanes = 1;
-                bmi.bmiHeader.biBitCount = 32;
-                bmi.bmiHeader.biCompression = 0; // BI_RGB
-
-                _backdropWriteableBitmap.Lock();
                 try
                 {
-                    GetDIBits(hdcDest, hBitmap, 0, (uint)targetH, _backdropWriteableBitmap.BackBuffer, ref bmi, DIB_RGB_COLORS);
-                    _backdropWriteableBitmap.AddDirtyRect(new Int32Rect(0, 0, targetW, targetH));
+                    IntPtr hdcDest = CreateCompatibleDC(hdcSrc);
+                    if (hdcDest != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            IntPtr hBitmap = CreateCompatibleBitmap(hdcSrc, targetW, targetH);
+                            if (hBitmap != IntPtr.Zero)
+                            {
+                                try
+                                {
+                                    IntPtr hOld = SelectObject(hdcDest, hBitmap);
+                                    try
+                                    {
+                                        SetStretchBltMode(hdcDest, 3); // COLORONCOLOR
+                                        StretchBlt(hdcDest, 0, 0, targetW, targetH, hdcSrc, x, y, srcW, srcH, SRCCOPY);
+
+                                        // Prepare reusable WriteableBitmap backbuffer without per-tick managed heap allocations
+                                        if (_backdropWriteableBitmap == null ||
+                                            _backdropWriteableBitmap.PixelWidth != targetW ||
+                                            _backdropWriteableBitmap.PixelHeight != targetH)
+                                        {
+                                            _backdropWriteableBitmap = new WriteableBitmap(targetW, targetH, 96, 96, PixelFormats.Bgr32, null);
+                                            DesktopBackdropImage.Source = _backdropWriteableBitmap;
+                                        }
+
+                                        BITMAPINFO bmi = default;
+                                        bmi.bmiHeader.biSize = Marshal.SizeOf<BITMAPINFOHEADER>();
+                                        bmi.bmiHeader.biWidth = targetW;
+                                        bmi.bmiHeader.biHeight = -targetH; // Top-down scan lines
+                                        bmi.bmiHeader.biPlanes = 1;
+                                        bmi.bmiHeader.biBitCount = 32;
+                                        bmi.bmiHeader.biCompression = 0; // BI_RGB
+
+                                        _backdropWriteableBitmap.Lock();
+                                        try
+                                        {
+                                            GetDIBits(hdcDest, hBitmap, 0, (uint)targetH, _backdropWriteableBitmap.BackBuffer, ref bmi, DIB_RGB_COLORS);
+                                            _backdropWriteableBitmap.AddDirtyRect(new Int32Rect(0, 0, targetW, targetH));
+                                        }
+                                        finally
+                                        {
+                                            _backdropWriteableBitmap.Unlock();
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        if (hOld != IntPtr.Zero)
+                                        {
+                                            SelectObject(hdcDest, hOld);
+                                        }
+                                    }
+                                }
+                                finally
+                                {
+                                    DeleteObject(hBitmap);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            DeleteDC(hdcDest);
+                        }
+                    }
                 }
                 finally
                 {
-                    _backdropWriteableBitmap.Unlock();
+                    ReleaseDC(IntPtr.Zero, hdcSrc);
                 }
-
-                SelectObject(hdcDest, hOld);
-                DeleteObject(hBitmap);
-                DeleteDC(hdcDest);
-                ReleaseDC(IntPtr.Zero, hdcSrc);
 
                 if (_lyricsWindow != null && _lyricsWindow.IsVisible)
                 {

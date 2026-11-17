@@ -16,6 +16,7 @@ namespace DynamicIsland.Services
         bool CanHandleDropData(System.Windows.IDataObject? data);
         Task AddFilesAsync(string[] paths);
         Task ProcessDropDataAsync(System.Windows.IDataObject dataObject);
+        Task ProcessExtractedPackageAsync(ExtractedDropPackage package);
         Task AddBitmapAsync(System.Windows.Media.Imaging.BitmapSource bitmap, string? preferredName = null);
         Task AddUrlAsync(string url);
         Task PasteFromClipboardAsync();
@@ -23,6 +24,8 @@ namespace DynamicIsland.Services
         void ClearAll();
         void OpenFile(FileTrayItem item);
         void ShowInExplorer(FileTrayItem item);
+        Task<string?> CompressToZipAsync(FileTrayItem item);
+        void CopyFileToClipboard(FileTrayItem item);
         Task LoadPersistentStateAsync();
         Task SavePersistentStateAsync();
     }

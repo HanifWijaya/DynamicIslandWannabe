@@ -722,6 +722,57 @@
 
                             <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
 
+                            <!-- Row 8b: Tangkap Screenshot Otomatis (Win+Shift+S) (Milestone 2.2) -->
+                            <CheckBox IsChecked="{Binding AutoCaptureScreenshots}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📸 Tangkap Screenshot Otomatis (Win+Shift+S)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Hasil cuplikan layar langsung masuk ke File Shelf dan siap di-drag ke chat atau dokumen"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 8c: Tangkap File Salinan Explorer Otomatis (Ctrl+C) (Milestone 2.2) -->
+                            <CheckBox IsChecked="{Binding AutoCaptureCopiedFiles}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📋 Tangkap File Salinan Explorer Otomatis (Ctrl+C)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="File yang disalin dari Windows Explorer otomatis ditampung ke dalam File Shelf"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 8d: Drag-to-Clear (Milestone 2.2) -->
+                            <CheckBox IsChecked="{Binding AutoRemoveFileOnDragOut}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="🚀 Hapus Otomatis setelah Di-drag Keluar (Drag-to-Clear)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Item di shelf otomatis terhapus setelah berhasil di-drop ke aplikasi luar; jika nonaktif, item tetap tersimpan (Persistent)"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
                             <!-- Row 9: Split-Island Lyrics Mode (Milestone 2.3) -->
                             <CheckBox IsChecked="{Binding IsSplitLyricsEnabled}"
                                       Style="{StaticResource ModernToggleRowCheckBoxStyle}">
@@ -731,6 +782,40 @@
                                                FontSize="11.5"
                                                FontWeight="SemiBold"/>
                                     <TextBlock Text="Lirik tampil di pulau terpisah yang dapat dipindah bebas (jika nonaktif, lirik menyatu di dalam pulau utama)"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 10: Download Progress Tracker (Milestone 2.4) -->
+                            <CheckBox IsChecked="{Binding IsDownloadTrackerEnabled}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📥 Pelacak Unduhan Real-Time (Download Tracker)"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Mendeteksi unduhan aktif dari browser (Chrome, Edge, Firefox) dan Steam untuk ditampilkan pada Widget Standby"
+                                               Foreground="#888892"
+                                               FontSize="10"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Rectangle Height="1" Fill="#232330" Margin="0,8"/>
+
+                            <!-- Row 11: Auto-Add to File Tray -->
+                            <CheckBox IsChecked="{Binding AutoAddDownloadToFileTray}"
+                                      Style="{StaticResource ModernToggleRowCheckBoxStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="📁 Otomatis Masukkan File Selesai ke File Tray"
+                                               Foreground="#FFFFFF"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="Jika dinonaktifkan, File Tray tetap bersih dan tidak terisi unduhan selesai"
                                                Foreground="#888892"
                                                FontSize="10"
                                                Margin="0,2,0,0"/>
@@ -752,6 +837,7 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
@@ -797,6 +883,17 @@
                             <StackPanel>
                                 <TextBlock Text="📅 Kalender &amp; Hari" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
                                 <TextBlock Text="Hari dan tanggal saat ini (Sen, 26 Okt)" FontSize="10" Foreground="#888892"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                                     GroupName="IdleWidgetGroup"
+                                     Style="{StaticResource ModernModeRadioStyle}"
+                                     IsChecked="{Binding IsIdleDownload}"
+                                     Margin="0,2,0,2">
+                            <StackPanel>
+                                <TextBlock Text="📥 Download &amp; Jaringan" FontWeight="SemiBold" Foreground="#FFFFFF" FontSize="11.5"/>
+                                <TextBlock Text="Status unduhan aktif browser/Steam atau monitor kecepatan jaringan" FontSize="10" Foreground="#888892"/>
                             </StackPanel>
                         </RadioButton>
                     </Grid>

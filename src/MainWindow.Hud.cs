@@ -233,7 +233,6 @@ namespace DynamicIsland
                 _notificationTimer.Stop();
                 _notificationTimer.Interval = TimeSpan.FromSeconds(4.5);
                 _notificationTimer.Start();
-                MemoryHelper.TrimWorkingSet();
                 return;
             }
 
@@ -309,6 +308,14 @@ namespace DynamicIsland
 
         private void NotificationBanner_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (_viewModel.ActiveNotification?.AppName == "File Shelf")
+            {
+                HideNotificationBanner();
+                _viewModel.CurrentViewMode = ActiveViewMode.FileTray;
+                _viewModel.CurrentState = IslandState.FileTray;
+                e.Handled = true;
+                return;
+            }
             HideNotificationBanner();
         }
     }

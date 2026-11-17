@@ -687,6 +687,140 @@
                                            MaxWidth="120"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
+
+                            <!-- Widget 5: Download & Network Activity (Full Rich Layout like Compact Player) -->
+                            <Grid Visibility="{Binding IsIdleWidgetDownload, Converter={StaticResource BoolToVisConverter}}"
+                                  Cursor="Hand"
+                                  MouseLeftButtonDown="DownloadWidget_Click"
+                                  VerticalAlignment="Center"
+                                  Width="254">
+                                <Grid.ToolTip>
+                                    <ToolTip Background="{DynamicResource IslandBackgroundBrush}"
+                                             BorderBrush="{DynamicResource IslandBorderBrush}"
+                                             BorderThickness="1"
+                                             Padding="8">
+                                        <StackPanel MaxWidth="280">
+                                            <!-- High-res Game Banner in Tooltip -->
+                                            <Border CornerRadius="8"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,0,8"
+                                                    BorderBrush="#25FFFFFF"
+                                                    BorderThickness="1"
+                                                    Visibility="{Binding DownloadBannerImage, Converter={StaticResource NotNullToVisConverter}}">
+                                                <Image Source="{Binding DownloadBannerImage}"
+                                                       Height="100"
+                                                       Stretch="UniformToFill"
+                                                       HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding DownloadDisplayName}"
+                                                       FontWeight="Bold"
+                                                       FontSize="12.5"
+                                                       Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding IdleDownloadTooltip}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,3,0,0"/>
+                                            <TextBlock Text="Klik untuk buka unduhan Steam / File"
+                                                       FontSize="9.5"
+                                                       Foreground="{DynamicResource IslandMutedTextBrush}"
+                                                       Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </ToolTip>
+                                </Grid.ToolTip>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Column 0: Left Game Banner or App Source Icon Badge -->
+                                <Grid Grid.Column="0" VerticalAlignment="Center">
+                                    <!-- 1. Game Banner (Visible when game banner is present) -->
+                                    <Border Width="38"
+                                            Height="26"
+                                            CornerRadius="6"
+                                            Background="#18181C"
+                                            BorderBrush="#25FFFFFF"
+                                            BorderThickness="1"
+                                            ClipToBounds="True"
+                                            Visibility="{Binding DownloadBannerImage, Converter={StaticResource NotNullToVisConverter}}">
+                                        <Image Source="{Binding DownloadBannerImage}"
+                                               Stretch="UniformToFill"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <!-- 2. Fallback App Icon Badge (Visible when banner is null) -->
+                                    <Border Width="26"
+                                            Height="26"
+                                            CornerRadius="8"
+                                            Background="{Binding DownloadSourceBadgeBackground}"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Left"
+                                            Visibility="{Binding DownloadBannerImage, Converter={StaticResource NullToVisConverter}}">
+                                        <Path Data="{Binding DownloadSourceBadgeGeometry}"
+                                              Fill="{Binding DownloadSourceBadgeBrush}"
+                                              Width="14"
+                                              Height="14"
+                                              Stretch="Uniform"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Column 1: Center - 2 Lines: File Name (Top) & Source + Speed + Progress (Bottom) -->
+                                <StackPanel Grid.Column="1"
+                                            Margin="8,0,8,0"
+                                            VerticalAlignment="Center">
+                                    <!-- Top Line: Nama File / Game yang sedang di-download -->
+                                    <TextBlock Text="{Binding DownloadDisplayTitle}"
+                                               Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <!-- Bottom Line: Keterangan Sumber & Kecepatan / Progres -->
+                                    <TextBlock Text="{Binding DownloadDisplaySubtitle}"
+                                               Foreground="{DynamicResource IslandSecondaryTextBrush}"
+                                               FontSize="9.5"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+
+                                <!-- Column 2: Right - Circular Progress Ring -->
+                                <Grid Grid.Column="2"
+                                      Width="26"
+                                      Height="26"
+                                      VerticalAlignment="Center"
+                                      Margin="4,0,2,0">
+                                    <!-- Background track circle -->
+                                    <Ellipse Width="26"
+                                             Height="26"
+                                             Stroke="{DynamicResource IslandBorderBrush}"
+                                             StrokeThickness="2.0"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"/>
+                                    <!-- Arc Progress geometry -->
+                                    <Path Width="26"
+                                          Height="26"
+                                          Stroke="{Binding DownloadProgressStrokeBrush}"
+                                          StrokeThickness="2.0"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Stretch="None"
+                                          Data="{Binding DownloadProgressArcGeometry}"/>
+                                    <!-- Center text: percentage / completion checkmark -->
+                                    <TextBlock Text="{Binding DownloadPercentSimpleText}"
+                                               Foreground="{DynamicResource IslandPrimaryTextBrush}"
+                                               FontSize="8"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               TextAlignment="Center"/>
+                                </Grid>
+                            </Grid>
                         </Grid>
 
                         <!-- Dual Capsule: [Selected Widget] | [Pure Number Timer] (when Dual Active) -->
@@ -699,7 +833,7 @@
                                        FontSize="12.5"
                                        FontWeight="Normal"
                                        TextTrimming="CharacterEllipsis"
-                                       MaxWidth="95"
+                                       MaxWidth="155"
                                        VerticalAlignment="Center"/>
 
                             <!-- Hairline Divider -->
@@ -1346,14 +1480,19 @@
                                       HorizontalScrollBarVisibility="Disabled"
                                       Focusable="False"
                                       Padding="0,12,0,12"
-                                      TextOptions.TextFormattingMode="Display"
+                                      TextOptions.TextFormattingMode="Ideal"
                                       TextOptions.TextRenderingMode="ClearType"
+                                      TextOptions.TextHintingMode="Fixed"
+                                      UseLayoutRounding="True"
                                       SnapsToDevicePixels="True"
                                       Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource BoolToVisConverter}}">
                             <ItemsControl ItemsSource="{Binding CurrentLyrics.Lines}"
                                           x:Name="LyricsItemsControl"
-                                          TextOptions.TextFormattingMode="Display"
-                                          TextOptions.TextRenderingMode="ClearType">
+                                          TextOptions.TextFormattingMode="Ideal"
+                                          TextOptions.TextRenderingMode="ClearType"
+                                          TextOptions.TextHintingMode="Fixed"
+                                          UseLayoutRounding="True"
+                                          SnapsToDevicePixels="True">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border x:Name="LineBorder"
@@ -1362,6 +1501,8 @@
                                                 Margin="0,2"
                                                 Background="Transparent"
                                                 Cursor="Hand"
+                                                UseLayoutRounding="True"
+                                                SnapsToDevicePixels="True"
                                                 RenderTransformOrigin="0,0.5"
                                                 MouseLeftButtonDown="LyricLine_MouseLeftButtonDown">
                                             <Border.RenderTransform>
@@ -1375,8 +1516,11 @@
                                                        Opacity="0.38"
                                                        FontWeight="Normal"
                                                        TextWrapping="Wrap"
-                                                       TextOptions.TextFormattingMode="Display"
-                                                       TextOptions.TextRenderingMode="ClearType"/>
+                                                       TextOptions.TextFormattingMode="Ideal"
+                                                       TextOptions.TextRenderingMode="ClearType"
+                                                       TextOptions.TextHintingMode="Fixed"
+                                                       UseLayoutRounding="True"
+                                                       SnapsToDevicePixels="True"/>
                                         </Border>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsActive}" Value="True">
@@ -1982,6 +2126,26 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="📋  Salin File ke Clipboard"
+                                                              Command="{Binding DataContext.CopyFileTrayItemToClipboardCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="📂  Tampilkan di File Explorer"
+                                                              Command="{Binding DataContext.ExploreFileTrayItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="🗜️  Kompres ke .ZIP"
+                                                              Command="{Binding DataContext.CompressFileTrayItemToZipCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="🚀  Buka File"
+                                                              Command="{Binding DataContext.OpenFileTrayItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="✕  Hapus dari Shelf"
+                                                              Command="{Binding DataContext.RemoveFileTrayItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
                                             <Grid Margin="6">
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="Auto"/>
@@ -2646,6 +2810,11 @@
                         BorderThickness="1"
                         ClipToBounds="True"
                         SnapsToDevicePixels="True"
+                        UseLayoutRounding="True"
+                        RenderOptions.ClearTypeHint="Enabled"
+                        TextOptions.TextFormattingMode="Ideal"
+                        TextOptions.TextRenderingMode="ClearType"
+                        TextOptions.TextHintingMode="Fixed"
                         RenderTransformOrigin="0.5,0.5"
                         Cursor="Hand"
                         MouseLeftButtonDown="SplitLyricsBorder_MouseLeftButtonDown">
@@ -2773,14 +2942,19 @@
                                           HorizontalScrollBarVisibility="Disabled"
                                           Focusable="False"
                                           Padding="0,4,0,4"
-                                          TextOptions.TextFormattingMode="Display"
+                                          TextOptions.TextFormattingMode="Ideal"
                                           TextOptions.TextRenderingMode="ClearType"
+                                          TextOptions.TextHintingMode="Fixed"
+                                          UseLayoutRounding="True"
                                           SnapsToDevicePixels="True"
                                           Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource BoolToVisConverter}}">
                                 <ItemsControl ItemsSource="{Binding CurrentLyrics.Lines}"
                                               x:Name="SplitLyricsItemsControl"
-                                              TextOptions.TextFormattingMode="Display"
-                                              TextOptions.TextRenderingMode="ClearType">
+                                              TextOptions.TextFormattingMode="Ideal"
+                                              TextOptions.TextRenderingMode="ClearType"
+                                              TextOptions.TextHintingMode="Fixed"
+                                              UseLayoutRounding="True"
+                                              SnapsToDevicePixels="True">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border x:Name="LineBorder"
@@ -2789,6 +2963,8 @@
                                                     Margin="0,1"
                                                     Background="Transparent"
                                                     Cursor="Hand"
+                                                    UseLayoutRounding="True"
+                                                    SnapsToDevicePixels="True"
                                                     RenderTransformOrigin="0,0.5"
                                                     MouseLeftButtonDown="LyricLine_MouseLeftButtonDown">
                                                 <Border.RenderTransform>
@@ -2802,8 +2978,11 @@
                                                            Opacity="0.38"
                                                            FontWeight="Normal"
                                                            TextWrapping="Wrap"
-                                                           TextOptions.TextFormattingMode="Display"
-                                                           TextOptions.TextRenderingMode="ClearType"/>
+                                                           TextOptions.TextFormattingMode="Ideal"
+                                                           TextOptions.TextRenderingMode="ClearType"
+                                                           TextOptions.TextHintingMode="Fixed"
+                                                           UseLayoutRounding="True"
+                                                           SnapsToDevicePixels="True"/>
                                             </Border>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsActive}" Value="True">
@@ -2822,6 +3001,7 @@
                     </Grid>
                 </Border>
             </Grid>
+
         </StackPanel>
 
     <!-- Floating Home Switcher Dock (as shown in example.png!) -->

@@ -5,7 +5,7 @@ using DynamicIsland.Models;
 
 namespace DynamicIsland.Services
 {
-    public interface IScheduleService
+    public interface IScheduleService : IDisposable
     {
         ObservableCollection<ScheduleItem> Items { get; }
         ObservableCollection<ScheduleItem> TodayItems { get; }

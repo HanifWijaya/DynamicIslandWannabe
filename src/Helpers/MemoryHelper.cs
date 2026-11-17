@@ -18,18 +18,18 @@ namespace DynamicIsland.Helpers
         [DllImport("psapi.dll", SetLastError = true)]
         private static extern int EmptyWorkingSet(IntPtr hwProc);
 
-        public static void TrimWorkingSet()
+        public static void TrimWorkingSet(bool forceEmptyWorkingSet = true)
         {
             try
             {
-                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
-                GC.WaitForPendingFinalizers();
-                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+                GC.Collect(2, GCCollectionMode.Optimized, false, false);
 
-                IntPtr handle = GetCurrentProcess();
-                SetProcessWorkingSetSize(handle, (IntPtr)(-1), (IntPtr)(-1));
-                EmptyWorkingSet(handle);
+                if (forceEmptyWorkingSet)
+                {
+                    IntPtr handle = GetCurrentProcess();
+                    SetProcessWorkingSetSize(handle, (IntPtr)(-1), (IntPtr)(-1));
+                    EmptyWorkingSet(handle);
+                }
             }
             catch (Exception ex)
             {

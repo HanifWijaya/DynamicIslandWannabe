@@ -943,5 +943,15 @@ namespace DynamicIsland.Services
                 _ => ""
             };
         }
+
+        public void Dispose()
+        {
+            try
+            {
+                _reminderTimer?.Stop();
+                StopPeriodicSync();
+            }
+            catch { }
+        }
     }
 }

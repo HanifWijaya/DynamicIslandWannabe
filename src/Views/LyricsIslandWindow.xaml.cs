@@ -21,7 +21,6 @@ namespace DynamicIsland.Views
         private readonly MainWindow _mainWindow;
         private readonly IslandViewModel _viewModel;
         private readonly ISettingsService _settingsService;
-        private readonly DispatcherTimer _backdropTimer;
 
         private bool _isCustomPositioned;
         private bool _isCapturingBackdrop;
@@ -29,7 +28,11 @@ namespace DynamicIsland.Views
         private WriteableBitmap? _backdropWriteableBitmap;
         private Border? _previousActiveBorder;
 
-        private Geometry? _cachedOuterClipGeom;
+        private bool _isResizing;
+        private Point _resizeStartPoint;
+        private double _resizeStartWidth;
+        private double _resizeStartHeight;
+
         private Geometry? _cachedInnerClipGeom;
         private double _lastClipWidth = -1;
         private double _lastClipHeight = -1;
@@ -39,18 +42,17 @@ namespace DynamicIsland.Views
 
         public LyricsIslandWindow(MainWindow mainWindow, IslandViewModel viewModel, ISettingsService settingsService)
         {
+            Resources["LyricNormalFontSize"] = 13.5;
+            Resources["LyricActiveFontSize"] = 15.5;
+            Resources["LyricStatusFontSize"] = 12.0;
+            Resources["LyricLinePadding"] = new Thickness(8, 5, 8, 5);
+
             InitializeComponent();
             _mainWindow = mainWindow;
             _viewModel = viewModel;
             _settingsService = settingsService;
 
             DataContext = _viewModel;
-
-            _backdropTimer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromMilliseconds(1000)
-            };
-            _backdropTimer.Tick += (_, _) => UpdateBackdrop();
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -58,6 +60,7 @@ namespace DynamicIsland.Views
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
             ThemeService.ThemeChanged += ThemeService_ThemeChanged;
 
+            LoadSavedDimensions();
             UpdateIslandClip();
             ApplyThemeEffects();
             if (!_isCustomPositioned)
@@ -83,10 +86,8 @@ namespace DynamicIsland.Views
                 if (Math.Abs(_lastClipWidth - width) < 0.001 &&
                     Math.Abs(_lastClipHeight - height) < 0.001 &&
                     Math.Abs(_lastClipRadius - radius) < 0.001 &&
-                    _cachedOuterClipGeom != null &&
                     _cachedInnerClipGeom != null)
                 {
-                    LyricsBorder.Clip = _cachedOuterClipGeom;
                     if (BackdropMaskBorder != null)
                     {
                         BackdropMaskBorder.Clip = _cachedInnerClipGeom;
@@ -98,10 +99,11 @@ namespace DynamicIsland.Views
                 _lastClipHeight = height;
                 _lastClipRadius = radius;
 
-                var outerGeom = new RectangleGeometry(new Rect(0, 0, width, height), radius, radius);
-                outerGeom.Freeze();
-                _cachedOuterClipGeom = outerGeom;
-                LyricsBorder.Clip = outerGeom;
+                // IMPORTANT: Do NOT clip LyricsBorder itself!
+                // Clipping a visual root container in WPF forces an off-screen alpha mask layer,
+                // which completely disables subpixel ClearType rendering and causes blurry/pixelated text.
+                // Border natively clips its background to CornerRadius, and BackdropMaskBorder clips the blurred image.
+                LyricsBorder.Clip = null;
 
                 if (BackdropMaskBorder != null)
                 {
@@ -120,7 +122,14 @@ namespace DynamicIsland.Views
         {
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             ThemeService.ThemeChanged -= ThemeService_ThemeChanged;
-            _backdropTimer.Stop();
+            _backdropWriteableBitmap = null;
+            DesktopBackdropImage.Source = null;
+            DesktopBackdropImage.Effect = null;
+            if (LyricsItemsControl != null)
+            {
+                LyricsItemsControl.ItemsSource = null;
+            }
+            _previousActiveBorder = null;
         }
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -168,12 +177,10 @@ namespace DynamicIsland.Views
                     KernelType = System.Windows.Media.Effects.KernelType.Gaussian
                 };
                 UpdateIslandClip();
-                if (!_backdropTimer.IsEnabled) _backdropTimer.Start();
                 UpdateBackdrop();
             }
             else
             {
-                _backdropTimer.Stop();
                 _backdropWriteableBitmap = null;
                 DesktopBackdropImage.Source = null;
                 DesktopBackdropImage.Effect = null;
@@ -228,6 +235,19 @@ namespace DynamicIsland.Views
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                     };
 
+                    scaleAnim.Completed += (_, _) =>
+                    {
+                        WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                        WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                        WindowScale.ScaleX = 1.0;
+                        WindowScale.ScaleY = 1.0;
+                    };
+                    fadeAnim.Completed += (_, _) =>
+                    {
+                        ContentRoot.BeginAnimation(UIElement.OpacityProperty, null);
+                        ContentRoot.Opacity = 1.0;
+                    };
+
                     WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
                     WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
                     ContentRoot.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
@@ -249,13 +269,11 @@ namespace DynamicIsland.Views
             bool isLowMem = _settingsService?.Settings?.IsLowMemoryMode ?? false;
             if (isLowMem)
             {
-                _backdropTimer.Stop();
-                Hide();
+                _mainWindow.CloseAndReleaseLyricsWindow();
                 return;
             }
 
             _isClosing = true;
-            _backdropTimer.Stop();
 
             var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
             var scaleAnim = new DoubleAnimation(WindowScale.ScaleX, 0.90, TimeSpan.FromMilliseconds(180))
@@ -269,19 +287,20 @@ namespace DynamicIsland.Views
 
             fadeAnim.Completed += (_, _) =>
             {
-                if (_isClosing)
-                {
-                    Hide();
-                    _isClosing = false;
-                    ContentRoot.Opacity = 0.0;
-                    WindowScale.ScaleX = 0.88;
-                    WindowScale.ScaleY = 0.88;
-                }
+                _isClosing = false;
+                _mainWindow.CloseAndReleaseLyricsWindow();
             };
 
             WindowScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
             WindowScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
             ContentRoot.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
+        }
+
+        public void SetCustomPosition(double left, double top)
+        {
+            _isCustomPositioned = true;
+            Left = left;
+            Top = top;
         }
 
         public void DockToIsland()
@@ -315,6 +334,16 @@ namespace DynamicIsland.Views
             }
         }
 
+        private void Window_MouseEnter(object sender, MouseEventArgs e)
+        {
+            _mainWindow.PauseCollapseTimer();
+        }
+
+        private void Window_MouseLeave(object sender, MouseEventArgs e)
+        {
+            _mainWindow.StartCollapseTimerWithDelay(TimeSpan.FromSeconds(3));
+        }
+
         private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (IsInteractiveElement(e.OriginalSource as DependencyObject))
@@ -325,8 +354,10 @@ namespace DynamicIsland.Views
             if (e.ButtonState == MouseButtonState.Pressed)
             {
                 _isCustomPositioned = true;
+                _mainWindow.PauseCollapseTimer();
                 DragMove();
                 UpdateBackdrop();
+                _mainWindow.StartCollapseTimerWithDelay(TimeSpan.FromSeconds(3));
             }
         }
 
@@ -347,8 +378,10 @@ namespace DynamicIsland.Views
             if (e.ButtonState == MouseButtonState.Pressed)
             {
                 _isCustomPositioned = true;
+                _mainWindow.PauseCollapseTimer();
                 DragMove();
                 UpdateBackdrop();
+                _mainWindow.StartCollapseTimerWithDelay(TimeSpan.FromSeconds(3));
             }
         }
 
@@ -356,6 +389,131 @@ namespace DynamicIsland.Views
         {
             DockToIsland();
         }
+
+        #region Dynamic Resizing & Persistence
+        private void LoadSavedDimensions()
+        {
+            double savedW = _settingsService?.Settings?.LyricsIslandWidth ?? 380;
+            double savedH = _settingsService?.Settings?.LyricsIslandHeight ?? 215;
+
+            savedW = Math.Clamp(savedW, 320.0, 600.0);
+            savedH = Math.Clamp(savedH, 180.0, 500.0);
+
+            ApplyDimensions(savedW, savedH);
+        }
+
+        public void ApplyDimensions(double width, double height)
+        {
+            LyricsBorder.Width = width;
+            LyricsBorder.Height = height;
+
+            LyricsShadow.Width = width;
+            LyricsShadow.Height = height;
+
+            Width = width + 20;
+            Height = height + 30;
+
+            UpdateLyricsScale(width, height);
+            UpdateIslandClip();
+        }
+
+        private void UpdateLyricsScale(double width, double height)
+        {
+            double scaleW = width / 380.0;
+            double scaleH = height / 215.0;
+
+            // Weighted scale: 40% width influence + 60% height influence for optimal lyric readability
+            double scale = (scaleW * 0.40) + (scaleH * 0.60);
+            scale = Math.Clamp(scale, 0.85, 1.75);
+
+            // Round font sizes to clean 0.5pt increments for razor-sharp vector rasterization
+            double normalSize = Math.Round(13.5 * scale * 2.0) / 2.0;
+            double activeSize = Math.Round(15.5 * scale * 2.0) / 2.0;
+            double statusSize = Math.Round(12.0 * scale * 2.0) / 2.0;
+
+            double padH = Math.Round(8.0 * scale * 2.0) / 2.0;
+            double padV = Math.Round(5.0 * scale * 2.0) / 2.0;
+
+            Resources["LyricNormalFontSize"] = normalSize;
+            Resources["LyricActiveFontSize"] = activeSize;
+            Resources["LyricStatusFontSize"] = statusSize;
+            Resources["LyricLinePadding"] = new Thickness(padH, padV, padH, padV);
+        }
+
+        public void ResetToDefaultDimensions()
+        {
+            ApplyDimensions(380.0, 215.0);
+            SaveCurrentDimensions();
+            UpdateBackdrop();
+            ScrollToActiveLyric();
+        }
+
+        private void SaveCurrentDimensions()
+        {
+            try
+            {
+                if (_settingsService?.Settings != null)
+                {
+                    _settingsService.Settings.LyricsIslandWidth = LyricsBorder.Width;
+                    _settingsService.Settings.LyricsIslandHeight = LyricsBorder.Height;
+                    _settingsService.Save(_settingsService.Settings);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[LyricsWindow] SaveCurrentDimensions error: {ex.Message}");
+            }
+        }
+
+        private void ResizeGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount == 2)
+            {
+                ResetToDefaultDimensions();
+                e.Handled = true;
+                return;
+            }
+
+            _isResizing = true;
+            _mainWindow.PauseCollapseTimer();
+            _resizeStartPoint = PointToScreen(e.GetPosition(this));
+            _resizeStartWidth = LyricsBorder.ActualWidth > 0 ? LyricsBorder.ActualWidth : LyricsBorder.Width;
+            _resizeStartHeight = LyricsBorder.ActualHeight > 0 ? LyricsBorder.ActualHeight : LyricsBorder.Height;
+            ResizeGrip.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void ResizeGrip_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_isResizing) return;
+
+            Point currentPoint = PointToScreen(e.GetPosition(this));
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+
+            double deltaX = (currentPoint.X - _resizeStartPoint.X) / dpi.DpiScaleX;
+            double deltaY = (currentPoint.Y - _resizeStartPoint.Y) / dpi.DpiScaleY;
+
+            double newWidth = Math.Clamp(_resizeStartWidth + deltaX, 320.0, 600.0);
+            double newHeight = Math.Clamp(_resizeStartHeight + deltaY, 180.0, 500.0);
+
+            ApplyDimensions(newWidth, newHeight);
+            e.Handled = true;
+        }
+
+        private void ResizeGrip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_isResizing) return;
+
+            _isResizing = false;
+            ResizeGrip.ReleaseMouseCapture();
+
+            SaveCurrentDimensions();
+            UpdateBackdrop();
+            ScrollToActiveLyric();
+            _mainWindow.StartCollapseTimerWithDelay(TimeSpan.FromSeconds(3));
+            e.Handled = true;
+        }
+        #endregion
 
         private async void LyricLine_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
@@ -432,7 +590,10 @@ namespace DynamicIsland.Views
                     }
                     else
                     {
-                        itemTop = activeIdx * 34.0;
+                        double normalSize = Resources["LyricNormalFontSize"] as double? ?? 13.5;
+                        double estLineHeight = normalSize * 2.2;
+                        itemTop = activeIdx * estLineHeight;
+                        itemHeight = estLineHeight;
                     }
 
                     double viewportHeight = LyricsScrollViewer.ViewportHeight > 0 ? LyricsScrollViewer.ViewportHeight : LyricsScrollViewer.ActualHeight;
@@ -496,38 +657,61 @@ namespace DynamicIsland.Views
                 var prevBorder = _previousActiveBorder;
                 if (prevBorder.RenderTransform is ScaleTransform prevScale)
                 {
-                    var scaleDownAnim = new DoubleAnimation(prevScale.ScaleX, 1.0, TimeSpan.FromMilliseconds(240))
+                    var scaleDownAnim = new DoubleAnimation(prevScale.ScaleX, 1.0, TimeSpan.FromMilliseconds(200))
                     {
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    scaleDownAnim.Completed += (_, _) =>
+                    {
+                        prevScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                        prevScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                        prevScale.ScaleX = 1.0;
+                        prevScale.ScaleY = 1.0;
                     };
                     prevScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleDownAnim);
                     prevScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleDownAnim);
                 }
                 if (prevBorder.Child is TextBlock prevText)
                 {
-                    var fadeOutAnim = new DoubleAnimation(prevText.Opacity, 0.38, TimeSpan.FromMilliseconds(240))
+                    var fadeOutAnim = new DoubleAnimation(prevText.Opacity, 0.38, TimeSpan.FromMilliseconds(200))
                     {
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    fadeOutAnim.Completed += (_, _) =>
+                    {
+                        prevText.BeginAnimation(UIElement.OpacityProperty, null);
+                        prevText.Opacity = 0.38;
                     };
                     prevText.BeginAnimation(UIElement.OpacityProperty, fadeOutAnim);
                 }
             }
 
+            // Punch pop transition that returns to exactly 1.0 so text is NEVER left scaled by a GPU transform
             if (currentBorder.RenderTransform is ScaleTransform currScale)
             {
-                var springEase = new BackEase { Amplitude = 0.15, EasingMode = EasingMode.EaseOut };
-                var scaleUpAnim = new DoubleAnimation(currScale.ScaleX, 1.05, TimeSpan.FromMilliseconds(320))
+                var bounceAnim = new DoubleAnimationUsingKeyFrames();
+                bounceAnim.KeyFrames.Add(new SplineDoubleKeyFrame(1.03, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(120)), new KeySpline(0.2, 0.8, 0.2, 1.0)));
+                bounceAnim.KeyFrames.Add(new SplineDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), new KeySpline(0.2, 0.0, 0.2, 1.0)));
+                bounceAnim.Completed += (_, _) =>
                 {
-                    EasingFunction = springEase
+                    currScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    currScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    currScale.ScaleX = 1.0;
+                    currScale.ScaleY = 1.0;
                 };
-                currScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleUpAnim);
-                currScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleUpAnim);
+                currScale.BeginAnimation(ScaleTransform.ScaleXProperty, bounceAnim);
+                currScale.BeginAnimation(ScaleTransform.ScaleYProperty, bounceAnim);
             }
             if (currentBorder.Child is TextBlock currText)
             {
-                var fadeInAnim = new DoubleAnimation(currText.Opacity, 1.0, TimeSpan.FromMilliseconds(280))
+                var fadeInAnim = new DoubleAnimation(currText.Opacity, 1.0, TimeSpan.FromMilliseconds(240))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                fadeInAnim.Completed += (_, _) =>
+                {
+                    currText.BeginAnimation(UIElement.OpacityProperty, null);
+                    currText.Opacity = 1.0;
                 };
                 currText.BeginAnimation(UIElement.OpacityProperty, fadeInAnim);
             }
@@ -543,7 +727,7 @@ namespace DynamicIsland.Views
                 {
                     return true;
                 }
-                if (element is Border border && border.Name == "LineBorder")
+                if (element is Border border && (border.Name == "LineBorder" || border.Name == "ResizeGrip"))
                 {
                     return true;
                 }
@@ -604,44 +788,75 @@ namespace DynamicIsland.Views
                 IntPtr hdcSrc = GetDC(IntPtr.Zero);
                 if (hdcSrc == IntPtr.Zero) return;
 
-                IntPtr hdcDest = CreateCompatibleDC(hdcSrc);
-                IntPtr hBitmap = CreateCompatibleBitmap(hdcSrc, targetW, targetH);
-                IntPtr hOld = SelectObject(hdcDest, hBitmap);
-
-                SetStretchBltMode(hdcDest, 3);
-                StretchBlt(hdcDest, 0, 0, targetW, targetH, hdcSrc, x, y, srcW, srcH, 0x00CC0020);
-
-                if (_backdropWriteableBitmap == null ||
-                    _backdropWriteableBitmap.PixelWidth != targetW ||
-                    _backdropWriteableBitmap.PixelHeight != targetH)
-                {
-                    _backdropWriteableBitmap = new WriteableBitmap(targetW, targetH, 96, 96, PixelFormats.Bgr32, null);
-                    DesktopBackdropImage.Source = _backdropWriteableBitmap;
-                }
-
-                BITMAPINFO bmi = default;
-                bmi.bmiHeader.biSize = Marshal.SizeOf<BITMAPINFOHEADER>();
-                bmi.bmiHeader.biWidth = targetW;
-                bmi.bmiHeader.biHeight = -targetH;
-                bmi.bmiHeader.biPlanes = 1;
-                bmi.bmiHeader.biBitCount = 32;
-                bmi.bmiHeader.biCompression = 0;
-
-                _backdropWriteableBitmap.Lock();
                 try
                 {
-                    GetDIBits(hdcDest, hBitmap, 0, (uint)targetH, _backdropWriteableBitmap.BackBuffer, ref bmi, 0);
-                    _backdropWriteableBitmap.AddDirtyRect(new Int32Rect(0, 0, targetW, targetH));
+                    IntPtr hdcDest = CreateCompatibleDC(hdcSrc);
+                    if (hdcDest != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            IntPtr hBitmap = CreateCompatibleBitmap(hdcSrc, targetW, targetH);
+                            if (hBitmap != IntPtr.Zero)
+                            {
+                                try
+                                {
+                                    IntPtr hOld = SelectObject(hdcDest, hBitmap);
+                                    try
+                                    {
+                                        SetStretchBltMode(hdcDest, 3);
+                                        StretchBlt(hdcDest, 0, 0, targetW, targetH, hdcSrc, x, y, srcW, srcH, 0x00CC0020);
+
+                                        if (_backdropWriteableBitmap == null ||
+                                            _backdropWriteableBitmap.PixelWidth != targetW ||
+                                            _backdropWriteableBitmap.PixelHeight != targetH)
+                                        {
+                                            _backdropWriteableBitmap = new WriteableBitmap(targetW, targetH, 96, 96, PixelFormats.Bgr32, null);
+                                            DesktopBackdropImage.Source = _backdropWriteableBitmap;
+                                        }
+
+                                        BITMAPINFO bmi = default;
+                                        bmi.bmiHeader.biSize = Marshal.SizeOf<BITMAPINFOHEADER>();
+                                        bmi.bmiHeader.biWidth = targetW;
+                                        bmi.bmiHeader.biHeight = -targetH;
+                                        bmi.bmiHeader.biPlanes = 1;
+                                        bmi.bmiHeader.biBitCount = 32;
+                                        bmi.bmiHeader.biCompression = 0;
+
+                                        _backdropWriteableBitmap.Lock();
+                                        try
+                                        {
+                                            GetDIBits(hdcDest, hBitmap, 0, (uint)targetH, _backdropWriteableBitmap.BackBuffer, ref bmi, 0);
+                                            _backdropWriteableBitmap.AddDirtyRect(new Int32Rect(0, 0, targetW, targetH));
+                                        }
+                                        finally
+                                        {
+                                            _backdropWriteableBitmap.Unlock();
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        if (hOld != IntPtr.Zero)
+                                        {
+                                            SelectObject(hdcDest, hOld);
+                                        }
+                                    }
+                                }
+                                finally
+                                {
+                                    DeleteObject(hBitmap);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            DeleteDC(hdcDest);
+                        }
+                    }
                 }
                 finally
                 {
-                    _backdropWriteableBitmap.Unlock();
+                    ReleaseDC(IntPtr.Zero, hdcSrc);
                 }
-
-                SelectObject(hdcDest, hOld);
-                DeleteObject(hBitmap);
-                DeleteDC(hdcDest);
-                ReleaseDC(IntPtr.Zero, hdcSrc);
             }
             catch (Exception ex)
             {

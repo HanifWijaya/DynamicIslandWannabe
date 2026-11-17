@@ -19,7 +19,7 @@ namespace DynamicIsland.Services
         private double _lat = -6.2088; // Default Jakarta
         private double _lon = 106.8456;
         private string _locationName = "Jakarta";
-        private bool _isLocating;
+        private bool _hasLocated;
 
         public string TemperatureText { get; private set; } = "28°C";
         public string ConditionText { get; private set; } = "Cerah Berawan";
@@ -53,38 +53,20 @@ namespace DynamicIsland.Services
             _timer = null;
         }
 
-        public async Task RefreshWeatherAsync()
+        public async Task RefreshWeatherAsync() => await RefreshWeatherAsync(false);
+
+        public async Task RefreshWeatherAsync(bool force)
         {
-            if (DateTime.UtcNow - _lastFetchTime < TimeSpan.FromMinutes(10) && IsLoaded)
+            if (!force && DateTime.UtcNow - _lastFetchTime < TimeSpan.FromMinutes(10) && IsLoaded)
             {
                 return;
             }
 
             try
             {
-                // Attempt geolocation once
-                if (!_isLocating && _locationName == "Jakarta")
+                if (!_hasLocated)
                 {
-                    _isLocating = true;
-                    _ = Task.Run(async () =>
-                    {
-                        try
-                        {
-                            var geoJson = await HttpClient.GetStringAsync("http://ip-api.com/json/?fields=lat,lon,city");
-                            using var doc = JsonDocument.Parse(geoJson);
-                            var root = doc.RootElement;
-                            if (root.TryGetProperty("lat", out var latProp) && root.TryGetProperty("lon", out var lonProp))
-                            {
-                                _lat = latProp.GetDouble();
-                                _lon = lonProp.GetDouble();
-                                if (root.TryGetProperty("city", out var cityProp))
-                                {
-                                    _locationName = cityProp.GetString() ?? _locationName;
-                                }
-                            }
-                        }
-                        catch { }
-                    });
+                    await EnsureLocationAsync();
                 }
 
                 string url = $"https://api.open-meteo.com/v1/forecast?latitude={_lat.ToString(System.Globalization.CultureInfo.InvariantCulture)}&longitude={_lon.ToString(System.Globalization.CultureInfo.InvariantCulture)}&current=temperature_2m,weather_code";
@@ -119,6 +101,33 @@ namespace DynamicIsland.Services
             catch (Exception ex)
             {
                 Debug.WriteLine($"[WeatherService] Error: {ex.Message}");
+            }
+        }
+
+        private async Task EnsureLocationAsync()
+        {
+            if (_hasLocated) return;
+            _hasLocated = true;
+
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                var geoJson = await HttpClient.GetStringAsync("http://ip-api.com/json/?fields=lat,lon,city", cts.Token);
+                using var doc = JsonDocument.Parse(geoJson);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("lat", out var latProp) && root.TryGetProperty("lon", out var lonProp))
+                {
+                    _lat = latProp.GetDouble();
+                    _lon = lonProp.GetDouble();
+                    if (root.TryGetProperty("city", out var cityProp))
+                    {
+                        _locationName = cityProp.GetString() ?? _locationName;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WeatherService] Geolocation fetch notice: {ex.Message}");
             }
         }
 

@@ -200,4 +200,14 @@
         M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M13,9V3.5L18.5,9H13M16,15H13V18H11V15H8V13H11V10H13V13H16V15Z
     </Geometry>
 
+    <!-- Download Arrow Icon -->
+    <Geometry x:Key="DownloadIconGeometry">
+        M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z
+    </Geometry>
+
+    <!-- Steam Game Icon -->
+    <Geometry x:Key="SteamIconGeometry">
+        M12,2A10,10 0 0,0 2,12C2,16.89 5.53,20.96 10.19,21.84L12.92,17.9C12.62,17.96 12.31,18 12,18A6,6 0 0,1 6,12C6,8.69 8.69,6 12,6A6,6 0 0,1 18,12C18,13.06 17.72,14.05 17.24,14.91L21.36,17.29C21.77,15.66 22,13.86 22,12A10,10 0 0,0 12,2M12,8A4,4 0 0,0 8,12A4,4 0 0,0 12,16A4,4 0 0,0 16,12A4,4 0 0,0 12,8Z
+    </Geometry>
+
 </ResourceDictionary>

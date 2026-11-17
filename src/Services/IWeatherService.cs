@@ -16,6 +16,6 @@ namespace DynamicIsland.Services
 
         void Start();
         void Stop();
-        Task RefreshWeatherAsync();
+        Task RefreshWeatherAsync(bool force = false);
     }
 }
