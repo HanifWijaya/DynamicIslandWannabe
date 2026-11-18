@@ -19,6 +19,7 @@
   <ItemGroup>
     <!-- Aggressive decommit of unused virtual pages while allowing healthy image decode heap -->
     <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1169,7 +1169,14 @@
                                   Width="54"
                                   Height="54"
                                   VerticalAlignment="Center">
-                                <!-- Rounded Album Art with DropShadow -->
+                                <!-- Subtle Soft Shadow Underlay (Zero Direct3D Shader / Zero Offscreen Allocations) -->
+                                <Border Width="54"
+                                        Height="54"
+                                        CornerRadius="14"
+                                        Background="#35000000"
+                                        Margin="0,2,0,-2"
+                                        Visibility="{Binding CurrentTrack.Thumbnail, Converter={StaticResource NotNullToVisConverter}}"/>
+                                <!-- Rounded Album Art -->
                                 <Rectangle Width="54"
                                            Height="54"
                                            RadiusX="14"
@@ -1178,9 +1185,6 @@
                                     <Rectangle.Fill>
                                         <ImageBrush ImageSource="{Binding CurrentTrack.Thumbnail}" Stretch="UniformToFill"/>
                                     </Rectangle.Fill>
-                                    <Rectangle.Effect>
-                                        <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.35" Color="#000000"/>
-                                    </Rectangle.Effect>
                                 </Rectangle>
 
                                 <!-- Fallback Rounded Container with Media Logo -->
@@ -2094,6 +2098,7 @@
                                       PanningMode="HorizontalOnly"
                                       Focusable="False"
                                       AllowDrop="True"
+                                      PreviewMouseWheel="FileTrayScrollViewer_PreviewMouseWheel"
                                       Style="{StaticResource ModernFileShelfScrollViewerStyle}">
                             <ItemsControl ItemsSource="{Binding FileTrayService.StagedFiles}">
                                 <ItemsControl.ItemsPanel>
@@ -2948,8 +2953,7 @@
                                           UseLayoutRounding="True"
                                           SnapsToDevicePixels="True"
                                           Visibility="{Binding CurrentLyrics.HasLyrics, Converter={StaticResource BoolToVisConverter}}">
-                                <ItemsControl ItemsSource="{Binding CurrentLyrics.Lines}"
-                                              x:Name="SplitLyricsItemsControl"
+                                <ItemsControl x:Name="SplitLyricsItemsControl"
                                               TextOptions.TextFormattingMode="Ideal"
                                               TextOptions.TextRenderingMode="ClearType"
                                               TextOptions.TextHintingMode="Fixed"

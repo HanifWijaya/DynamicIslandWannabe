@@ -22,7 +22,10 @@ namespace DynamicIsland.Helpers
         {
             try
             {
-                GC.Collect(2, GCCollectionMode.Optimized, false, false);
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
                 if (forceEmptyWorkingSet)
                 {

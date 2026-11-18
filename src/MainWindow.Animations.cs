@@ -212,6 +212,17 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
+                if (_viewModel.IsInternalLyricsVisible)
+                {
+                    ScrollToActiveLyric();
+                    ResetIdleTrimTimer();
+                    MemoryHelper.TrimMemoryAsync(200);
+                }
+                else if (targetState == IslandState.Compact || targetState == IslandState.Idle)
+                {
+                    ResetIdleTrimTimer();
+                    MemoryHelper.TrimMemoryAsync(120);
+                }
             }, DispatcherPriority.Background);
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -524,6 +535,12 @@ namespace DynamicIsland
 
         private void AnimateToState(IslandState targetState)
         {
+            if (_viewModel.CurrentState != targetState)
+            {
+                _viewModel.CurrentState = targetState;
+            }
+            _currentState = targetState;
+
             double targetWidth;
             double targetHeight;
             double targetRadius;
@@ -596,7 +613,8 @@ namespace DynamicIsland
                     break;
 
                 case IslandState.Expanded:
-                    if (_viewModel.IsInternalLyricsVisible)
+                    bool showInternalLyrics = !_viewModel.IsSplitLyricsEnabled && _viewModel.IsLyricsModeActive;
+                    if (showInternalLyrics || _viewModel.IsInternalLyricsVisible)
                     {
                         targetWidth = 700;
                         targetHeight = 242;
@@ -640,11 +658,15 @@ namespace DynamicIsland
                     _lyricsWindow?.HideLyricsWindow();
                     bool isSplitNow = targetState == IslandState.Compact && _viewModel.IsSplitLyricsActive;
                     AnimateSplitLyrics(isSplitNow, false);
+                    if (_idleTrimTimer != null && !_idleTrimTimer.IsEnabled)
+                    {
+                        ResetIdleTrimTimer();
+                    }
                 }
                 return;
             }
             _currentState = targetState;
-            if (targetState == IslandState.Idle)
+            if (targetState == IslandState.Idle || targetState == IslandState.Compact || (targetState == IslandState.Expanded && _viewModel.IsInternalLyricsVisible))
             {
                 ResetIdleTrimTimer();
             }
@@ -849,6 +871,17 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
+                if (_viewModel.IsInternalLyricsVisible)
+                {
+                    ScrollToActiveLyric();
+                    ResetIdleTrimTimer();
+                    MemoryHelper.TrimMemoryAsync(200);
+                }
+                else if (targetState == IslandState.Compact || targetState == IslandState.Idle)
+                {
+                    ResetIdleTrimTimer();
+                    MemoryHelper.TrimMemoryAsync(120);
+                }
             }, DispatcherPriority.Background);
 
             IslandBorder.BeginAnimation(WidthProperty, widthAnim);
@@ -939,6 +972,10 @@ namespace DynamicIsland
             }
             else if (targetState == IslandState.Compact)
             {
+                ExpandedView.BeginAnimation(OpacityProperty, null);
+                ExpandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                ExpandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+
                 var compFade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
@@ -999,6 +1036,8 @@ namespace DynamicIsland
 
             if (!show)
             {
+                if (SplitLyricsItemsControl != null) SplitLyricsItemsControl.ItemsSource = null;
+
                 if (SplitLyricsContainer.Visibility == Visibility.Collapsed && SplitLyricsContainer.Opacity <= 0.01)
                 {
                     return;
@@ -1025,6 +1064,11 @@ namespace DynamicIsland
                 };
                 SplitLyricsContainer.BeginAnimation(OpacityProperty, fadeOut);
                 return;
+            }
+
+            if (SplitLyricsItemsControl != null)
+            {
+                SplitLyricsItemsControl.ItemsSource = expanded ? _viewModel.CurrentLyrics?.Lines : null;
             }
 
             double targetWidth = expanded ? 360.0 : 240.0;

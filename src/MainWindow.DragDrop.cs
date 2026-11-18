@@ -338,6 +338,19 @@ namespace DynamicIsland
             }
         }
 
+        private void FileTrayScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is ScrollViewer sv)
+            {
+                // Convert vertical mouse wheel delta to smooth horizontal scroll
+                double targetOffset = sv.HorizontalOffset - (e.Delta * 0.75);
+                sv.ScrollToHorizontalOffset(Math.Max(0, Math.Min(sv.ScrollableWidth, targetOffset)));
+                e.Handled = true;
+                _lastFileTrayActivity = DateTime.UtcNow;
+                ResetFileTrayIdleTimer();
+            }
+        }
+
         private void FileTrayView_MouseMove(object sender, MouseEventArgs e)
         {
             if (_viewModel.IsFileTrayActive)

@@ -214,14 +214,22 @@ namespace DynamicIsland
 
             _idleTrimTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(8)
+                Interval = TimeSpan.FromSeconds(4)
             };
             _idleTrimTimer.Tick += (_, _) =>
             {
-                _idleTrimTimer.Stop(); // Single-shot: only executed once per idle standby period to prevent page-fault thrash
-                if (!_isExpanded && !_isIdleHovered && _currentState == IslandState.Idle && !_isAutoHidden)
+                if (CanTrimMemory())
                 {
+                    // Extend interval to 30 seconds for ongoing background maintenance during prolonged idle/compact playback or single lyrics view
+                    if (_idleTrimTimer.Interval.TotalSeconds < 10)
+                    {
+                        _idleTrimTimer.Interval = TimeSpan.FromSeconds(30);
+                    }
                     MemoryHelper.TrimMemoryAsync(0);
+                }
+                else
+                {
+                    _idleTrimTimer.Stop();
                 }
             };
 
@@ -382,12 +390,26 @@ namespace DynamicIsland
             return IntPtr.Zero;
         }
 
+        private bool CanTrimMemory()
+        {
+            if (_isAutoHidden) return false;
+            // 1. Idle or Compact music playback
+            if (_currentState == IslandState.Idle || _currentState == IslandState.Compact) return true;
+            // 2. Single Island Synced Lyrics mode (stays open at 700x242 without auto-collapse)
+            if (_currentState == IslandState.Expanded && _viewModel.IsInternalLyricsVisible) return true;
+            return false;
+        }
+
         internal void ResetIdleTrimTimer()
         {
             _idleTrimTimer?.Stop();
-            if (!_isExpanded && !_isIdleHovered && _currentState == IslandState.Idle && !_isAutoHidden)
+            if (CanTrimMemory())
             {
-                _idleTrimTimer?.Start();
+                if (_idleTrimTimer != null)
+                {
+                    _idleTrimTimer.Interval = TimeSpan.FromSeconds(3);
+                    _idleTrimTimer.Start();
+                }
             }
         }
 
@@ -468,6 +490,8 @@ namespace DynamicIsland
                          (e.PropertyName == nameof(IslandViewModel.IsInternalLyricsVisible) && _viewModel.IsInternalLyricsVisible)))
                     {
                         ScrollToActiveLyric();
+                        ResetIdleTrimTimer();
+                        MemoryHelper.TrimMemoryAsync(300);
                     }
                 });
             }
@@ -621,7 +645,11 @@ namespace DynamicIsland
         private void IslandBorder_MouseEnter(object sender, MouseEventArgs e)
         {
             _collapseTimer.Stop();
-            _idleTrimTimer?.Stop();
+            // In single lyrics mode or compact mode, do not stop memory trimming so RAM stays lean while reading/listening
+            if (!(_currentState == IslandState.Expanded && _viewModel.IsInternalLyricsVisible) && _currentState != IslandState.Compact)
+            {
+                _idleTrimTimer?.Stop();
+            }
 
             if (_isShowingNotification)
             {
@@ -710,6 +738,7 @@ namespace DynamicIsland
                     _collapseTimer.Interval = isLyricsActive ? TimeSpan.FromSeconds(3) : TimeSpan.FromMilliseconds(650);
                     _collapseTimer.Start();
                 }
+                ResetIdleTrimTimer();
             }
             else if ((_viewModel.IsIdleViewModeActive || !_viewModel.HasActiveTrack) && _isIdleHovered)
             {
@@ -939,6 +968,7 @@ namespace DynamicIsland
                     _collapseTimer.Interval = isLyricsActive ? TimeSpan.FromSeconds(3) : TimeSpan.FromMilliseconds(650);
                     _collapseTimer.Start();
                 }
+                ResetIdleTrimTimer();
             }
         }
 

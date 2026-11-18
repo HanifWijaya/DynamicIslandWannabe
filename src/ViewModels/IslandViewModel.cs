@@ -244,7 +244,7 @@ namespace DynamicIsland.ViewModels
 
         public bool IsSplitLyricsEnabled => _settingsService?.Settings?.IsSplitLyricsEnabled ?? true;
 
-        public bool IsInternalLyricsVisible => !IsSplitLyricsEnabled && IsLyricsModeActive && CurrentState == IslandState.Expanded;
+        public bool IsInternalLyricsVisible => !IsSplitLyricsEnabled && IsLyricsModeActive && (CurrentState == IslandState.Expanded || _currentViewMode == ActiveViewMode.NowPlaying);
 
         public bool HasSyncedLyrics => CurrentLyrics?.HasLyrics == true && CurrentLyrics.Lines.Count > 0;
 
@@ -1781,8 +1781,10 @@ namespace DynamicIsland.ViewModels
                 {
                     _isSplitLyricsExpanded = false;
                 }
+                OnPropertyChanged(nameof(IsLyricsModeActive));
                 OnPropertyChanged(nameof(IsSplitLyricsExpanded));
                 OnPropertyChanged(nameof(IsSplitLyricsActive));
+                OnPropertyChanged(nameof(IsInternalLyricsVisible));
             });
             ToggleSplitLyricsExpandCommand = new RelayCommand(() =>
             {
@@ -2415,12 +2417,16 @@ namespace DynamicIsland.ViewModels
                 if (HasActiveTrack)
                 {
                     CurrentState = IslandState.Expanded;
-                    if (HasSyncedLyrics && IsSplitLyricsEnabled)
+                    if (HasSyncedLyrics)
                     {
                         IsLyricsModeActive = true;
-                        _isSplitLyricsExpanded = true;
+                        if (IsSplitLyricsEnabled)
+                        {
+                            _isSplitLyricsExpanded = true;
+                        }
                     }
                     RefreshVolumeForCurrentTrack();
+                    OnPropertyChanged(nameof(IsLyricsModeActive));
                     OnPropertyChanged(nameof(IsSplitLyricsExpanded));
                     OnPropertyChanged(nameof(IsSplitLyricsActive));
                     OnPropertyChanged(nameof(IsInternalLyricsVisible));
@@ -2821,6 +2827,7 @@ namespace DynamicIsland.ViewModels
                     OnPropertyChanged(nameof(CurrentLyricLineText));
                     OnPropertyChanged(nameof(IsSplitLyricsActive));
                     OnPropertyChanged(nameof(IsInternalLyricsVisible));
+                    DynamicIsland.Helpers.MemoryHelper.TrimMemoryAsync(350);
                 });
             }, token);
         }
