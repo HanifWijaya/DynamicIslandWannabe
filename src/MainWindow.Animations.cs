@@ -212,13 +212,7 @@ namespace DynamicIsland
             {
                 UpdateIslandClip(IslandBorder.ActualWidth, IslandBorder.ActualHeight, IslandBorder.CornerRadius.TopLeft);
                 UpdateDesktopBackdrop();
-                if (_viewModel.IsInternalLyricsVisible)
-                {
-                    ScrollToActiveLyric();
-                    ResetIdleTrimTimer();
-                    MemoryHelper.TrimMemoryAsync(200);
-                }
-                else if (targetState == IslandState.Compact || targetState == IslandState.Idle)
+                if (!isHovered)
                 {
                     ResetIdleTrimTimer();
                     MemoryHelper.TrimMemoryAsync(120);
